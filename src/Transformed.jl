@@ -63,17 +63,16 @@ with the generic [`series_transform`](@ref) or the specialised [`thin`](@ref) /
 # See also
 - [`series_transform`](@ref), [`thin`](@ref), [`cumulative`](@ref): constructors
 "
-struct Transformed{D <: UnivariateDistribution, Op, S <: ValueSupport} <:
+struct Transformed{D, Op, S <: ValueSupport} <:
     AbstractModifiedDistribution{Univariate, S}
     "The inner distribution."
     dist::D
     "The forward op applied to a convolved series."
     op::Op
 
-    function Transformed(dist::D, op::Op) where {
-            D <: UnivariateDistribution, Op,
-        }
-        return new{D, Op, Distributions.value_support(D)}(dist, op)
+    function Transformed(dist::D, op::Op) where {D, Op}
+        _check_base_dist(dist)
+        return new{D, Op, _value_support(D)}(dist, op)
     end
 end
 
@@ -107,7 +106,7 @@ true
 # See also
 - [`thin`](@ref), [`cumulative`](@ref): specialised forward transforms
 "
-series_transform(d::UnivariateDistribution, op) = Transformed(d, op)
+series_transform(d, op) = Transformed(d, op)
 
 @doc "
 
@@ -139,13 +138,13 @@ true
 - [`series_transform`](@ref): the generic forward transform
 - [`cumulative`](@ref): cumulative-sum a series
 "
-function thin(dist::UnivariateDistribution, p::Real)
+function thin(dist, p::Real)
     (zero(p) <= p <= one(p)) ||
         throw(ArgumentError("thin probability must be in [0, 1]"))
     return Transformed(dist, ThinOp(p))
 end
 
-thin(dist::UnivariateDistribution, ::Nothing) = dist
+thin(dist, ::Nothing) = dist
 
 @doc "
 
@@ -176,7 +175,7 @@ true
 - [`series_transform`](@ref): the generic forward transform
 - [`thin`](@ref): a fixed forward factor
 "
-cumulative(dist::UnivariateDistribution) = Transformed(dist, CumulativeOp())
+cumulative(dist) = Transformed(dist, CumulativeOp())
 
 # Transparency: delegate every distribution method to the inner distribution.
 
@@ -203,18 +202,20 @@ for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     end
 end
 
-Distributions.insupport(d::Transformed, x::Real) = insupport(d.dist, x)
+Distributions.insupport(d::Transformed, x::Real) = _insupport(d.dist, x)
 
 # The forward op doesn't change the sample type. Without this, batch sampling
 # `rand(rng, d, n)` allocates a Vector{Any} (the Sampleable fallback) and
 # errors inside Distributions' `_rand!`.
-Base.eltype(::Type{<:Transformed{D}}) where {D} = eltype(D)
+Base.eltype(::Type{<:Transformed{D}}) where {D} = _dist_eltype(D)
 
 Base.rand(rng::AbstractRNG, d::Transformed) = rand(rng, d.dist)
 
 # The forward op never touches sampling, so batch sampling can use the inner
-# distribution's specialised sampler directly.
-sampler(d::Transformed) = sampler(d.dist)
+# distribution's specialised sampler directly when available, and fall back to
+# sampling `d` directly for duck-typed bases with no `Distributions.sampler`.
+sampler(d::Transformed{<:Distributions.Sampleable}) = sampler(d.dist)
+sampler(d::Transformed) = d
 
 Distributions.params(d::Transformed) = (params(d.dist)..., _op_params(d.op)...)
 
