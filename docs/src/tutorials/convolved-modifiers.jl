@@ -2,27 +2,23 @@
 #
 # ## Introduction
 #
-# ConvolvedDistributions.jl does two related jobs: it sums independent
-# delays into a single total-delay distribution, and it convolves a numeric
-# count series with a delay's discretised PMF to give expected downstream
-# counts.
+# ConvolvedDistributions.jl sums independent delay distributions into a single
+# total-delay distribution (`convolved`).
 # Loading it alongside ModifiedDistributions activates a package extension
-# that lets the modifiers ride both jobs: forward-series transforms
-# ([`thin`](@ref), [`cumulative`](@ref), [`series_transform`](@ref)) act on
-# the convolved counts, and modified distributions serve as convolution
-# components.
+# that lets modified distributions serve as convolution components, including
+# primal quadrature-window reconstruction and AD-safe survival evaluation.
 #
 # ### What are we going to do in this exercise
 #
-# 1. Build a two-stage total delay and convolve an infection series with it.
-# 2. Thin the convolved series with [`thin`](@ref) (ascertainment).
-# 3. Accumulate it with [`cumulative`](@ref) (cumulative incidence).
-# 4. Time-scale a convolved delay with [`affine`](@ref).
-# 5. See that a series op attached between two fused delays is ignored at
-#    the distribution level.
-# 6. Convolve a ComposedDistributions.jl delay chain through the same stack,
-#    so a composed chain, a series convolution and a modifier work together
-#    end to end.
+# 1. Build a two-stage total delay with `convolved` and check its mean.
+# 2. Modify a stage with [`modify`](@ref) or time-scale the fused total with
+#    [`affine`](@ref).
+# 3. See that [`thin`](@ref) attached between two fused delays stays
+#    transparent at the distribution level.
+# 4. Collapse a ComposedDistributions.jl delay chain with modifiers via
+#    `observed_distribution`.
+# 5. Note where count-series convolutions (`gain = p`, `cumsum`) live in the
+#    ecosystem.
 #
 # ### What might I need to know before starting
 #
@@ -46,113 +42,68 @@ using CairoMakie, AlgebraOfGraphics
 CairoMakie.activate!(type = "png", px_per_unit = 2)
 set_theme!(theme_latexfonts(); fontsize = 14)
 
-# ## A convolved total delay and an infection series
+# ## A convolved total delay
 #
-# An observed delay is often the sum of stages: here infection-to-onset
-# plus onset-to-report.
-# `convolve_series` fuses the two into one total-delay distribution,
-# and its mean is the sum of the stage means.
+# An observed delay is often the sum of independent stages: here
+# infection-to-onset plus onset-to-report.
+# `convolved` fuses the two into one total-delay distribution, and its mean is
+# the sum of the stage means.
 
 onset = Gamma(2.0, 1.0)
 report = LogNormal(0.5, 0.4)
 total = convolved(onset, report)
 (total_mean = mean(total), stage_sum = mean(onset) + mean(report))
 
-# A continuous total delay carries no mass on the integer day grid until it
-# is discretised, and ConvolvedDistributions leaves that modelling choice to
-# the caller.
-# Differencing the total's CDF over the day grid gives daily masses (the
-# secondary event binned by day, the primary exact), which
-# `convolve_series` convolves with the series.
-# Feeding it an expected-infections curve gives the expected reported
-# counts each day.
-# A primary event known only to the day needs double-interval-censored
-# masses instead, which is
-# [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl)'s
-# job.
-
-infections = [0.0, 10.0, 40.0, 90.0, 120.0, 100.0, 60.0, 30.0, 12.0, 4.0]
-daily_masses(d, maxlag) = [cdf(d, k + 1) - cdf(d, k) for k in 0:maxlag]
-reported = convolve_series(
-    daily_masses(total, length(infections) - 1), infections
-)
-reported
-
-# ## Thinning the convolved counts (ascertainment)
+# ## Modifying a convolution component
 #
-# Only a fraction of events is usually observed.
-# [`thin`](@ref) attaches that ascertainment fraction to the delay, and the
-# extension applies it to the convolved counts: every day below is `0.3`
-# times the unthinned baseline.
+# [`modify`](@ref) changes a stage's hazard before convolving it with the next
+# stage.
+# Halving the onset-to-report hazard (`β = -log(2.0)`) stretches the onset
+# delay and shifts the convolved total-delay CDF rightward.
 
-ascertained = convolve_series(thin(total, 0.3), infections)
-(day4_thinned = ascertained[4], day4_check = 0.3 * reported[4])
+halved_onset = modify(onset, -log(2.0))
+total_halved = convolved(halved_onset, report)
+xs = collect(range(0.0, 15.0; length = 200))
 
-# Plotting the baseline against the thinned series shows the op acting on
-# the whole curve at once.
-
-days = collect(0:(length(infections) - 1))
-series_curves = (
-    day = vcat(days, days),
-    count = vcat(reported, ascertained),
-    series = vcat(
-        fill("all reported", length(days)),
-        fill("30% ascertained", length(days))
+curves = (
+    delay = vcat(xs, xs),
+    cdf = vcat(cdf.(total, xs), cdf.(total_halved, xs)),
+    model = vcat(
+        fill("baseline", length(xs)),
+        fill("halved onset hazard", length(xs))
     ),
 )
 draw(
-    data(series_curves) *
+    data(curves) *
         mapping(
-        :day => "Day", :count => "Expected count",
-        color = :series => "Series"
+        :delay => "Delay (days)", :cdf => "Cumulative probability",
+        color = :model => "Delay model"
     ) *
         visual(Lines, linewidth = 2);
     figure = (size = (600, 350),)
 )
 
-# ## Cumulative incidence
-#
-# [`cumulative`](@ref) accumulates the convolved counts into a running
-# total, so the final day below equals the sum of the whole daily series.
-
-cumulative_counts = convolve_series(cumulative(total), infections)
-(final_cumulative = cumulative_counts[end], daily_sum = sum(reported))
-
-# The wrappers nest, applying innermost first: thinning then accumulating
-# gives cumulative ascertained incidence.
-
-cum_ascertained = convolve_series(
-    thin(cumulative(total), 0.3), infections
-)
-(final = cum_ascertained[end], check = 0.3 * sum(reported))
-
 # ## Time-scaling a convolved delay
 #
 # [`affine`](@ref) wraps the total delay just as it wraps any univariate
-# distribution, so a change of time unit (or a stretch of the delay) is a
-# scale on the fused total.
-# Doubling the delay doubles its mean, and the stretched delay pushes the
-# convolved counts later and flatter.
+# distribution, so a change of time unit (or a stretch of the delay) scales
+# the fused total.
+# Doubling the delay doubles its mean and median.
 
 stretched = affine(total; scale = 2.0)
-(total_mean = mean(total), stretched_mean = mean(stretched))
-
-#
-
-reported_stretched = convolve_series(stretched, infections)
 (
-    peak_day_base = days[argmax(reported)],
-    peak_day_stretched = days[argmax(reported_stretched)],
+    total_mean = mean(total),
+    stretched_mean = mean(stretched),
+    cdf_at_6_base = cdf(total, 6.0),
+    cdf_at_6_stretched = cdf(stretched, 6.0),
 )
 
-# ## A series op between two fused delays is ignored at the distribution level
+# ## A forward op between fused delays is transparent at the distribution level
 #
-# A forward op belongs to the wrapper it is attached to, and it only fires
-# when THAT wrapper is handed a series.
-# If a thinned stage is fused into a distribution-level convolution, the
-# total delay's density is untouched: `thin` is transparent to every
-# distribution method, so the fused CDF with and without the op agree
-# exactly.
+# A forward op such as [`thin`](@ref) or [`cumulative`](@ref) carries
+# metadata for downstream count series without altering the delay density.
+# When a thinned stage sits inside `convolved`, the fused distribution's CDF
+# matches the unwrapped delay.
 
 fused_plain = convolved(onset, report)
 fused_thinned_stage = convolved(thin(onset, 0.3), report)
@@ -161,69 +112,40 @@ fused_thinned_stage = convolved(thin(onset, 0.3), report)
     cdf_with_op_inside = cdf(fused_thinned_stage, 4.0),
 )
 
-# The printed CDFs are identical: the op sits inert between the two fused
-# delays.
-# To thin the OUTPUT of the fused delay, attach the op to the fused total
-# itself (as in the ascertainment section above), where the series
-# handshake can see it.
-
-# ## The full stack: a composed chain, convolved, then modified
+# ## Modified steps inside a composed chain
 #
-# The two extensions meet when a
-# [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl)
-# delay chain is convolved through a series and a modifier reshapes the
-# result.
-# A `Sequential` links delay stages; `observed_distribution` collapses it to
-# the single total delay a downstream observation sees, exactly the fused
-# total used above (see the [composed chains](@ref composed-chains)
-# tutorial).
+# When a [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl)
+# `Sequential` chain carries modified steps, `observed_distribution` collapses
+# the chain directly to a `Convolved` distribution containing those wrappers.
 
-chain = sequential(:infect_onset => onset, :onset_report => report)
+chain = sequential(:infect_onset => halved_onset, :onset_report => report)
 chain_total = observed_distribution(chain)
-(chain_mean = mean(chain_total), fused_mean = mean(total))
-
-# A modifier on the chain wraps that collapsed total, and `convolve_series`
-# then discretises it and applies the modifier's series op — the same
-# handshake as for the fused total, so the two paths agree.
-# Thinning the chain gives `0.3` times the baseline reported counts.
-
-chain_ascertained = convolve_series(thin(chain, 0.3), infections)
-(day4_chain = chain_ascertained[4], day4_check = 0.3 * reported[4])
-
-# The bare collapsed total is a continuous distribution, so a direct
-# `convolve_series(chain_total, infections)` would (rightly) refuse to
-# discretise silently; the modifier convenience discretises for you, and the
-# explicit CDF differences reproduce the same baseline.
-
-chain_baseline = convolve_series(
-    daily_masses(chain_total, length(infections) - 1), infections
-)
 (
-    via_modifier = convolve_series(thin(chain, 1.0), infections)[end],
-    via_discretise = chain_baseline[end],
+    chain_cdf_4 = cdf(chain_total, 4.0),
+    direct_cdf_4 = cdf(total_halved, 4.0),
 )
 
-# [`affine`](@ref) and [`cumulative`](@ref) ride the composed chain the same
-# way, so a change of time unit and a running total compose with the chain
-# too.
-
-chain_cumulative = convolve_series(cumulative(chain), infections)
-(final_cumulative = chain_cumulative[end], daily_sum = sum(chain_baseline))
-
-# A `Parallel` has several independent endpoints and no single total delay,
-# so `convolve_series` is applied to each branch's endpoint rather than the
-# whole node; convolve `event(modified_parallel, name)` per branch.
+# ## Count-series convolutions
+#
+# Series-level convolution and ascertainment belong to
+# [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)
+# rather than ConvolvedDistributions.jl.
+# Discretise continuous delays explicitly with
+# [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl)
+# (`double_interval_censored` or `interval_censored`), then pass `gain = p` on
+# `Convolution` / `Recurrence` for ascertainment or take
+# `cumsum(Convolution(...)(x))` for cumulative counts.
 
 # ## Summary
 #
-# - `convolve_series(delay, series)` turns an infection series into
-#   expected downstream counts, and the extension lets [`thin`](@ref),
-#   [`cumulative`](@ref) and [`series_transform`](@ref) act on those counts.
-# - Wrappers nest and apply innermost first.
-# - [`affine`](@ref) time-scales a fused total delay like any other
-#   distribution, and modified distributions can sit inside a convolution.
-# - A series op fused between two delays is ignored at the distribution
-#   level; attach it to the object that receives the series.
-# - A composed `Sequential` chain collapses to its total delay, so the whole
-#   stack — chain, series convolution and modifier — works end to end; a
-#   `Parallel` is convolved branch by branch.
+# - `convolved` fuses independent stages (including `modify`, `affine`, and
+#   `weight` wrappers) into one univariate total-delay distribution.
+# - [`affine`](@ref) rescales or shifts a fused `Convolved` distribution
+#   directly.
+# - Forward ops ([`thin`](@ref), [`cumulative`](@ref),
+#   [`series_transform`](@ref)) remain transparent inside `convolved`.
+# - `observed_distribution` preserves modifier wrappers across
+#   `Sequential` chains.
+# - For time-series convolutions (`gain = p`, `cumsum(Convolution(...)(x))`),
+#   use [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)
+#   with [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).

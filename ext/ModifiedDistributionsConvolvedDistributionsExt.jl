@@ -1,8 +1,7 @@
 # ModifiedDistributions × ConvolvedDistributions
 #
-# The modifier wrappers meet ConvolvedDistributions' two jobs: the
-# distribution-level convolution (`Convolved`) and the series convolution
-# (`convolve_series(delay, series)`).
+# Integrates modifier wrappers with ConvolvedDistributions' distribution-level
+# convolution (`Convolved`).
 #
 # `Convolved` / `Difference` themselves need no modifier methods: both are
 # univariate, so the modifier constructors accept them directly and
@@ -11,140 +10,41 @@
 #
 # What does need methods here:
 #
-# 1. The series handshake. A forward-transform wrapper (`thin` /
-#    `cumulative` / `series_transform`) carries an op meant for the count
-#    series a convolution layer produces. When such a wrapper is handed a
-#    numeric series, the ops are peeled off, the inner delay is convolved
-#    with the series, and the ops are applied to the resulting counts.
-# 2. Quadrature window reconstruction. ConvolvedDistributions picks finite
+# 1. Quadrature window reconstruction. ConvolvedDistributions picks finite
 #    integration windows from a quantile of an AD-stripped (primal) copy of
 #    a component. Its generic rebuild goes through the type's positional
 #    constructor over `params`, which does not hold for wrapper types, so
 #    each wrapper gets its own primal reconstruction.
-# 3. An AD-safe survival family for `Modified`. The convolution kernels
+# 2. An AD-safe survival family for `Modified`. The convolution kernels
 #    evaluate component CDFs through EpiAwareADTools' `*_ad_safe` helpers so
 #    e.g. a Gamma base differentiates under every AD backend. A `Modified`
 #    component routes its closed-form survival through the base's AD-safe
 #    log-survival to keep that property.
+# 3. Batched-evaluation traits for `Convolved`, so wrapped convolutions
+#    delegate whole-vector `logpdf`, `pdf`, and `cdf` calls in one solve.
 #
-# Function owner: ConvolvedDistributions (`convolve_series`); the AD-safe hook
-# family (`primal_distribution`, the `*_ad_safe` functions) is owned by
-# EpiAwareADTools, which ConvolvedDistributions 0.2 moved it to (#137). Type
-# owner: ModifiedDistributions (`Transformed`, `Affine`, `Weighted`,
-# `Modified`). The extension depends on all three, so there is no piracy.
+# Function owner: the AD-safe hook family (`primal_distribution`, the
+# `*_ad_safe` functions) is owned by EpiAwareADTools; `_has_batched_method` is
+# owned by ModifiedDistributions. Type owner: ModifiedDistributions
+# (`Transformed`, `Affine`, `Weighted`, `Modified`) and ConvolvedDistributions
+# (`Convolved`).
 module ModifiedDistributionsConvolvedDistributionsExt
 
-import ConvolvedDistributions: convolve_series
-# The AD-safe hook family moved out of ConvolvedDistributions 0.2 to
-# EpiAwareADTools under underscore-free names (#137); import the ones this
+# The AD-safe hook family is owned by EpiAwareADTools; import the ones this
 # extension extends for `Modified` / peels the primal off for the quadrature
 # window.
 import EpiAwareADTools: primal_distribution, cdf_ad_safe, ccdf_ad_safe,
     logcdf_ad_safe, logccdf_ad_safe
 using EpiAwareADTools: primal
-using ModifiedDistributions: AbstractModifiedDistribution, Affine, Modified,
+using ModifiedDistributions: Affine, Modified,
     Transformed, Weighted, get_dist, get_scale,
     get_shift, get_effect, get_link,
-    _peel_forward, _apply_forward_ops, _log1mexp,
-    _LogModified, _IdentityModified
+    _log1mexp, _LogModified, _IdentityModified
 import ModifiedDistributions: _has_batched_method
 using ConvolvedDistributions: Convolved
 using Distributions: Distributions, pdf, cdf
 
-# --- 1. The series handshake -----------------------------------------------
-
-# Convolving a forward-transformed delay with a numeric series: peel the
-# forward ops off the wrapper, convolve the inner delay's discretised PMF
-# with the series, then apply the ops (innermost first) to the resulting
-# counts. ConvolvedDistributions makes the bare-distribution
-# `convolve_series` discrete-only (discretising a continuous delay is an
-# explicit modelling choice it will not make silently), so the inner
-# continuous delay is discretised here — see `_discretised_masses`.
-function convolve_series(
-        delay::Transformed, series::AbstractVector{<:Real};
-        interval = 1
-    )
-    inner, ops = _peel_forward(delay)
-    _check_no_buried_forward_op(inner)
-    counts = _convolve_delay_series(inner, series, interval)
-    return _apply_forward_ops(counts, ops)
-end
-
-# A non-forward modifier (`weight` / `affine` / `modify`) only reshapes the
-# delay's density / CDF, so convolving its series is convolving the modified
-# delay's own discretised PMF. A forward op buried under it cannot be peeled
-# without a generic rewrap protocol, and silently convolving the wrapper
-# would drop the op, so that is rejected with guidance (forward ops go
-# outermost).
-function convolve_series(
-        delay::AbstractModifiedDistribution, series::AbstractVector{<:Real};
-        interval = 1
-    )
-    _check_no_buried_forward_op(delay)
-    return _convolve_delay_series(delay, series, interval)
-end
-
-# Discretise a continuous delay over the series window and convolve. `delay`
-# is a plain delay or a non-forward modifier wrapper, whose own CDF drives
-# the masses.
-function _convolve_delay_series(
-        delay, series::AbstractVector{<:Real}, interval
-    )
-    masses = _discretised_masses(delay, length(series) - 1, interval)
-    return convolve_series(masses, series)
-end
-
-# The interval-censored-secondary masses `F((k + 1)h) - F(kh)` over lags
-# `0:maxlag`: the chance the delay lands in bin `k`, given an exact primary
-# event. Raw CDF differences, clamped at zero against numeric-CDF noise,
-# never renormalised, so delay mass beyond the window stays truncated.
-#
-# ConvolvedDistributions 0.3 removed `discretise_pmf` (CD#68) because the
-# censoring scheme is the caller's choice, not that package's. This is the
-# removed function's arithmetic, so the modifier counts are unchanged across
-# the bump. A caller who wants the primary event censored too builds
-# double-interval-censored masses (CensoredDistributions.jl) and convolves
-# them directly.
-function _discretised_masses(delay, maxlag::Integer, interval)
-    maxlag >= 0 ||
-        throw(ArgumentError("convolve_series needs a non-empty series"))
-    interval > 0 ||
-        throw(
-        ArgumentError(
-            "convolve_series interval must be positive, got $(interval)"
-        )
-    )
-    # Float the grid step so the CDF arguments are floats even for an
-    # integer `interval`: the AD-safe Gamma CDF rules attach a `Float64`
-    # tangent to the evaluation point, which Mooncake cannot pair with an
-    # `Int` primal.
-    step = float(interval)
-    return map(0:maxlag) do k
-        mass = cdf_ad_safe(delay, (k + 1) * step) -
-            cdf_ad_safe(delay, k * step)
-        max(mass, zero(mass))
-    end
-end
-
-function _check_no_buried_forward_op(d)
-    inner = d
-    while inner isa AbstractModifiedDistribution
-        inner isa Transformed &&
-            throw(
-            ArgumentError(
-                "a forward op (thin/cumulative/series_transform) is " *
-                    "wrapped inside another modifier, where the series " *
-                    "convolution cannot apply it; apply forward ops " *
-                    "outermost, e.g. thin(weight(d, w), p) rather than " *
-                    "weight(thin(d, p), w)"
-            )
-        )
-        inner = get_dist(inner)
-    end
-    return nothing
-end
-
-# --- 2. Quadrature window reconstruction ------------------------------------
+# --- 1. Quadrature window reconstruction ------------------------------------
 
 # ConvolvedDistributions clamps infinite quadrature windows at an extreme
 # quantile of an AD-stripped copy of the component, rebuilt by
@@ -174,15 +74,14 @@ function primal_distribution(d::Modified)
     )
 end
 
-# --- 3. AD-safe survival family for Modified --------------------------------
+# --- 2. AD-safe survival family for Modified --------------------------------
 
-# The convolution kernels and the series PMF evaluate component CDFs
-# through EpiAwareADTools' `*_ad_safe` helpers. `Modified`'s closed forms are
-# simple
-# functions of the BASE's log-survival, so routing through the base's
-# `logccdf_ad_safe` makes a modified Gamma (or any base with AD-safe
-# methods) differentiate wherever the base does, mirroring the structure
-# of ConvolvedDistributions' SurvivalDistributions extension.
+# The convolution kernels evaluate component CDFs through EpiAwareADTools'
+# `*_ad_safe` helpers. `Modified`'s closed forms are simple functions of the
+# BASE's log-survival, so routing through the base's `logccdf_ad_safe` makes a
+# modified Gamma (or any base with AD-safe methods) differentiate wherever
+# the base does, mirroring the structure of ConvolvedDistributions'
+# SurvivalDistributions extension.
 
 # Log link (proportional hazards): logS* = exp(effect) * logS.
 function logccdf_ad_safe(d::_LogModified, x::Real)
@@ -209,7 +108,7 @@ ccdf_ad_safe(d::Modified, x::Real) = exp(logccdf_ad_safe(d, x))
 cdf_ad_safe(d::Modified, x::Real) = -expm1(logccdf_ad_safe(d, x))
 logcdf_ad_safe(d::Modified, x::Real) = _log1mexp(logccdf_ad_safe(d, x))
 
-# --- 4. Batched-evaluation traits --------------------------------------------
+# --- 3. Batched-evaluation traits --------------------------------------------
 
 # A `Convolved` provides specialised whole-batch `logpdf`, `pdf` and `cdf`
 # (one quadrature solve for the batch), so a modifier wrapping one should

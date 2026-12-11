@@ -21,14 +21,14 @@ const QA_CONFIG = (
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
     aqua = (;),
 
-    # ExplicitImports `ignore`: symbols an extension legitimately imports
+    # ExplicitImports `ignore`: symbols extensions legitimately import
     # non-publicly. The ConvolvedDistributions extension imports this
-    # package's own internal forward-op peeling and batched-evaluation
-    # traits. The AD-safe hook family and primal helpers it extends are
-    # public exports of EpiAwareADTools (#137), so they need no ignore entry.
+    # package's internal batched-evaluation trait and internal Modified
+    # subtypes. The AD-safe hook family and primal helpers it extends are
+    # public exports of EpiAwareADTools, so they need no ignore entry.
     ei_ignore = (
         :_IdentityModified, :_LogModified, :_NumericModified,
-        :_apply_forward_ops, :_has_batched_method, :_log1mexp, :_peel_forward,
+        :_has_batched_method, :_log1mexp,
     ),
 
     # Docstring `crossref_ignore`: upstream names docstrings link to via
