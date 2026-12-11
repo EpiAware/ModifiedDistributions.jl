@@ -214,7 +214,7 @@ belongs to the segment it OPENS, matching a right-continuous step function
 (the segment strictly below a breakpoint uses the earlier multiplier, the
 segment starting AT the breakpoint uses the next one). Segment `i`'s hazard
 is `multipliers[i]` times the base hazard, giving a closed-form cumulative
-hazard (a sum of base log-survival differences, #105) and needing no
+hazard (a sum of base log-survival differences) and needing no
 quadrature backend. A zero multiplier switches a segment's hazard off
 entirely; a trailing zero multiplier (as [`gate`](@ref) builds) leaves a
 sub-stochastic (defective) law, queryable through [`total_mass`](@ref)/
@@ -327,7 +327,7 @@ the link:
   ([`piecewise_effect`](@ref)/[`gate`](@ref)): a piecewise-constant
   proportional-hazards multiplier, analytic (a sum of base log-survival
   differences, no quadrature); a trailing zero multiplier (`gate`) leaves a
-  deliberately defective law (#105);
+  deliberately defective law;
 - continuous base, callable `effect(t)` (any link) or a scalar effect under a
   general link: the modified cumulative hazard
   ``H^{*}(t) = \\int_m^t \\max(g^{-1}(g(h(u)) + \\text{effect}(u)), 0)\\,du``
@@ -375,7 +375,7 @@ struct Modified{D <: UnivariateDistribution, E, L <: HazardLink,
             # A piecewise-constant multiplier is a proportional-hazards
             # concept (segment i scales the WHOLE base hazard by
             # multipliers[i]); it only pairs with the log link, where that
-            # closed form holds (#105).
+            # closed form holds.
             L === typeof(LogLink) ||
                 throw(ArgumentError(
                     "a PiecewiseEffect (piecewise_effect/gate) is a " *
@@ -890,7 +890,7 @@ end
 # scales the WHOLE base hazard by multipliers[i], so the modified cumulative
 # hazard is a sum of base log-survival differences over the segments fully
 # below `x`, plus the partial contribution of `x`'s own segment — closed
-# form, no quadrature (#105).
+# form, no quadrature.
 
 const _PiecewiseModified = Modified{
     <:UnivariateDistribution{Continuous}, <:PiecewiseEffect, typeof(LogLink)}
@@ -903,9 +903,7 @@ const _PiecewiseModified = Modified{
 # type-unstable method set (e.g. a sorted-container package's own
 # `searchsortedlast` returning a token type) across an unconstrained
 # `breaks::Any`.
-function _piecewise_segment(breaks::AbstractVector, x::Real)
-    return searchsortedlast(breaks, x) + 1
-end
+_piecewise_segment(breaks::AbstractVector, x::Real) = searchsortedlast(breaks, x) + 1
 
 # The modified cumulative hazard H*(x) = Σ multipliers[i] * (H(segment i's
 # upper edge) - H(segment i's lower edge)), summed over segments fully below
@@ -947,9 +945,9 @@ proportional-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_PiecewiseModified, x::Real)
-    x <= minimum(d.dist) && return zero(float(typeof(x)))
     effect = d.effect
-    return -_piecewise_cumhazard(d.dist, effect.breaks, effect.multipliers, x)
+    H = _piecewise_cumhazard(d.dist, effect.breaks, effect.multipliers, x)
+    return iszero(H) ? zero(H) : -H
 end
 
 @doc "
@@ -1330,7 +1328,7 @@ total_mass(::_DiscreteModified) = 1.0
 # hazard can likewise leave escaping mass, so it is searched the same way.
 total_mass(d::_NumericModified) = _defective_total_mass(d)
 
-# Piecewise-constant multiplier (#105): a TRAILING zero multiplier (as
+# Piecewise-constant multiplier: a TRAILING zero multiplier (as
 # `gate` builds) leaves the law defective from the last breakpoint onward,
 # so the total mass is exactly the cdf there -- no search needed, unlike the
 # general numeric path. A nonzero trailing multiplier still integrates the

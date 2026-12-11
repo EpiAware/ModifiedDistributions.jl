@@ -639,7 +639,7 @@ end
     @test !is_defective(d_proper)
 end
 
-@testitem "piecewise_effect validation (#105)" begin
+@testitem "piecewise_effect validation" begin
     using ModifiedDistributions, Distributions
 
     # One more multiplier than breaks is required.
@@ -668,7 +668,7 @@ end
     @test pe0.breaks == Float64[]
 end
 
-@testitem "modify with a PiecewiseEffect only pairs with the log link (#105)" begin
+@testitem "modify with a PiecewiseEffect only pairs with the log link" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -683,7 +683,7 @@ end
     @test_throws ArgumentError modify(base, pe; link = identity)
 end
 
-@testitem "piecewise-modified closed form matches a brute-force cumulative hazard (#105)" begin
+@testitem "piecewise-modified closed form matches a brute-force cumulative hazard" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -712,7 +712,7 @@ end
     end
 end
 
-@testitem "piecewise-modified segment boundary is right-continuous (#105)" begin
+@testitem "piecewise-modified segment boundary is right-continuous" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -732,7 +732,7 @@ end
     @test ccdf(d, 1.0 + 1.0e-6) < 1.0
 end
 
-@testitem "piecewise-modified pdf/cdf/ccdf are consistent, monotone and proper (#105)" begin
+@testitem "piecewise-modified pdf/cdf/ccdf are consistent, monotone and proper" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -754,7 +754,7 @@ end
     @test !is_defective(d)
 end
 
-@testitem "piecewise-modified quantile/rand round-trip for a proper law (#105)" begin
+@testitem "piecewise-modified quantile/rand round-trip for a proper law" begin
     using Distributions, Random
 
     base = Weibull(1.5, 2.0)
@@ -769,7 +769,7 @@ end
     @test all(isfinite, draws)
 end
 
-@testitem "gate produces a defective law reading through total_mass/is_defective (#105)" begin
+@testitem "gate produces a defective law reading through total_mass/is_defective" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -801,7 +801,7 @@ end
     @test_throws ArgumentError gate(base, 1.0, 1.0)
 end
 
-@testitem "piecewise-modified ForwardDiff gradients (multipliers and breaks) (#105)" begin
+@testitem "piecewise-modified ForwardDiff gradients (multipliers and breaks)" begin
     using Distributions
     using ForwardDiff
 
@@ -830,4 +830,56 @@ end
     g_gate = ForwardDiff.derivative(
         opens -> total_mass(gate(base, opens, 3.0)), 1.0)
     @test isfinite(g_gate)
+end
+
+@testitem "piecewise-modified boundary, support, params, and degenerate edge cases" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    d = modify(base, pe; link = ModifiedDistributions.LogLink)
+
+    # params surfaces the base parameters only.
+    @test params(d) == params(base)
+
+    # Segment indexing is right-continuous at each breakpoint.
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 0.5) == 1
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 1.0) == 2
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 2.0) == 2
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 3.0) == 3
+
+    # Out-of-support queries return unit survival and -Inf log-density.
+    @test logccdf(d, -1.0) == 0.0
+    @test logccdf(d, 0.0) == 0.0
+    @test logpdf(d, -1.0) == -Inf
+    @test pdf(d, -1.0) == 0.0
+
+    # Zero-multiplier segments have zero density outside the active window.
+    g = gate(base, 1.0, 3.0)
+    @test logpdf(g, 0.5) == -Inf
+    @test pdf(g, 0.5) == 0.0
+    @test logpdf(g, 5.0) == -Inf
+    @test pdf(g, 5.0) == 0.0
+
+    # Quantile endpoints and domain validation.
+    @test quantile(d, 0.0) == float(minimum(d))
+    @test quantile(d, 1.0) == float(maximum(d))
+    @test_throws DomainError quantile(d, -0.1)
+    @test_throws DomainError quantile(d, 1.1)
+
+    # Empty breaks with zero multiplier has zero total mass; nonzero matches scalar log link.
+    d_zero = modify(
+        base, piecewise_effect(; breaks = Float64[], multipliers = [0.0]);
+        link = ModifiedDistributions.LogLink)
+    @test total_mass(d_zero) == 0.0
+    @test is_defective(d_zero)
+
+    d_const = modify(
+        base, piecewise_effect(; breaks = Float64[], multipliers = [2.0]);
+        link = ModifiedDistributions.LogLink)
+    d_scalar = modify(base, log(2.0); link = ModifiedDistributions.LogLink)
+    for x in (0.5, 1.5, 3.0)
+        @test logccdf(d_const, x) ≈ logccdf(d_scalar, x)
+        @test logpdf(d_const, x) ≈ logpdf(d_scalar, x)
+    end
 end

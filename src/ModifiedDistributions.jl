@@ -60,7 +60,7 @@ export series_transform, thin, cumulative
 export modify
 # `piecewise_effect`: a piecewise-constant proportional-hazards multiplier,
 # closed-form under the log link; `gate` its finite-window special case,
-# producing a deliberately defective law (#105).
+# producing a deliberately defective law.
 export piecewise_effect, gate
 # The queryable sub-stochastic-law surface: the mass a `modify`d law holds,
 # and whether any is missing (#107).
