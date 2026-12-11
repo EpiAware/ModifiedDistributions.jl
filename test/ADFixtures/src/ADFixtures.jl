@@ -196,16 +196,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # Modified numeric cumulative-hazard logpdf (QuadGK quadrature): a
     # constant *callable* additive effect forces the numeric path (a scalar
     # effect under `identity` would take the closed form instead), and the
-    # negative effect clamps the hazard, so the gradient must flow through
-    # `_scan_crossings`' clamp-knot bisection AND `quadgk`'s adaptive
-    # subdivision. This is the highest reverse-mode-AD-risk code in the
-    # package — control flow inside numerical integration (#100). The base
-    # is a fixed literal (not differentiated), matching the precedent in
-    # `test/Modified.jl`'s ad hoc ForwardDiff check of this same clamped
-    # path: differentiating a BASE param through a genuinely clamped numeric
-    # law trips a pre-existing `Vector{Float64}` knot-type bug in
-    # `_scan_crossings` (src/Modified.jl) — out of this PR's file scope,
-    # tracked as #154 rather than papered over here.
+    # negative effect clamps the hazard.
     base_quad = LogNormal(1.5, 0.5)
     obs_quad = [1.0, 2.5, 4.0, 6.0]
     _push!(
@@ -218,6 +209,42 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x -> logpdf(modify(base, _ -> θ[1]; link = identity), x), obs
         ),
         [-0.4], (Constant(base_quad), Constant(obs_quad))
+    )
+
+    # Clamped additive LogNormal with differentiated base parameters (μ, σ)
+    # and negative effect β: closed-form path.
+    _push!(
+        "Modified clamped additive LogNormal base and effect logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(
+                modify(LogNormal(θ[1], θ[2]), θ[3]; link = identity),
+                x
+            ),
+            obs
+        ),
+        [1.5, 0.5, -0.4], (Constant(obs_quad),)
+    )
+
+    # Clamped additive Gamma with differentiated base parameters (α, θ_scale)
+    # and negative callable effect: exercises AD-safe Gamma hazard/logccdf
+    # alongside the numeric quadrature path under clamping.
+    obs_quad_gamma = [2.5, 3.5, 5.0, 6.5]
+    _push!(
+        "Modified numeric quadrature clamped additive Gamma base and effect logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(
+                modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity),
+                x
+            ),
+            obs
+        ),
+        [3.0, 1.0, -0.4], (Constant(obs_quad_gamma),)
     )
 
     # Transformed thin logpdf: the forward op is transparent to `logpdf`, so
@@ -404,30 +431,8 @@ end
 "Scenario names broken on every backend."
 broken_scenario_names() = String[]
 
-# The QuadGK numeric-quadrature scenario differentiates through `quadgk`
-# (ModifiedDistributionsQuadGKExt), which neither reverse-mode backend
-# supports here:
-#
-# - Mooncake reverse: `QuadGK.cachedrule` uses a `try/catch`, which
-#   Mooncake.jl's reverse mode does not support (a documented Mooncake
-#   limitation, not something this package's code can route around).
-# - Enzyme reverse: `QuadGKEnzymeExt`'s custom `quadgk` reverse rule does
-#   not match the call signature reached through the clamp-knot
-#   subdivision path (`quadgk(f, m, knots..., xf)` with a runtime-length
-#   knot splat), so Enzyme falls through to plain source differentiation
-#   and hits an unsupported `reverse` method.
-#
-# Both are genuine per-backend gaps, not package bugs (#100): the forward
-# variants of the same two backends (Mooncake forward, Enzyme forward),
-# ForwardDiff, and ReverseDiff all differentiate this scenario correctly.
 "Per-backend broken scenario names (`Dict{String, Set{String}}`)."
-function backend_broken_scenarios()
-    quadgk_scenario = "Modified numeric quadrature clamped additive LogNormal logpdf"
-    return Dict{String, Set{String}}(
-        "Mooncake reverse" => Set([quadgk_scenario]),
-        "Enzyme reverse" => Set([quadgk_scenario])
-    )
-end
+backend_broken_scenarios() = Dict{String, Set{String}}()
 
 "Per-backend scenario names too unstable to run at all."
 backend_skip_scenarios() = Dict{String, Set{String}}()

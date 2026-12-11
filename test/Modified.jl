@@ -649,3 +649,57 @@ end
     @test total_mass(d_proper) ≈ 1.0 atol = 1.0e-6
     @test !is_defective(d_proper)
 end
+
+@testitem "Modified ForwardDiff gradients through base parameters under clamping" begin
+    using Distributions
+    using ForwardDiff
+    using QuadGK
+
+    fdgrad(f, θ; h = 1.0e-6) = [
+        let tp = copy(θ), tm = copy(θ)
+            tp[i] += h
+            tm[i] -= h
+            (f(tp) - f(tm)) / (2h)
+        end for i in eachindex(θ)
+    ]
+
+    # Clamped additive LogNormal: base params (μ, σ) AND negative effect β,
+    # both closed form and numeric QuadGK path, using obs strictly in the
+    # active band while the clamp crossing lies inside (0, obs[1]).
+    obs_ln = [1.0, 2.5, 4.0, 6.0]
+    f_closed_ln(θ) = sum(
+        x -> logpdf(modify(LogNormal(θ[1], θ[2]), θ[3]; link = identity), x),
+        obs_ln
+    )
+    f_quad_ln(θ) = sum(
+        x -> logpdf(modify(LogNormal(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
+        obs_ln
+    )
+    θ_ln = [1.5, 0.5, -0.4]
+    @test ForwardDiff.gradient(f_closed_ln, θ_ln) ≈ fdgrad(f_closed_ln, θ_ln) atol = 1.0e-5
+    @test ForwardDiff.gradient(f_quad_ln, θ_ln) ≈ fdgrad(f_quad_ln, θ_ln) atol = 1.0e-5
+
+    # Clamped additive Gamma base params: tests quantile/logccdf primal/AD safety
+    # on a distribution whose CDF lacks native ForwardDiff support in Distributions.
+    obs_ga = [2.5, 3.5, 5.0, 6.5]
+    f_closed_ga(θ) = sum(
+        x -> logpdf(modify(Gamma(θ[1], θ[2]), θ[3]; link = identity), x),
+        obs_ga
+    )
+    f_quad_ga(θ) = sum(
+        x -> logpdf(modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
+        obs_ga
+    )
+    θ_ga = [3.0, 1.0, -0.4]
+    @test ForwardDiff.gradient(f_closed_ga, θ_ga) ≈ fdgrad(f_closed_ga, θ_ga) atol = 1.0e-5
+    @test ForwardDiff.gradient(f_quad_ga, θ_ga) ≈ fdgrad(f_quad_ga, θ_ga) atol = 1.0e-5
+
+    # Boundary 0 * Inf = NaN guard: Gamma(0.5, 1.0) has singular base hazard at
+    # m = 0, and Differentiating x directly via Leibniz correction must not NaN.
+    g_singular(x) = logccdf(modify(Gamma(0.5, 1.0), _ -> -0.1; link = identity), x)
+    @test isfinite(ForwardDiff.derivative(g_singular, 1.5))
+
+    # Float32 element-type preservation through clamped scan & quadrature.
+    d32 = modify(LogNormal(Float32(1.5), Float32(0.5)), t -> Float32(-0.4); link = identity)
+    @test logpdf(d32, Float32(2.5)) isa Float32
+end
