@@ -25,7 +25,7 @@ Pkg.add("ComposedDistributions")
 ```
 
 Loading either alongside this package activates the matching extension, so
-the modifier verbs work across a composed chain or a convolved series with no
-further setup.
+the modifier verbs work across a composed chain or inside a convolved
+distribution with no further setup.
 
 The [Getting started](@ref getting-started) overview tours each modifier with worked examples.

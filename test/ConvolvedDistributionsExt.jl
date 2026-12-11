@@ -1,17 +1,3 @@
-# ConvolvedDistributions 0.3 removed `discretise_pmf` (CD#68), so the
-# interval-censored-secondary masses the extension convolves are now built in
-# the extension. Baselines here read that same helper rather than restating
-# the scheme, which keeps the `==` comparisons exact.
-@testsnippet DelayMasses begin
-    function discretised_masses(delay, maxlag; interval = 1)
-        ext = Base.get_extension(
-            ModifiedDistributions,
-            :ModifiedDistributionsConvolvedDistributionsExt
-        )
-        return ext._discretised_masses(delay, maxlag, interval)
-    end
-end
-
 @testitem "Convolved extension: loads and verbs need no new methods" begin
     using Distributions
     using ConvolvedDistributions
@@ -44,52 +30,6 @@ end
         @test get_dist(th) === d
         @test logpdf(th, x) == logpdf(d, x)
     end
-end
-
-@testitem "Convolved extension: series handshake peels forward ops" setup = [DelayMasses] begin
-    using Distributions
-    using ConvolvedDistributions
-
-    delay = Gamma(2.0, 1.0)
-    series = [0.0, 5.0, 12.0, 20.0, 15.0, 8.0, 3.0]
-    # ConvolvedDistributions is discrete-only, so a bare continuous delay is
-    # discretised explicitly; the modifier convenience does this internally.
-    baseline = convolve_series(
-        discretised_masses(delay, length(series) - 1), series
-    )
-
-    # thin: the factor multiplies the unthinned baseline counts.
-    thinned = convolve_series(thin(delay, 0.3), series)
-    @test thinned ≈ 0.3 .* baseline
-
-    # cumulative: the running sum of the baseline counts.
-    cum = convolve_series(cumulative(delay), series)
-    @test cum ≈ cumsum(baseline)
-
-    # Nested wrappers apply their ops in order, innermost first:
-    # accumulate, then thin.
-    nested = thin(cumulative(delay), 0.3)
-    @test convolve_series(nested, series) ≈ 0.3 .* cumsum(baseline)
-
-    # A custom series_transform op applies through the same hook.
-    shifted = series_transform(delay, s -> s .+ 1.0)
-    @test convolve_series(shifted, series) ≈ baseline .+ 1.0
-
-    # thin wrapping a Convolved total delay: the inner convolution's
-    # discretised PMF drives the counts, then the thin factor applies.
-    total = convolved(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
-    total_counts = convolve_series(
-        discretised_masses(total, length(series) - 1), series
-    )
-    @test convolve_series(thin(total, 0.3), series) ≈
-        0.3 .* total_counts
-
-    # The interval kwarg sets the discretisation grid width: a non-unit
-    # width discretises the inner delay on that grid.
-    @test convolve_series(thin(delay, 0.3), series; interval = 2) ≈
-        0.3 .* convolve_series(
-        discretised_masses(delay, length(series) - 1; interval = 2), series
-    )
 end
 
 @testitem "Convolved extension: modifiers as convolution components" begin
@@ -215,19 +155,6 @@ end
         end
     end
 
-    series = [0.0, 5.0, 12.0, 20.0, 15.0, 8.0, 3.0]
-
-    # Series handshake: gradient through the thinned convolved counts
-    # w.r.t. the Gamma shape and scale.
-    f1 = θ -> sum(
-        convolve_series(
-            thin(Gamma(θ[1], θ[2]), 0.3), series
-        )
-    )
-    g1 = ForwardDiff.gradient(f1, [2.0, 1.0])
-    @test all(isfinite, g1)
-    @test g1 ≈ fdgrad(f1, [2.0, 1.0]) rtol = 1.0e-5
-
     # CDF of a Convolved with an affine component: gradient through the
     # inner LogNormal params and the affine scale and shift.
     f2 = θ -> cdf(
@@ -295,32 +222,4 @@ end
     # The batched quadrature shares one grid across the batch, so values
     # differ from per-point solves at ~1e-4 relative.
     @test logpdf(d, xs) ≈ map(x -> logpdf(d, x), xs) rtol = 1.0e-3
-end
-
-@testitem "buried forward ops are rejected, outermost ops work" setup = [DelayMasses] begin
-    using Distributions
-    using ConvolvedDistributions
-
-    delay = Gamma(2.0, 1.0)
-    series = [0.0, 5.0, 12.0, 20.0, 15.0]
-
-    # A forward op wrapped inside another modifier cannot reach the series
-    # convolution; silently dropping it produced wrong counts before the
-    # guard (PR #41 review finding).
-    @test_throws ArgumentError convolve_series(
-        weight(cumulative(delay), 3.0), series
-    )
-    @test_throws ArgumentError convolve_series(
-        affine(thin(delay, 0.3); scale = 2.0), series
-    )
-
-    # Outermost ops peel correctly even over a modified inner delay: the
-    # weight only touches logpdf, so the convolved counts match the
-    # unweighted inner delay's, accumulated.
-    baseline = convolve_series(
-        discretised_masses(delay, length(series) - 1), series
-    )
-    counts = convolve_series(cumulative(weight(delay, 3.0)), series)
-    (accumulated = counts, expected = cumsum(baseline))
-    @test counts ≈ cumsum(baseline)
 end
