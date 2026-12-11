@@ -23,8 +23,8 @@ ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 ModifiedDistributions = {path = "../.."}
 
 [compat]
-ComposedDistributions = "0.1"
-ConvolvedDistributions = "0.2, 0.3"
+ComposedDistributions = "0.1, 0.2"
+ConvolvedDistributions = "0.2, 0.3, 0.4"
 Distributions = "0.25"
-EpiAwareADTools = "0.1"
+EpiAwareADTools = "0.1, 0.2.4"
 QuadGK = "2"

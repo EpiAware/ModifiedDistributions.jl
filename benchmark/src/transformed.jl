@@ -11,9 +11,11 @@ let
     d = thin(BASE, 0.3)
 
     SUITE["Transformed"]["thin"]["construction"] = @benchmarkable thin(
-        $BASE, 0.3)
+        $BASE, 0.3
+    )
     SUITE["Transformed"]["thin"]["logpdf"] = @benchmarkable logpdf.(
-        $d, $TEST_XS)
+        $d, $TEST_XS
+    )
     SUITE["Transformed"]["thin"]["cdf"] = @benchmarkable cdf.($d, $TEST_XS)
     SUITE["Transformed"]["thin"]["rand"] = @benchmarkable rand($d, 100)
 end
@@ -25,8 +27,10 @@ let
         cumulative($BASE)
     end
     SUITE["Transformed"]["cumulative"]["logpdf"] = @benchmarkable logpdf.(
-        $d, $TEST_XS)
+        $d, $TEST_XS
+    )
     SUITE["Transformed"]["cumulative"]["cdf"] = @benchmarkable cdf.(
-        $d, $TEST_XS)
+        $d, $TEST_XS
+    )
     SUITE["Transformed"]["cumulative"]["rand"] = @benchmarkable rand($d, 100)
 end

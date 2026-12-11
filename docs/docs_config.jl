@@ -20,27 +20,48 @@ const LIGHT_TUTORIALS = [
     "weighted-likelihoods.jl",
     "modifier-pipeline.jl",
     "composed-chains.jl",
-    "convolved-modifiers.jl"
+    "convolved-modifiers.jl",
 ]
 
 # Heavy tutorials (live MCMC fits, multi-backend AD, plotting) are each
 # executed once in a fresh subprocess so native/memory state cannot accumulate.
-# The AD-backends page runs DifferentiationInterfaceTest benchmarks over every
-# registry backend plus CairoMakie plotting, exactly the heavy workload.
-const HEAVY_TUTORIALS = [
-    "ad-backends.jl"
-]
+const HEAVY_TUTORIALS = String[]
 
 # Where the tutorial `.jl` sources and rendered `.md` pages live, relative to
 # `docs/src`.
-const TUTORIALS_SUBDIR = joinpath("getting-started", "tutorials")
+const TUTORIALS_SUBDIR = "tutorials"
+
+# Managed `docs/pages.jl` Diátaxis navigation entries.
+const TUTORIALS = [
+    "Weighted likelihoods" => "weighted-likelihoods.md",
+    "A modifier pipeline" => "modifier-pipeline.md",
+    "Modifiers across composed chains" => "composed-chains.md",
+    "Convolving modified distributions" => "convolved-modifiers.md",
+]
+
+const HOW_TO_GUIDES = [
+    "Installation" => "installation.md",
+    "Julia" => "julia.md",
+    "FAQ" => "faq.md",
+]
+
+const EXPLANATION = [
+    "Infrastructure and template sync" => "infrastructure.md",
+]
+
+const DEVELOPMENT_EXTEND_PAGE = "Writing a new modifier" => "developer/extending.md"
 
 # Fast-build stubs (`--skip-notebooks`): `"file.md" => "# Heading"` pairs. The
 # heading should preserve the tutorial's `@id` (e.g.
 # `"# [Title](@id my-anchor)"`) so cross-references from other pages still
 # resolve in a fast build.
-const TUTORIAL_STUBS = [
-    "ad-backends.md" => "# [Automatic differentiation backends](@id ad-backends)"
+const TUTORIAL_STUBS = Pair{String, String}[]
+
+# Benchmark pages under `docs/src/benchmarks/` (heavy execution, stubbed under
+# `--skip-notebooks`).
+const HEAVY_BENCHMARKS = ["ad-comparison.jl"]
+const BENCHMARK_STUBS = [
+    "ad-comparison.md" => "# [AD backend comparison](@id ad-comparison)\n\n## [Choosing a backend](@id ad-backends)",
 ]
 
 # Regexes for URLs to skip during the (full-build) linkcheck, e.g. a page
@@ -56,13 +77,15 @@ const LINKCHECK_IGNORE = [
     r"^https://github\.com/go-task/task/releases",
     # The epinowcast Discourse forum rate-limits CI linkcheck with HTTP 429;
     # the link is stable but the forum throttles the check.
-    r"^https://community\.epinowcast\.org"
+    r"^https://community\.epinowcast\.org",
 ]
 
 # README -> index.md link rewrites: `from => to` pairs applied line by line,
 # e.g. rewriting an absolute docs URL to an in-site `@ref` so links stay within
 # the built version.
-const INDEX_REWRITES = Pair{String, String}[]
+const INDEX_REWRITES = [
+    "(https://modifieddistributions.epiaware.org/dev/tutorials/)" => "(@ref getting-started)",
+]
 
 # Whether README ```julia blocks become runnable `@example readme` blocks on the
 # generated home page. Keep `true` when the README's examples are real, runnable

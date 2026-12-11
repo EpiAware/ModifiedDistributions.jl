@@ -121,10 +121,10 @@ end
     samples_wd = rand(MersenneTwister(123), wd, 10000)
 
     # Check that samples follow the underlying distribution
-    @test mean(samples_wd) ≈ mean(d) atol=0.1
-    @test std(samples_wd) ≈ std(d) atol=0.1
-    @test mean(samples_d) ≈ mean(samples_wd) atol=0.1
-    @test std(samples_d) ≈ std(samples_wd) atol=0.1
+    @test mean(samples_wd) ≈ mean(d) atol = 0.1
+    @test std(samples_wd) ≈ std(d) atol = 0.1
+    @test mean(samples_d) ≈ mean(samples_wd) atol = 0.1
+    @test std(samples_d) ≈ std(samples_wd) atol = 0.1
 
     # sampler delegates to the base sampler; the weight never touches
     # sampling, and re-wrapping crashed for sampler-object bases.
@@ -189,8 +189,10 @@ end
 
     # Joint observation form (constructor weight * observation weight) matches.
     obs_w = [1.0, 2.0, 1.0, 3.0, 1.0, 2.0]
-    loop_joint = sum((cw * ow) * logpdf(d, xi)
-    for (cw, ow, xi) in zip(weights, obs_w, x))
+    loop_joint = sum(
+        (cw * ow) * logpdf(d, xi)
+            for (cw, ow, xi) in zip(weights, obs_w, x)
+    )
     @test logpdf(wd, (values = x, weights = obs_w)) == loop_joint
 end
 
@@ -202,8 +204,10 @@ end
     x = [2.0, 3.0, 4.0]
     wd = weight(dists, weights)
 
-    expected = sum(w * logpdf(di, xi)
-    for (w, di, xi) in zip(weights, dists, x))
+    expected = sum(
+        w * logpdf(di, xi)
+            for (w, di, xi) in zip(weights, dists, x)
+    )
     @test logpdf(wd, x) == expected
 end
 
@@ -340,8 +344,12 @@ end
     joint_obs = (values = values, weights = obs_weights)
 
     # Expected: sum of (constructor_weight * obs_weight * logpdf(dist, value))
-    expected = sum([constructor_weights[i] * obs_weights[i] *
-                    logpdf(dists[i], values[i]) for i in 1:3])
+    expected = sum(
+        [
+            constructor_weights[i] * obs_weights[i] *
+                logpdf(dists[i], values[i]) for i in 1:3
+        ]
+    )
 
     @test logpdf(weighted_dists, joint_obs) ≈ expected
 end
@@ -384,7 +392,7 @@ end
 
     # Expected weights: [2.0*1.0, missing*2.0, 3.0*1.0] = [2.0, 2.0, 3.0]
     expected = 2.0 * logpdf(d1, 0.5) + 2.0 * logpdf(d2, 1.5) +
-               3.0 * logpdf(d3, 2.5)
+        3.0 * logpdf(d3, 2.5)
 
     @test logpdf(mixed_dist, joint_obs) ≈ expected
 end
@@ -450,23 +458,39 @@ end
     weights = [3, 2, 4]
     obs = (values = values, weights = weights)
 
-    expected = sum([logpdf(wd, (value = v, weight = w))
-                    for (v, w) in zip(values, weights)])
+    expected = sum(
+        [
+            logpdf(wd, (value = v, weight = w))
+                for (v, w) in zip(values, weights)
+        ]
+    )
     result = loglikelihood(wd, obs)
 
     @test result ≈ expected
-    @test result == sum([2.0 * w * logpdf(d, v)
-                         for (v, w) in zip(values, weights)])
+    @test result == sum(
+        [
+            2.0 * w * logpdf(d, v)
+                for (v, w) in zip(values, weights)
+        ]
+    )
 
     # Missing constructor weight
     wd_missing = ModifiedDistributions.Weighted(d, missing)
-    expected_missing = sum([logpdf(wd_missing, (value = v, weight = w))
-                            for (v, w) in zip(values, weights)])
+    expected_missing = sum(
+        [
+            logpdf(wd_missing, (value = v, weight = w))
+                for (v, w) in zip(values, weights)
+        ]
+    )
     result_missing = loglikelihood(wd_missing, obs)
 
     @test result_missing ≈ expected_missing
-    @test result_missing == sum([w * logpdf(d, v)
-                                 for (v, w) in zip(values, weights)])
+    @test result_missing == sum(
+        [
+            w * logpdf(d, v)
+                for (v, w) in zip(values, weights)
+        ]
+    )
 end
 
 @testitem "weight(dist) constructor with missing weight" begin
@@ -529,8 +553,12 @@ end
     result = loglikelihood(weighted_dists, joint_obs)
     @test result == expected
 
-    expected_manual = sum([constructor_weights[i] * obs_weights[i] *
-                           logpdf(dists[i], values[i]) for i in 1:3])
+    expected_manual = sum(
+        [
+            constructor_weights[i] * obs_weights[i] *
+                logpdf(dists[i], values[i]) for i in 1:3
+        ]
+    )
     @test result ≈ expected_manual
 end
 
@@ -623,7 +651,8 @@ end
         return map(Base.Fix1(logpdf, d.dist), x)
     end
     function ModifiedDistributions._has_batched_method(
-            ::typeof(Distributions.logpdf), ::SpyDist)
+            ::typeof(Distributions.logpdf), ::SpyDist
+        )
         return true
     end
 
@@ -681,5 +710,5 @@ end
     # Missing-weight and nesting cases keep the inner support too.
     @test value_support(typeof(weight(Poisson(3.0)))) === Discrete
     @test value_support(typeof(weight(thin(LogNormal(1.5, 0.5), 0.3), 2.0))) ===
-          Continuous
+        Continuous
 end

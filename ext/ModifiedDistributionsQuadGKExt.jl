@@ -29,8 +29,8 @@ using QuadGK: quadgk
 using Distributions: minimum
 import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf
 using ModifiedDistributions: Modified, _NumericModified, get_dist, get_effect,
-                             get_link, LogitLink, _logit_strict, _base_hazard,
-                             _scan_crossings, _scan_upper
+    get_link, LogitLink, _logit_strict, _base_hazard,
+    _scan_crossings, _scan_upper
 
 # The hazard modification at `u`: a scalar effect broadcast over time, or a
 # callable evaluated at `u`.

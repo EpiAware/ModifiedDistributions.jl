@@ -3,14 +3,18 @@
     using ComposedDistributions
 
     # The extension loads once ComposedDistributions is present.
-    @test Base.get_extension(ModifiedDistributions,
-        :ModifiedDistributionsComposedDistributionsExt) !== nothing
+    @test Base.get_extension(
+        ModifiedDistributions,
+        :ModifiedDistributionsComposedDistributionsExt
+    ) !== nothing
 
     # A composed chain observes one scalar (the convolved total of its steps);
     # a modifier applied to the chain modifies that observed quantity. (A flat
     # NamedTuple lowers to Parallel, so build the chain with `sequential`.)
-    seq = sequential(:onset_admit => Gamma(2.0, 1.0),
-        :admit_death => LogNormal(0.5, 0.4))
+    seq = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
+        :admit_death => LogNormal(0.5, 0.4)
+    )
     obs = observed_distribution(seq)
     x = 3.0
 
@@ -33,7 +37,7 @@
     # quadrature (one grid for the batch), so allow the ~1e-4 relative
     # difference from per-point solves.
     @test logpdf(wv, [x, x + 0.5]) ≈
-          2.0 * logpdf(obs, x) + 3.0 * logpdf(obs, x + 0.5) rtol = 1e-3
+        2.0 * logpdf(obs, x) + 3.0 * logpdf(obs, x + 0.5) rtol = 1.0e-3
 
     # nothing threads through unchanged, mirroring the univariate forms.
     @test weight(seq, nothing) === seq
@@ -44,8 +48,10 @@ end
     using Distributions
     using ComposedDistributions
 
-    seq = sequential(:onset_admit => Gamma(2.0, 1.0),
-        :admit_death => LogNormal(0.5, 0.4))
+    seq = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
+        :admit_death => LogNormal(0.5, 0.4)
+    )
     obs = observed_distribution(seq)
     x = 3.0
 
@@ -95,8 +101,10 @@ end
     using Distributions
     using ComposedDistributions
 
-    seq = sequential(:onset_admit => Gamma(2.0, 1.0),
-        :admit_death => LogNormal(0.5, 0.4))
+    seq = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
+        :admit_death => LogNormal(0.5, 0.4)
+    )
     obs = observed_distribution(seq)
     x = 3.0
 
@@ -180,8 +188,10 @@ end
     # A branch may itself be a nested Sequential (collapsed to its observed
     # total by the Sequential methods) or a leaf; the same modifier maps over
     # both, so a Parallel of mixed branches modifies each independently.
-    seq = sequential(:onset_admit => Gamma(2.0, 1.0),
-        :admit_death => LogNormal(0.5, 0.4))
+    seq = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
+        :admit_death => LogNormal(0.5, 0.4)
+    )
     leaf = Gamma(3.0, 1.0)
     par = parallel(:chain => seq, :direct => leaf)
 
@@ -206,8 +216,10 @@ end
     using Distributions
     using ComposedDistributions
 
-    seq = sequential(:onset_admit => Gamma(2.0, 1.0),
-        :admit_death => LogNormal(0.5, 0.4))
+    seq = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
+        :admit_death => LogNormal(0.5, 0.4)
+    )
     xs = [2.0, 3.0, 4.5]
 
     # A vector observation on a modified chain scores per point, delegating
@@ -218,7 +230,7 @@ end
     batched = logpdf(ad, xs)
     @test batched isa AbstractVector
     @test length(batched) == 3
-    @test isapprox(batched, map(x -> logpdf(ad, x), xs); rtol = 1e-3)
+    @test isapprox(batched, map(x -> logpdf(ad, x), xs); rtol = 1.0e-3)
 end
 
 # --- Direction 2: a modified leaf inside a composed tree --------------------
@@ -235,8 +247,10 @@ end
     using ModifiedDistributions: affine, weight, thin, modify, get_dist
 
     # The extension loads once ComposedDistributions is present.
-    @test Base.get_extension(ModifiedDistributions,
-        :ModifiedDistributionsComposedDistributionsExt) !== nothing
+    @test Base.get_extension(
+        ModifiedDistributions,
+        :ModifiedDistributionsComposedDistributionsExt
+    ) !== nothing
 
     inner = Gamma(2.0, 1.0)
     aff = affine(inner; scale = 2.0, shift = 1.0)
@@ -278,14 +292,22 @@ end
 
     # A composed tree with an affine-modified leaf reports only the inner free
     # delay's parameters (the affine scale/shift are fixed structure).
-    tree = compose((onset_admit = affine(Gamma(2.0, 1.0); scale = 2.0),
-        admit_death = LogNormal(0.5, 0.4)))
+    tree = compose(
+        (
+            onset_admit = affine(Gamma(2.0, 1.0); scale = 2.0),
+            admit_death = LogNormal(0.5, 0.4),
+        )
+    )
     tbl = params_table(tree)
     @test tbl.param == [:shape, :scale, :mu, :sigma]
 
     # Likewise a hazard-modified leaf (the effect/link are fixed structure).
-    mtree = compose((onset_admit = modify(Gamma(2.0, 1.0), 0.5),
-        admit_death = LogNormal(0.5, 0.4)))
+    mtree = compose(
+        (
+            onset_admit = modify(Gamma(2.0, 1.0), 0.5),
+            admit_death = LogNormal(0.5, 0.4),
+        )
+    )
     mtbl = params_table(mtree)
     @test mtbl.param == [:shape, :scale, :mu, :sigma]
 end
@@ -293,7 +315,7 @@ end
 @testitem "Modified extension: registered with CD's generated codec (#189)" begin
     using Distributions
     using ComposedDistributions: unflatten, flatten, flat_dimension, reconstruct,
-                                 uncertain, update, event, compose, free_leaf
+        uncertain, update, event, compose, free_leaf
     using ModifiedDistributions: affine, weight, thin, modify
 
     # The type-level codec hooks (#189, ComposedDistributions#178 PR 4) are
@@ -305,10 +327,17 @@ end
 
     # Affine: fixed structure (scale/shift) peels away, leaving the inner
     # Gamma's own two parameters estimated.
-    aff_tree = compose((onset = uncertain(
-        affine(Gamma(2.0, 1.0); scale = 2.0,
-            shift = 1.0);
-        shape = LogNormal(log(2.0), 0.2), scale = LogNormal(0.0, 0.2)),))
+    aff_tree = compose(
+        (
+            onset = uncertain(
+                affine(
+                    Gamma(2.0, 1.0); scale = 2.0,
+                    shift = 1.0
+                );
+                shape = LogNormal(log(2.0), 0.2), scale = LogNormal(0.0, 0.2)
+            ),
+        )
+    )
     @test flat_dimension(aff_tree) == 2
     nt = unflatten(aff_tree, [3.0, 1.5])
     @test nt.onset.shape == 3.0 && nt.onset.scale == 1.5
@@ -318,16 +347,28 @@ end
     @test free_leaf(event(rebuilt, :onset)) == Gamma(3.0, 1.5)
 
     # Weighted: the weight is fixed structure, same shape as Affine.
-    wt_tree = compose((onset = uncertain(weight(Gamma(2.0, 1.0), 5.0);
-        shape = LogNormal(log(2.0), 0.2)),))
+    wt_tree = compose(
+        (
+            onset = uncertain(
+                weight(Gamma(2.0, 1.0), 5.0);
+                shape = LogNormal(log(2.0), 0.2)
+            ),
+        )
+    )
     @test flat_dimension(wt_tree) == 1
     wt_rebuilt = reconstruct(wt_tree, [3.0])
     @test free_leaf(event(wt_rebuilt, :onset)) == Gamma(3.0, 1.0)
     @test event(wt_rebuilt, :onset).weight == 5.0
 
     # Modified: the effect/link are fixed structure, same shape again.
-    md_tree = compose((onset = uncertain(modify(Gamma(2.0, 1.0), 0.5);
-        shape = LogNormal(log(2.0), 0.2)),))
+    md_tree = compose(
+        (
+            onset = uncertain(
+                modify(Gamma(2.0, 1.0), 0.5);
+                shape = LogNormal(log(2.0), 0.2)
+            ),
+        )
+    )
     @test flat_dimension(md_tree) == 1
     md_rebuilt = reconstruct(md_tree, [3.0])
     @test free_leaf(event(md_rebuilt, :onset)) == Gamma(3.0, 1.0)
@@ -335,8 +376,14 @@ end
     # Transformed carrying a ThinOp: the ONE case that owns an extra
     # parameter of its own (the `#188` scenario this registration fixes) --
     # two estimated parameters (shape, thin), not one.
-    th_tree = compose((onset = uncertain(thin(Gamma(2.0, 1.0), 0.3);
-        shape = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)),))
+    th_tree = compose(
+        (
+            onset = uncertain(
+                thin(Gamma(2.0, 1.0), 0.3);
+                shape = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)
+            ),
+        )
+    )
     @test flat_dimension(th_tree) == 2
     th_nt = unflatten(th_tree, [3.0, 0.6])
     @test th_nt.onset.shape == 3.0 && th_nt.onset.thin == 0.6
@@ -349,17 +396,29 @@ end
     # Transformed carrying a CumulativeOp (not a ThinOp): no extra, peels
     # through exactly like Affine/Weighted/Modified -- the general
     # Transformed registration, not the ThinOp-specific one, applies.
-    cu_tree = compose((onset = uncertain(ModifiedDistributions.cumulative(
-            Gamma(2.0, 1.0));
-        shape = LogNormal(log(2.0), 0.2)),))
+    cu_tree = compose(
+        (
+            onset = uncertain(
+                ModifiedDistributions.cumulative(
+                    Gamma(2.0, 1.0)
+                );
+                shape = LogNormal(log(2.0), 0.2)
+            ),
+        )
+    )
     @test flat_dimension(cu_tree) == 1
 
     # Nested: thin(affine(Gamma(...))) -- the affine layer's scale/shift stay
     # hidden, the thin factor is the one extra, and the native rows come from
     # the innermost Gamma, exercising BOTH registered entries in one peel.
-    nested_tree = compose((onset = uncertain(
-        thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.3);
-        shape = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)),))
+    nested_tree = compose(
+        (
+            onset = uncertain(
+                thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.3);
+                shape = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)
+            ),
+        )
+    )
     @test flat_dimension(nested_tree) == 2
     nested_rebuilt = reconstruct(nested_tree, [3.0, 0.6])
     nested_leaf = event(nested_rebuilt, :onset)
@@ -387,7 +446,7 @@ end
 
     leaf = event(tree, :cases)
     @test extra_leaf_params(leaf) ==
-          (thin = (value = 0.3, support = (0.0, 1.0)),)
+        (thin = (value = 0.3, support = (0.0, 1.0)),)
 end
 
 @testitem "Modified extension: thin factor round-trips through update" begin
@@ -486,8 +545,10 @@ end
     # scale/shift, matching the samples `rand` draws. The default `leaf_mean`
     # peels the affine off (`mean(free_leaf(leaf))`), understating both
     # moments; the ext's `leaf_mean(::Affine)` / `leaf_var(::Affine)` fix that.
-    seq = Sequential(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
-        Gamma(3.0, 1.0))
+    seq = Sequential(
+        affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
+        Gamma(3.0, 1.0)
+    )
     # Analytic honoured totals: leaf affine mean = 2*2 + 1 = 5, plus Gamma(3,1)
     # mean 3 → 8; leaf affine var = 2^2 * 2 = 8, plus Gamma(3,1) var 3 → 11.
     @test mean(seq) ≈ 8.0
@@ -537,7 +598,7 @@ end
     # The affine outcome peels to its inner Gamma params; the branch-probability
     # simplex adds its own two entries.
     @test params_table(res).param ==
-          [:shape, :scale, :shape, :scale, :recover, :die]
+        [:shape, :scale, :shape, :scale, :recover, :die]
 
     # Compete: the racing-hazard marginal honours the affine through its own
     # cdf; the moment is finite and the affine step peels in params_table.
@@ -586,7 +647,7 @@ end
 
     # The structural surface still works: the leaf peels and the tree scores.
     @test ComposedDistributions.free_leaf(seq.components[1]) ==
-          LogNormal(0.5, 0.4)
+        LogNormal(0.5, 0.4)
     @test logpdf(seq, [1.5, 2.0]) isa Real
 end
 
@@ -602,23 +663,26 @@ end
     # logpdf via the change of variables the affine applies.
     x = [3.2, 1.1]
     f = θ -> logpdf(
-        sequential(:a => affine(Gamma(θ[1], θ[2]); scale = 2.0, shift = 1.0),
-            :b => LogNormal(0.5, 0.4)), x)
+        sequential(
+            :a => affine(Gamma(θ[1], θ[2]); scale = 2.0, shift = 1.0),
+            :b => LogNormal(0.5, 0.4)
+        ), x
+    )
     θ0 = [2.0, 1.0]
     g = ForwardDiff.gradient(f, θ0)
     @test all(isfinite, g)
 
     # Matches central finite differences.
-    h = 1e-6
+    h = 1.0e-6
     fd = map(eachindex(θ0)) do i
         e = zeros(length(θ0))
         e[i] = h
         (f(θ0 .+ e) - f(θ0 .- e)) / (2h)
     end
-    @test g ≈ fd rtol = 1e-4
+    @test g ≈ fd rtol = 1.0e-4
 end
 
-@testitem "Modified extension: convolve_series with an affine chain step" setup=[DelayMasses] begin
+@testitem "Modified extension: convolve_series with an affine chain step" setup = [DelayMasses] begin
     using Distributions
     using ComposedDistributions
     # CD#228 (open): ComposedDistributions no longer re-exports
@@ -637,9 +701,11 @@ end
     # the hand-built equivalent.
     maxlag = length(series) - 1
     out = convolve_series(
-        discretised_masses(observed_distribution(chain), maxlag), series)
+        discretised_masses(observed_distribution(chain), maxlag), series
+    )
     @test out == convolve_series(
-        discretised_masses(convolved(aff, Gamma(3.0, 1.0)), maxlag), series)
+        discretised_masses(convolved(aff, Gamma(3.0, 1.0)), maxlag), series
+    )
     @test length(out) == length(series)
 end
 
@@ -655,7 +721,8 @@ end
     v = varying(
         t -> affine(Gamma(2.0, 1.0 + 0.1 * t); scale = 2.0, shift = 1.0);
         covariate = :time,
-        reference = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0))
+        reference = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
+    )
     tree = sequential(:step => v, :tail => Gamma(3.0, 1.0))
     @test has_varying(tree)
 
@@ -666,7 +733,7 @@ end
     # params.
     @test params_table(resolved).param == [:shape, :scale, :shape, :scale]
     @test ComposedDistributions.free_leaf(event(resolved, :step)) ==
-          Gamma(2.0, 1.5)
+        Gamma(2.0, 1.5)
     # The overall chain moment honours the resolved affine (mean 2*3+1 = 7).
     @test mean(resolved) ≈ (2.0 * mean(Gamma(2.0, 1.5)) + 1.0) + 3.0
 end
@@ -680,8 +747,10 @@ end
     # The OUTER form: a modifier wraps a Varying leaf directly. Without the
     # instantiate/has_varying descent this silently scores against the
     # reference (the footgun has_varying guards against).
-    v = varying(t -> LogNormal(1.0 + 0.1 * t, 0.5);
-        covariate = :time, reference = LogNormal(1.0, 0.5))
+    v = varying(
+        t -> LogNormal(1.0 + 0.1 * t, 0.5);
+        covariate = :time, reference = LogNormal(1.0, 0.5)
+    )
     ctx = Context(time = 3.0)
     resolved_inner = instantiate(v, ctx)
 
@@ -692,7 +761,7 @@ end
     @test !has_varying(modify(LogNormal(1.0, 0.5), 0.5))
 
     @test instantiate(affine(v; scale = 2.0), ctx) ==
-          affine(resolved_inner; scale = 2.0)
+        affine(resolved_inner; scale = 2.0)
     @test instantiate(weight(v, 0.5), ctx) == weight(resolved_inner, 0.5)
     @test instantiate(thin(v, 0.3), ctx) == thin(resolved_inner, 0.3)
 
@@ -707,7 +776,7 @@ end
     @test !has_varying(instantiate(chain, ctx))
 end
 
-@testitem "Modified extension: modified leaves drive convolve_series (#117)" setup=[DelayMasses] begin
+@testitem "Modified extension: modified leaves drive convolve_series (#117)" setup = [DelayMasses] begin
     using Distributions
     using ComposedDistributions
     # CD#228 (open): ComposedDistributions no longer re-exports
@@ -728,9 +797,11 @@ end
     maxlag = length(series) - 1
     tail = Gamma(3.0, 1.0)
 
-    for mod in (affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
-        weight(Gamma(2.0, 1.0), 0.5),
-        thin(Gamma(2.0, 1.0), 0.3))
+    for mod in (
+            affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
+            weight(Gamma(2.0, 1.0), 0.5),
+            thin(Gamma(2.0, 1.0), 0.3),
+        )
         chain = Sequential(mod, tail)
 
         # The collapse accepts the wrapped leaf: the modifier rides into the
@@ -744,7 +815,8 @@ end
         # tail.
         out = convolve_series(discretised_masses(od, maxlag), series)
         @test out == convolve_series(
-            discretised_masses(convolved(mod, tail), maxlag), series)
+            discretised_masses(convolved(mod, tail), maxlag), series
+        )
         @test length(out) == length(series)
     end
 end
@@ -800,16 +872,20 @@ end
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
-    tree = resolve(:death => (thin(Gamma(1.5, 1.0), 0.3), 0.4),
-        :disch => Gamma(2.0, 1.5))
+    tree = resolve(
+        :death => (thin(Gamma(1.5, 1.0), 0.3), 0.4),
+        :disch => Gamma(2.0, 1.5)
+    )
     @test effective_intensity(tree, (:death,)) ≈ 0.3 * 0.4
 
     # A path naming a branch with no declared factor errors clearly.
     @test_throws ArgumentError effective_intensity(tree, (:disch,))
 
     # A no-event branch carries no factor either.
-    withnone = resolve(:event => (thin(Gamma(1.5, 1.0), 0.3), 0.4),
-        :none => (NoEvent(), 0.6))
+    withnone = resolve(
+        :event => (thin(Gamma(1.5, 1.0), 0.3), 0.4),
+        :none => (NoEvent(), 0.6)
+    )
     @test effective_intensity(withnone, (:event,)) ≈ 0.3 * 0.4
     @test_throws ArgumentError effective_intensity(withnone, (:none,))
 end
@@ -820,7 +896,8 @@ end
     using Distributions: probs
 
     tree = compete(
-        :death => thin(Gamma(2.0, 3.0), 0.5), :recover => Gamma(3.0, 2.0))
+        :death => thin(Gamma(2.0, 3.0), 0.5), :recover => Gamma(3.0, 2.0)
+    )
     p = probs(tree)
     @test effective_intensity(tree, (:death,)) ≈ 0.5 * p.death
 
@@ -834,15 +911,18 @@ end
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
-    seq = sequential(:onset_admit => Gamma(2.0, 1.0),
-        :admit_death => thin(LogNormal(0.5, 0.4), 0.2))
+    seq = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
+        :admit_death => thin(LogNormal(0.5, 0.4), 0.2)
+    )
     @test effective_intensity(seq, (:admit_death,)) ≈ 0.2
 
     par = parallel(:a => thin(Gamma(2.0, 1.0), 0.6), :b => Gamma(3.0, 1.0))
     @test effective_intensity(par, (:a,)) ≈ 0.6
 
     ch = choose(
-        :index => thin(Gamma(2.0, 1.0), 0.4), :sourced => Gamma(4.0, 1.5))
+        :index => thin(Gamma(2.0, 1.0), 0.4), :sourced => Gamma(4.0, 1.5)
+    )
     @test effective_intensity(ch, (:index,)) ≈ 0.4
 end
 
@@ -852,14 +932,18 @@ end
 
     # A Resolve nested inside a Sequential step: reach accumulates only at the
     # Resolve level (the Sequential step itself is always reached).
-    tree = sequential(:onset_admit => Gamma(2.0, 1.0),
+    tree = sequential(
+        :onset_admit => Gamma(2.0, 1.0),
         :admit_outcome => resolve(
             :death => (thin(Gamma(1.5, 1.0), 0.3), 0.4),
-            :disch => Gamma(2.0, 1.5)))
+            :disch => Gamma(2.0, 1.5)
+        )
+    )
     @test effective_intensity(tree, (:admit_outcome, :death)) ≈ 0.3 * 0.4
 
     # A misnamed path step errors through the same `event` lookup `update`/
     # `prune`/`splice` use.
     @test_throws ArgumentError effective_intensity(
-        tree, (:admit_outcome, :nope))
+        tree, (:admit_outcome, :nope)
+    )
 end

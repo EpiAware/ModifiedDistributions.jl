@@ -56,14 +56,18 @@ xs = collect(range(0.0, 30.0; length = 300))
 affine_curves = (
     x = vcat(xs, xs),
     density = vcat(pdf.(base, xs), pdf.(scaled, xs)),
-    dist = vcat(fill("base LogNormal", length(xs)),
-        fill("affine 2X + 1", length(xs)))
+    dist = vcat(
+        fill("base LogNormal", length(xs)),
+        fill("affine 2X + 1", length(xs))
+    ),
 )
 draw(
     data(affine_curves) *
-    mapping(:x => "y", :density => "Probability density",
-        color = :dist => "Distribution") *
-    visual(Lines, linewidth = 2);
+        mapping(
+        :x => "y", :density => "Probability density",
+        color = :dist => "Distribution"
+    ) *
+        visual(Lines, linewidth = 2);
     figure = (size = (600, 350),)
 )
 
@@ -93,8 +97,10 @@ td = thin(delay, 0.3)          # ascertain 30% of the series
 # distribution: the same seed draws the same value from both.
 
 using Random
-(thinned = rand(Random.MersenneTwister(1), td),
-    base = rand(Random.MersenneTwister(1), delay))
+(
+    thinned = rand(Random.MersenneTwister(1), td),
+    base = rand(Random.MersenneTwister(1), delay),
+)
 
 # The op materialises only when a series is passed through it.
 # The internal hook a convolution layer calls peels the ops off the wrapper
@@ -150,16 +156,21 @@ ts = collect(range(0.0, 6.0; length = 300))
 survival_curves = (
     t = vcat(ts, ts, ts),
     survival = vcat(
-        ccdf.(hazard_base, ts), ccdf.(prop, ts), ccdf.(reduced, ts)),
-    dist = vcat(fill("base", length(ts)),
+        ccdf.(hazard_base, ts), ccdf.(prop, ts), ccdf.(reduced, ts)
+    ),
+    dist = vcat(
+        fill("base", length(ts)),
         fill("hazard up (β = 0.5)", length(ts)),
-        fill("hazard down (β = -0.5)", length(ts)))
+        fill("hazard down (β = -0.5)", length(ts))
+    ),
 )
 draw(
     data(survival_curves) *
-    mapping(:t => "t", :survival => "Survival S(t)",
-        color = :dist => "Distribution") *
-    visual(Lines, linewidth = 2);
+        mapping(
+        :t => "t", :survival => "Survival S(t)",
+        color = :dist => "Distribution"
+    ) *
+        visual(Lines, linewidth = 2);
     figure = (size = (600, 350),)
 )
 

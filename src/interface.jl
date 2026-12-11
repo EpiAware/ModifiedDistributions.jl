@@ -36,8 +36,10 @@ ComposedDistributions.jl is present.
 Verify a subtype with
 `ModifiedDistributions.TestUtils.test_modified_interface`.
 """
-abstract type AbstractModifiedDistribution{F <: VariateForm,
-    S <: ValueSupport} <: Distribution{F, S} end
+abstract type AbstractModifiedDistribution{
+    F <: VariateForm,
+    S <: ValueSupport,
+} <: Distribution{F, S} end
 
 # The inner base a modifier wraps, used by the default `show`. Every current
 # subtype stores it as `.dist`; a subtype that does not overrides this
@@ -51,7 +53,7 @@ _modified_inner(d::AbstractModifiedDistribution) = d.dist
 # subtypes' own `show` and than `Distributions`' `show(::IO, ::Distribution)`,
 # so no ambiguity.
 function Base.show(io::IO, d::AbstractModifiedDistribution)
-    print(io, nameof(typeof(d)), "(", _modified_inner(d), ")")
+    return print(io, nameof(typeof(d)), "(", _modified_inner(d), ")")
 end
 
 # Batched observation plumbing shared by the modifier leaves.

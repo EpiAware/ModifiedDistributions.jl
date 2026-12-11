@@ -10,9 +10,11 @@ let
     d = weight(BASE, 10.0)
 
     SUITE["Weighted"]["scalar"]["construction"] = @benchmarkable weight(
-        $BASE, 10.0)
+        $BASE, 10.0
+    )
     SUITE["Weighted"]["scalar"]["logpdf"] = @benchmarkable logpdf.(
-        $d, $TEST_XS)
+        $d, $TEST_XS
+    )
 end
 
 let
@@ -20,7 +22,9 @@ let
     d = weight(BASE, ws)
 
     SUITE["Weighted"]["Product"]["construction"] = @benchmarkable weight(
-        $BASE, $ws)
+        $BASE, $ws
+    )
     SUITE["Weighted"]["Product"]["logpdf"] = @benchmarkable logpdf(
-        $d, $TEST_XS)
+        $d, $TEST_XS
+    )
 end

@@ -1,5 +1,6 @@
-@testitem "thin / cumulative construction and validation" setup=[
-    BaseDistFixture] begin
+@testitem "thin / cumulative construction and validation" setup = [
+    BaseDistFixture,
+] begin
     using ModifiedDistributions, Distributions
 
     d = thin(base_dist(), 0.3)
@@ -12,9 +13,11 @@
     # branch, so a constructor throwing ArgumentError for an unrelated
     # reason would no longer pass silently.
     @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
-        Normal(0.0, 1.0), -0.1)
+        Normal(0.0, 1.0), -0.1
+    )
     @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
-        Normal(0.0, 1.0), 1.5)
+        Normal(0.0, 1.0), 1.5
+    )
     @test thin(Normal(0.0, 1.0), 0.0).op.factor == 0.0
     @test thin(Normal(0.0, 1.0), 1.0).op.factor == 1.0
 
@@ -33,8 +36,9 @@
     @test logpdf(g, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
 end
 
-@testitem "forward transforms are transparent to logpdf/cdf" setup=[
-    BaseDistFixture] begin
+@testitem "forward transforms are transparent to logpdf/cdf" setup = [
+    BaseDistFixture,
+] begin
     using ModifiedDistributions, Distributions
 
     inner = base_dist()
@@ -59,8 +63,9 @@ end
     end
 end
 
-@testitem "forward transforms delegate sampling" setup=[
-    BaseDistFixture] begin
+@testitem "forward transforms delegate sampling" setup = [
+    BaseDistFixture,
+] begin
     using ModifiedDistributions, Distributions, Random
 
     inner = base_dist()
@@ -69,7 +74,7 @@ end
     # sampler delegates to the inner distribution's sampler, so draws match
     # the inner distribution's draws for the same seed.
     @test rand(MersenneTwister(7), sampler(d), 5) ==
-          rand(MersenneTwister(7), sampler(inner), 5)
+        rand(MersenneTwister(7), sampler(inner), 5)
     @test rand(MersenneTwister(7), d, 5) == rand(MersenneTwister(7), inner, 5)
 
     # eltype follows the inner distribution, so batch sampling allocates a
@@ -117,7 +122,7 @@ end
     peeled, nested_ops = ModifiedDistributions._peel_forward(nested)
     @test peeled === base
     @test ModifiedDistributions._apply_forward_ops(series, nested_ops) ==
-          cumsum(0.5 .* series)
+        cumsum(0.5 .* series)
 end
 
 @testitem "Transformed batched vector observations" begin
@@ -129,8 +134,10 @@ end
     # Per-point results equal the scalar map, with a stable eltype. A vector
     # observation on a modifier is per-point (vector result), unlike the
     # Product{Weighted} joint-scalar convention.
-    for d in (thin(inner, 0.3), cumulative(inner),
-        series_transform(inner, s -> 2.0 .* s))
+    for d in (
+            thin(inner, 0.3), cumulative(inner),
+            series_transform(inner, s -> 2.0 .* s),
+        )
         for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
             batched = f(d, xs)
             @test batched ≈ map(x -> f(d, x), xs)
@@ -158,18 +165,21 @@ end
             return Distributions.$f(d.dist, x)
         end
         @eval function Distributions.$f(
-                d::SpyDist, x::AbstractVector{<:Real})
+                d::SpyDist, x::AbstractVector{<:Real}
+            )
             d.nvector[] += 1
             return map(Base.Fix1(Distributions.$f, d.dist), x)
         end
     end
     function ModifiedDistributions._has_batched_method(
-            ::typeof(Distributions.logpdf), ::SpyDist)
+            ::typeof(Distributions.logpdf), ::SpyDist
+        )
         return true
     end
     for f in (:pdf, :cdf, :logcdf, :ccdf, :logccdf)
         @eval function ModifiedDistributions._has_batched_method(
-                ::typeof(Distributions.$f), ::SpyDist)
+                ::typeof(Distributions.$f), ::SpyDist
+            )
             return true
         end
     end
@@ -193,8 +203,9 @@ end
     @test draw > 0
 end
 
-@testitem "value support propagates through Transformed (#46)" setup=[
-    BaseDistFixture] begin
+@testitem "value support propagates through Transformed (#46)" setup = [
+    BaseDistFixture,
+] begin
     using ModifiedDistributions, Distributions
     using Distributions: value_support
 
@@ -225,21 +236,23 @@ end
     node = thin(Gamma(2.0, 1.0), 0.3)
     @test intensity(node) == 0.3
     @test intensity(node) ===
-          ModifiedDistributions.get_factor(ModifiedDistributions.get_op(node))
+        ModifiedDistributions.get_factor(ModifiedDistributions.get_op(node))
 
     # A node with no factor errors clearly rather than returning a default.
     # The message names the `thin`/`ThinOp` requirement, distinguishing this
     # branch from the composed-tree error `effective_intensity` raises below.
     no_factor_msg = ArgumentError(
         "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-        "carrying a `ThinOp`) has a declared factor")
+            "carrying a `ThinOp`) has a declared factor"
+    )
     @test_throws no_factor_msg intensity(Gamma(2.0, 1.0))
 
     # A Transformed carrying a non-ThinOp (cumulative / a bare callable) has
     # no declared factor either.
     @test_throws no_factor_msg intensity(cumulative(Gamma(2.0, 1.0)))
     @test_throws no_factor_msg intensity(
-        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s))
+        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s)
+    )
 end
 
 @testitem "effective_intensity base case: an empty path reads the node itself (#106)" begin
@@ -254,8 +267,10 @@ end
     # message distinct from `intensity`'s no-declared-factor error above.
     @test_throws ArgumentError(
         "effective_intensity(tree, path) with a non-empty path needs a " *
-        "composed tree to descend; load ComposedDistributions.jl (`using " *
-        "ComposedDistributions`), which teaches this function to walk a " *
-        "Sequential/Parallel/Resolve/Compete/Choose tree") effective_intensity(
-        node, (:death,))
+            "composed tree to descend; load ComposedDistributions.jl (`using " *
+            "ComposedDistributions`), which teaches this function to walk a " *
+            "Sequential/Parallel/Resolve/Compete/Choose tree"
+    ) effective_intensity(
+        node, (:death,)
+    )
 end

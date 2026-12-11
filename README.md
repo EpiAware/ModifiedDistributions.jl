@@ -3,7 +3,7 @@
 <!-- badges:start -->
 | **Documentation** | **Build Status** | **Code Quality** | **License & DOI** | **Downloads** |
 |:-----------------:|:----------------:|:----------------:|:-----------------:|:-------------:|
-| [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://modifieddistributions.epiaware.org/stable/) [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://modifieddistributions.epiaware.org/dev/) | [![Test](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/test.yaml) [![codecov](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg)](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl) [![AD](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/ad.yaml/badge.svg?branch=main)](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/ad.yaml) | [![SciML Code Style](https://img.shields.io/static/v1?label=code%20style&message=SciML&color=9558b2&labelColor=389826)](https://github.com/SciML/SciMLStyle) [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl) [![JET](https://img.shields.io/badge/%E2%9C%88%EF%B8%8F%20tested%20with%20-%20JET.jl%20-%20red)](https://github.com/aviatesk/JET.jl) | [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) | [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Ftotal_downloads%2FModifiedDistributions&query=total_requests&label=Downloads)](https://juliapkgstats.com/pkg/ModifiedDistributions) [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Fmonthly_downloads%2FModifiedDistributions&query=total_requests&suffix=%2Fmonth&label=Downloads)](https://juliapkgstats.com/pkg/ModifiedDistributions) |
+| [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://modifieddistributions.epiaware.org/stable/) [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://modifieddistributions.epiaware.org/dev/) | [![Test](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/test.yaml) [![codecov](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg)](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl) [![AD](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/ad.yaml/badge.svg?branch=main)](https://github.com/EpiAware/ModifiedDistributions.jl/actions/workflows/ad.yaml) | [![code style: runic](https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black)](https://github.com/fredrikekre/Runic.jl) [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl) [![JET](https://img.shields.io/badge/%E2%9C%88%EF%B8%8F%20tested%20with%20-%20JET.jl%20-%20red)](https://github.com/aviatesk/JET.jl) | [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) | [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Ftotal_downloads%2FModifiedDistributions&query=total_requests&label=Downloads)](https://juliapkgstats.com/pkg/ModifiedDistributions) [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Fmonthly_downloads%2FModifiedDistributions&query=total_requests&suffix=%2Fmonth&label=Downloads)](https://juliapkgstats.com/pkg/ModifiedDistributions) |
 
 | ForwardDiff | ReverseDiff (tape) | Enzyme forward | Enzyme reverse | Mooncake reverse | Mooncake forward |
 |:---:|:---:|:---:|:---:|:---:|:---:|
@@ -54,10 +54,8 @@ pipeline = thin(affine(modify(admission, -log(2.0)); shift = 0.5), 0.6)
 pipeline
 ```
 
-Each stage compounds the three-day survival: halving the hazard raises it to
-its square root, and the reporting lag raises it further (day 3 is now
-effectively day 2.5 post-admission); `thin` does not touch the scalar
-distribution at all, only tagging it for later use.
+Each stage compounds the three-day survival: halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission).
+The `thin` modifier does not touch the scalar distribution at all, only tagging it for later use.
 
 ```julia
 (baseline_survival = ccdf(admission, 3.0),
@@ -71,7 +69,7 @@ Unwrapping recovers the baseline delay underneath every layer.
 get_dist_recursive(pipeline) == admission
 ```
 
-The [getting started guide](https://modifieddistributions.epiaware.org/dev/getting-started/)
+The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/)
 carries this same pipeline further: what `thin` does once it meets a real
 count series, and how modifiers apply across a composed chain.
 
@@ -85,13 +83,14 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 
 - [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) composes distributions into event-tree chains; a package extension here lets the modifier verbs apply across a chain's observed total, and hosts the leaf protocol that lets a modified leaf compose inside a chain.
 - [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/) sums independent delays and convolves count series; a package extension applies `thin`/`cumulative` to the convolved counts and lets modified distributions serve as convolution components.
-- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation; its own package extension lowers the modifiers that carry dynamics (an `affine` rescale, a `modify` hazard change on an `Exponential`) and refuses the observation-only ones (a shift, a `weight`, a forward transform) rather than approximating them.
+- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
+  Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
 - [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified or weighted distribution plugs into.
 
 ## Where to learn more
 
-- Want to get started running code? See the [getting started guide](https://modifieddistributions.epiaware.org/dev/getting-started/).
+- Want to get started running code? See the [tutorials](https://modifieddistributions.epiaware.org/dev/tutorials/).
 - Want to understand the API? See the [API reference](https://modifieddistributions.epiaware.org/dev/lib/public).
 - Want to see the code? Check out our [GitHub repository](https://github.com/EpiAware/ModifiedDistributions.jl).
 
@@ -105,7 +104,7 @@ for bug reports and feature requests only.
 
 ## Contributing
 
-We welcome contributions and new contributors! This package follows [ColPrac](https://github.com/SciML/ColPrac) and the [SciML style](https://github.com/SciML/SciMLStyle).
+We welcome contributions and new contributors! This package follows [ColPrac](https://github.com/SciML/ColPrac) and is formatted with [Runic](https://github.com/fredrikekre/Runic.jl).
 
 ## Supporting and citing
 

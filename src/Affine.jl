@@ -22,7 +22,7 @@ distribution, so it works anywhere a distribution is expected.
 - [`affine`](@ref): constructor function
 """
 struct Affine{D <: UnivariateDistribution, T <: Real, S <: ValueSupport} <:
-       AbstractModifiedDistribution{Univariate, S}
+    AbstractModifiedDistribution{Univariate, S}
     "The inner distribution being transformed."
     dist::D
     "The positive multiplicative scale."
@@ -31,10 +31,11 @@ struct Affine{D <: UnivariateDistribution, T <: Real, S <: ValueSupport} <:
     shift::T
 
     function Affine(dist::D, scale::T, shift::T) where {
-            D <: UnivariateDistribution, T <: Real}
+            D <: UnivariateDistribution, T <: Real,
+        }
         scale > zero(scale) ||
             throw(ArgumentError("scale must be positive"))
-        new{D, T, Distributions.value_support(D)}(dist, scale, shift)
+        return new{D, T, Distributions.value_support(D)}(dist, scale, shift)
     end
 end
 
@@ -50,11 +51,15 @@ Create an affine-transformed distribution `Y = scale * X + shift`.
 - `shift`: additive offset (default `0`).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-logpdf(d, 5.0)
+round(logpdf(d, 5.0); digits = 4)
+
+# output
+
+-2.9141
 ```
 
 # See also
@@ -163,13 +168,15 @@ See also: [`pdf`](@ref)
 "
 function logpdf(d::Affine, y::AbstractVector{<:Real})
     return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y)) .-
-           log(d.scale)
+        log(d.scale)
 end
 
 # Discrete pmf batch: mass moves without the Jacobian, mirroring the scalar
 # discrete specialisation.
-function logpdf(d::Affine{<:UnivariateDistribution, <:Real, Discrete},
-        y::AbstractVector{<:Real})
+function logpdf(
+        d::Affine{<:UnivariateDistribution, <:Real, Discrete},
+        y::AbstractVector{<:Real}
+    )
     return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y))
 end
 
@@ -271,7 +278,10 @@ Distributions.kurtosis(d::Affine) = Distributions.kurtosis(d.dist)
 # Differential entropy picks up the log-Jacobian of the map; discrete entropy
 # is invariant under a bijection.
 Distributions.entropy(d::Affine) = Distributions.entropy(d.dist) + log(d.scale)
-function Distributions.entropy(d::Affine{
-        <:UnivariateDistribution, <:Real, Discrete})
+function Distributions.entropy(
+        d::Affine{
+            <:UnivariateDistribution, <:Real, Discrete,
+        }
+    )
     return Distributions.entropy(d.dist)
 end
