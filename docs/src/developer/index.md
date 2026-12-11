@@ -7,11 +7,11 @@ This section contains guides and resources for contributors and maintainers.
 
 New to contributing? Start here:
 
-- **[Contributing guide](@ref contributing)**: How to contribute code, documentation, and issues, plus the Taskfile workflow and quality gates
+- **[Contributing guide](@ref developer-contributing)**: How to contribute code, documentation, and issues, plus the Taskfile workflow and quality gates
 - **[Writing a new modifier](@ref extending)**: The pattern the built-in modifiers follow, as a template for your own wrapper
-- **[Release process](@ref release-process)**: How releases and versioning work in this repository
+- **[Release process](@ref developer-release-process)**: How releases and versioning work in this repository
 
-For general Julia development setup, see [Getting started with Julia](@ref julia) in the Getting started section.
+For general Julia development setup, see [Getting started with Julia](@ref julia) in the How-to guides section.
 
 For common development questions, including how to run tests faster while iterating, see the [Developer FAQ](@ref developer-faq).
 

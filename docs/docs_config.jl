@@ -29,7 +29,27 @@ const HEAVY_TUTORIALS = String[]
 
 # Where the tutorial `.jl` sources and rendered `.md` pages live, relative to
 # `docs/src`.
-const TUTORIALS_SUBDIR = joinpath("getting-started", "tutorials")
+const TUTORIALS_SUBDIR = "tutorials"
+
+# Managed `docs/pages.jl` Diátaxis navigation entries.
+const TUTORIALS = [
+    "Weighted likelihoods" => "weighted-likelihoods.md",
+    "A modifier pipeline" => "modifier-pipeline.md",
+    "Modifiers across composed chains" => "composed-chains.md",
+    "Convolving modified distributions" => "convolved-modifiers.md",
+]
+
+const HOW_TO_GUIDES = [
+    "Installation" => "installation.md",
+    "Julia" => "julia.md",
+    "FAQ" => "faq.md",
+]
+
+const EXPLANATION = [
+    "Infrastructure and template sync" => "infrastructure.md",
+]
+
+const DEVELOPMENT_EXTEND_PAGE = "Writing a new modifier" => "developer/extending.md"
 
 # Fast-build stubs (`--skip-notebooks`): `"file.md" => "# Heading"` pairs. The
 # heading should preserve the tutorial's `@id` (e.g.
@@ -43,9 +63,6 @@ const HEAVY_BENCHMARKS = ["ad-comparison.jl"]
 const BENCHMARK_STUBS = [
     "ad-comparison.md" => "# [AD backend comparison](@id ad-comparison)\n\n## [Choosing a backend](@id ad-backends)",
 ]
-
-# Package-owned developer pages preserved across template syncs.
-const DEVELOPMENT_OWNED_PAGES = ["contributing.md", "release-process.md"]
 
 # Regexes for URLs to skip during the (full-build) linkcheck, e.g. a page
 # published by a separate workflow that is not yet live.
@@ -66,7 +83,9 @@ const LINKCHECK_IGNORE = [
 # README -> index.md link rewrites: `from => to` pairs applied line by line,
 # e.g. rewriting an absolute docs URL to an in-site `@ref` so links stay within
 # the built version.
-const INDEX_REWRITES = Pair{String, String}[]
+const INDEX_REWRITES = [
+    "(https://modifieddistributions.epiaware.org/dev/tutorials/)" => "(@ref getting-started)",
+]
 
 # Whether README ```julia blocks become runnable `@example readme` blocks on the
 # generated home page. Keep `true` when the README's examples are real, runnable

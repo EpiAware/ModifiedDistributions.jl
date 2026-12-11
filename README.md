@@ -69,7 +69,7 @@ Unwrapping recovers the baseline delay underneath every layer.
 get_dist_recursive(pipeline) == admission
 ```
 
-The [getting started guide](https://modifieddistributions.epiaware.org/dev/getting-started/)
+The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/)
 carries this same pipeline further: what `thin` does once it meets a real
 count series, and how modifiers apply across a composed chain.
 
@@ -83,13 +83,14 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 
 - [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) composes distributions into event-tree chains; a package extension here lets the modifier verbs apply across a chain's observed total, and hosts the leaf protocol that lets a modified leaf compose inside a chain.
 - [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/) sums independent delays and convolves count series; a package extension applies `thin`/`cumulative` to the convolved counts and lets modified distributions serve as convolution components.
-- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation. Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
+- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
+  Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
 - [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified or weighted distribution plugs into.
 
 ## Where to learn more
 
-- Want to get started running code? See the [getting started guide](https://modifieddistributions.epiaware.org/dev/getting-started/).
+- Want to get started running code? See the [tutorials](https://modifieddistributions.epiaware.org/dev/tutorials/).
 - Want to understand the API? See the [API reference](https://modifieddistributions.epiaware.org/dev/lib/public).
 - Want to see the code? Check out our [GitHub repository](https://github.com/EpiAware/ModifiedDistributions.jl).
 

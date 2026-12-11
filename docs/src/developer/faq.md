@@ -187,7 +187,7 @@ d = affine(LogNormal(1.5, 0.5); scale = 2.0)
 
 ### Q: How can I contribute to the package?
 
-**A:** See the [Contributing guide](@ref contributing) for setting up the environment, running tests, code style, and submitting pull requests.
+**A:** See the [Contributing guide](@ref developer-contributing) for setting up the environment, running tests, code style, and submitting pull requests.
 To add a modifier, follow [Writing a new modifier](@ref extending).
 
 ### Q: I found a bug or have a feature request
