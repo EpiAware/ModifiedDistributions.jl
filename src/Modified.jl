@@ -281,7 +281,7 @@ Every link works on a *discrete* base through the per-bin reconstruction.
 - [`modify`](@ref): the constructor verb.
 """
 struct Modified{
-        D <: UnivariateDistribution, E, L <: HazardLink,
+        D, E, L <: HazardLink,
         S <: ValueSupport,
     } <: AbstractModifiedDistribution{Univariate, S}
     "The base distribution whose hazard is modified."
@@ -295,10 +295,10 @@ struct Modified{
     function Modified(
             dist::D, effect::E,
             link::L
-        ) where {
-            D <: UnivariateDistribution, E, L <: HazardLink,
-        }
-        discrete = dist isa DiscreteUnivariateDistribution
+        ) where {D, E, L <: HazardLink}
+        _check_base_dist(dist)
+        S = _value_support(D)
+        discrete = S === Discrete
         if effect isa AbstractVector
             discrete || throw(
                 ArgumentError(
@@ -340,7 +340,7 @@ struct Modified{
         # (any link), or a scalar effect under a general link (neither log nor
         # identity) — takes the numeric cumulative-hazard path, which needs a
         # quadrature backend (`using QuadGK`) to evaluate but constructs freely.
-        return new{D, E, L, Distributions.value_support(D)}(dist, effect, link)
+        return new{D, E, L, S}(dist, effect, link)
     end
 end
 
@@ -414,7 +414,7 @@ round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
 - [`Modified`](@ref): the wrapped type.
 - [`hazard_link`](@ref): wrap a custom link pair.
 """
-function modify(dist::UnivariateDistribution, effect; link = log)
+function modify(dist, effect; link = log)
     return Modified(dist, effect, _as_hazard_link(link))
 end
 
@@ -438,7 +438,7 @@ modify(d, nothing) === d
 true
 ```
 "
-function modify(dist::UnivariateDistribution, ::Nothing; link = log)
+function modify(dist, ::Nothing; link = log)
     return dist
 end
 
@@ -451,10 +451,10 @@ end
 
 # Hazard modification never changes the support, so element type, support
 # bounds and membership all delegate to the base distribution.
-Base.eltype(::Type{<:Modified{D}}) where {D} = eltype(D)
+Base.eltype(::Type{<:Modified{D}}) where {D} = _dist_eltype(D)
 minimum(d::Modified) = minimum(d.dist)
 maximum(d::Modified) = maximum(d.dist)
-insupport(d::Modified, x::Real) = insupport(d.dist, x)
+insupport(d::Modified, x::Real) = _insupport(d.dist, x)
 
 # Show a Modified compactly: base, link, and the scalar effect when there is
 # one (a callable or vector effect is left off to keep the line readable).
@@ -479,9 +479,7 @@ end
 # quantile inverts F*(t) = p: S(t)^θ = 1 - p, t = quantile(d, 1 - (1-p)^{1/θ});
 # rand inverts S*(t) = U the same way.
 
-const _LogModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:Real, typeof(LogLink),
-}
+const _LogModified = Modified{<:Any, <:Real, typeof(LogLink), Continuous}
 
 @doc "
 
@@ -552,7 +550,7 @@ end
 # defective), which `quantile`/`rand` guard.
 
 const _IdentityModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:Real, typeof(IdentityLink),
+    <:Any, <:Real, typeof(IdentityLink), Continuous,
 }
 
 # The base hazard h(u) = f(u)/S(u) = exp(logpdf - logccdf). A numerically
@@ -768,8 +766,8 @@ _numeric_logpdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
 # sets (`_LogModified`, `_IdentityModified`) are strictly more specific, so they
 # win for the log and identity links; every other continuous case falls here.
 const _NumericModified = Union{
-    Modified{<:UnivariateDistribution{Continuous}, <:Function},
-    Modified{<:UnivariateDistribution{Continuous}, <:Real, <:HazardLink},
+    Modified{<:Any, <:Function, <:HazardLink, Continuous},
+    Modified{<:Any, <:Real, <:HazardLink, Continuous},
 }
 
 @doc "
@@ -799,7 +797,7 @@ end
 # ============================================================================
 
 const _ContinuousModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:Union{Real, Function},
+    <:Any, <:Union{Real, Function}, <:HazardLink, Continuous,
 }
 
 @doc "
@@ -896,8 +894,7 @@ end
 # discretisation stay upstream.
 
 const _DiscreteModified = Modified{
-    <:DiscreteUnivariateDistribution,
-    <:AbstractVector,
+    <:Any, <:AbstractVector, <:HazardLink, Discrete,
 }
 
 # The integer grid `m, m+1, ...` from the base support minimum, one grid point
