@@ -187,7 +187,7 @@ for f in (
     @eval Distributions.$f(d::Transformed) = Distributions.$f(d.dist)
 end
 
-for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
+for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile, :invlogccdf)
     @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
 end
 

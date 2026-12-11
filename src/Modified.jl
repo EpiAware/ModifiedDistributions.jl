@@ -511,7 +511,7 @@ end
 
 Compute the quantile by closed-form inversion of the modified survival.
 
-See also: [`cdf`](@ref)
+See also: [`cdf`](@ref), [`invlogccdf`](@ref)
 "
 function quantile(d::_LogModified, p::Real)
     θ = exp(d.effect)
@@ -520,15 +520,27 @@ end
 
 @doc "
 
-Generate a random sample by closed-form inversion of the modified survival.
+Compute the inverse log complementary cumulative distribution function on the
+proportional-hazards path (`log S*(t) = θ log S(t)`).
 
-See also: [`quantile`](@ref)
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+function invlogccdf(d::_LogModified, lp::Real)
+    _check_invlogccdf_arg(lp)
+    lp == zero(lp) && return float(minimum(d))
+    isinf(lp) && return float(maximum(d))
+    θ = exp(d.effect)
+    return invlogccdf(d.dist, lp / θ)
+end
+
+@doc "
+
+Generate a random sample by hazard inversion of the modified survival.
+
+See also: [`invlogccdf`](@ref), [`quantile`](@ref)
 "
 function Base.rand(rng::AbstractRNG, d::_LogModified)
-    θ = exp(d.effect)
-    u = rand(rng)
-    # S*(t) = S(t)^θ = u  =>  S(t) = u^{1/θ}  =>  F(t) = 1 - u^{1/θ}.
-    return quantile(d.dist, 1 - u^(1 / θ))
+    return invlogccdf(d, -randexp(rng))
 end
 
 # ============================================================================
@@ -562,6 +574,74 @@ function _base_hazard(dist, u)
     logS = logccdf(dist, u)
     isfinite(logS) || return oftype(float(u), Inf)
     return exp(logpdf(dist, u) - logS)
+end
+
+function _base_loghazard(dist, u)
+    logS = logccdf(dist, u)
+    isfinite(logS) || return oftype(float(u), Inf)
+    return logpdf(dist, u) - logS
+end
+
+function _numeric_hazard(d::Modified, u::Real)
+    h = _base_hazard(d.dist, u)
+    g = d.link === LogitLink ? _logit_strict : d.link.g
+    eff = d.effect isa Function ? d.effect(u) : d.effect
+    raw = d.link.invlink(g(h) + eff)
+    return max(raw, zero(raw))
+end
+
+function _check_invlogccdf_arg(lp::Real)
+    lp <= zero(lp) ||
+        throw(DomainError(lp, "invlogccdf requires lp in (-Inf, 0]"))
+    return nothing
+end
+
+function _defective_law_error(d::Modified, target_desc::AbstractString)
+    kind = d.link === IdentityLink && d.effect isa Real ?
+        "this negative additive effect and base" :
+        "this effect and base"
+    return ArgumentError(
+        "the modified law is defective (sub-stochastic) for $(kind): " *
+            "$(target_desc). Clamping the hazard can leave a base with a " *
+            "non-monotone hazard integrating to less than one."
+    )
+end
+
+function _bisect_monotone(less_than_target, lo::Real, hi::Real)
+    while true
+        mid = (lo + hi) / 2
+        (mid == lo || mid == hi) && break
+        less_than_target(mid) ? (lo = mid) : (hi = mid)
+    end
+    return (lo + hi) / 2
+end
+
+function _expand_upper_bracket(
+        d::Modified, lo::Real, hi_init::Real, less_than_target,
+        target_desc::AbstractString; max_steps::Int = 200
+    )
+    maxd = float(maximum(d.dist))
+    if isfinite(maxd)
+        hi = min(maxd, max(hi_init, lo + one(lo) / 2))
+        while hi < maxd && less_than_target(hi)
+            hi = min(maxd, lo + 2 * (hi - lo))
+        end
+        less_than_target(hi) && throw(_defective_law_error(d, target_desc))
+        return hi
+    end
+    hi = max(hi_init, lo + one(lo) / 2)
+    cap = max(
+        float(quantile(d.dist, 1 - 1.0e-12)),
+        lo + 4 * (hi - lo),
+    )
+    isfinite(cap) || (cap = lo + (hi - lo) * 2.0^20)
+    for _ in 1:max_steps
+        less_than_target(hi) || return hi
+        hi >= cap && break
+        hi = min(cap, lo + 2 * (hi - lo))
+    end
+    less_than_target(hi) && throw(_defective_law_error(d, target_desc))
+    return hi
 end
 
 # Scan `[lo, hi]` for sign changes of `f`, bisecting each bracket down to a
@@ -707,32 +787,38 @@ function quantile(d::_IdentityModified, p::Real)
     p == zero(p) && return float(minimum(d))
     p == one(p) && return float(maximum(d))
     lo = float(minimum(d))
-    hi = float(quantile(d.dist, p))
-    hi <= lo && (hi = lo + one(lo))
-    # For a negative effect the modified law is wider than the base, so expand
-    # the upper bracket until it covers `p`, capped at a deep base quantile. A
-    # cdf that has not reached `p` by the cap means `p` exceeds the total mass.
-    hicap = float(quantile(d.dist, 1 - 1.0e-12))
-    (isfinite(hicap) && hicap > lo) || (hicap = float(maximum(d)))
-    isfinite(hicap) || (hicap = lo + (hi - lo) * 2.0^20)
-    while hi < hicap && cdf(d, hi) < p
-        hi = min(hicap, lo + 2 * (hi - lo))
-    end
-    cdf(d, hi) >= p || throw(
-        ArgumentError(
-            "the modified law is defective (sub-stochastic) for this negative " *
-                "additive effect and base: its total probability mass is below " *
-                "$(p), so the $(p)-quantile is undefined. Clamping the early hazard " *
-                "can leave a base with a non-monotone hazard integrating to less " *
-                "than one."
-        )
+    hi = _expand_upper_bracket(
+        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p,
+        "its total probability mass is below $(p), so the $(p)-quantile is undefined",
     )
-    while true
-        mid = (lo + hi) / 2
-        (mid == lo || mid == hi) && break
-        cdf(d, mid) < p ? (lo = mid) : (hi = mid)
+    return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
+end
+
+@doc "
+
+Compute the inverse log complementary cumulative distribution function on the
+additive-hazards path by monotone bisection of `logccdf`.
+
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+function invlogccdf(d::_IdentityModified, lp::Real)
+    _check_invlogccdf_arg(lp)
+    lp == zero(lp) && return float(minimum(d))
+    if isinf(lp)
+        d.effect < zero(d.effect) && is_defective(d) && throw(
+            _defective_law_error(
+                d,
+                "its total probability mass is below 1, so -Inf log-survival cannot be reached",
+            )
+        )
+        return float(maximum(d))
     end
-    return (lo + hi) / 2
+    lo = float(minimum(d))
+    hi = _expand_upper_bracket(
+        d, lo, float(invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
+        "its log-survival plateaus above $(lp), so invlogccdf is undefined",
+    )
+    return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
 end
 
 # ============================================================================
@@ -844,38 +930,45 @@ function quantile(d::_NumericModified, p::Real)
     p == zero(p) && return float(minimum(d))
     p == one(p) && return float(maximum(d))
     lo = float(minimum(d))
-    # A time-varying or general-link modification can widen the law past the
-    # base quantile, so start at the base quantile (kept strictly above `lo`)
-    # and double the bracket until the cdf covers `p`. The doubling is bounded
-    # so a defective (sub-stochastic) clamped law does not loop forever.
-    hi = max(float(quantile(d.dist, p)), lo + one(lo) / 2)
-    for _ in 1:200
-        cdf(d, hi) >= p && break
-        hi = lo + 2 * (hi - lo)
-    end
-    # A clamped hazard can leave the law defective; a cdf still below `p` after
-    # the expansion means `p` exceeds the total mass, so there is no quantile.
-    cdf(d, hi) >= p || throw(
-        ArgumentError(
-            "the modified law is defective (sub-stochastic) for this effect " *
-                "and base: its total probability mass is below $(p), so the " *
-                "$(p)-quantile is undefined. A clamped time-varying hazard can " *
-                "integrate to less than one."
-        )
+    hi = _expand_upper_bracket(
+        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p,
+        "its total probability mass is below $(p), so the $(p)-quantile is undefined",
     )
-    while true
-        mid = (lo + hi) / 2
-        (mid == lo || mid == hi) && break
-        cdf(d, mid) < p ? (lo = mid) : (hi = mid)
+    return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
+end
+
+@doc "
+
+Compute the inverse log complementary cumulative distribution function on the
+numeric cumulative-hazard path by monotone bisection of `logccdf`.
+
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+function invlogccdf(d::_NumericModified, lp::Real)
+    _check_invlogccdf_arg(lp)
+    lp == zero(lp) && return float(minimum(d))
+    if isinf(lp)
+        is_defective(d) && throw(
+            _defective_law_error(
+                d,
+                "its total probability mass is below 1, so -Inf log-survival cannot be reached",
+            )
+        )
+        return float(maximum(d))
     end
-    return (lo + hi) / 2
+    lo = float(minimum(d))
+    hi = _expand_upper_bracket(
+        d, lo, float(invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
+        "its log-survival plateaus above $(lp), so invlogccdf is undefined",
+    )
+    return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
 end
 
 function Base.rand(rng::AbstractRNG, d::_IdentityModified)
-    return quantile(d, rand(rng))
+    return invlogccdf(d, -randexp(rng))
 end
 function Base.rand(rng::AbstractRNG, d::_NumericModified)
-    return quantile(d, rand(rng))
+    return invlogccdf(d, -randexp(rng))
 end
 
 # ============================================================================
@@ -991,9 +1084,32 @@ logccdf(d::_DiscreteModified, x::Real) = log(ccdf(d, x))
 
 @doc "
 
+Compute the inverse log complementary cumulative distribution function on the
+discrete per-bin reporting-hazard path.
+
+See also: [`logccdf`](@ref)
+"
+function invlogccdf(d::_DiscreteModified, lp::Real)
+    _check_invlogccdf_arg(lp)
+    p = _modified_pmf(d)
+    _, m = _discrete_grid(d)
+    n = length(p)
+    T = float(typeof(m))
+    lp == zero(lp) && return T(m)
+    isinf(lp) && return T(m + (n - 1))
+    rem = sum(p)
+    for b in 1:(n - 1)
+        rem -= p[b]
+        (rem <= zero(rem) || log(rem) <= lp) && return T(m + (b - 1))
+    end
+    return T(m + (n - 1))
+end
+
+@doc "
+
 Generate a random sample by inversion of the reconstructed PMF.
 
-See also: [`pdf`](@ref)
+See also: [`pdf`](@ref), [`invlogccdf`](@ref)
 "
 function Base.rand(rng::AbstractRNG, d::_DiscreteModified)
     p = _modified_pmf(d)

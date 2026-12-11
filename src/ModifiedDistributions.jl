@@ -25,7 +25,7 @@ true
 """
 module ModifiedDistributions
 
-using Random: AbstractRNG
+using Random: AbstractRNG, randexp
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
@@ -35,7 +35,7 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
 # `kurtosis`/`entropy` are extended by qualified name in Affine.jl, Weighted.jl
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
-    ccdf, logccdf, quantile, mean, var, sampler,
+    ccdf, logccdf, quantile, invlogccdf, mean, var, sampler,
     loglikelihood
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum

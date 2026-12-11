@@ -543,10 +543,21 @@ end
 
 Compute the quantile function (delegates to underlying distribution).
 
-See also: [`cdf`](@ref)
+See also: [`cdf`](@ref), [`invlogccdf`](@ref)
 "
 function quantile(d::Weighted, p::Real)
     return quantile(get_dist(d), p)
+end
+
+@doc "
+
+Compute the inverse log complementary cumulative distribution function
+(delegates to underlying distribution).
+
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+function invlogccdf(d::Weighted, lp::Real)
+    return invlogccdf(get_dist(d), lp)
 end
 
 @doc "

@@ -14,11 +14,13 @@ ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
+SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
 
 [extensions]
 ModifiedDistributionsComposedDistributionsExt = "ComposedDistributions"
 ModifiedDistributionsConvolvedDistributionsExt = ["ConvolvedDistributions", "EpiAwareADTools"]
 ModifiedDistributionsQuadGKExt = "QuadGK"
+ModifiedDistributionsSurvivalDistributionsExt = "SurvivalDistributions"
 
 [compat]
 ComposedDistributions = "0.1, 0.2"
@@ -28,6 +30,7 @@ DocStringExtensions = "0.9, 0.10"
 EpiAwareADTools = "0.1, 0.2.4"
 QuadGK = "2"
 Random = "1"
+SurvivalDistributions = "0.1"
 Test = "1"
 julia = "1.11, 1.12"
 
