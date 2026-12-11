@@ -6,7 +6,7 @@
 # the downstream `+ effect` and its gradient finite.
 function _logit(p::Real)
     T = float(typeof(p))
-    e = T(1e-12)
+    e = T(1.0e-12)
     q = clamp(p, e, one(T) - e)
     return log(q) - log(one(T) - q)
 end
@@ -74,11 +74,19 @@ The log link (proportional hazards): `g = log`, `g⁻¹ = exp`.
 proportional-hazards form, and is the default link of [`modify`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Proportional-hazards modification of an Exponential delay.
 modify(Exponential(1.0), 0.5; link = ModifiedDistributions.LogLink)
+
+# output
+
+Modified distribution
+Parameters:
+  dist   = Exponential(1.0)
+  effect = 0.5
+  link   = LogLink
 ```
 
 # See also
@@ -102,11 +110,19 @@ quadrature). A finite lower support bound `m` is required either way (see
 [`modify`](@ref)).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Additive-hazards modification of an Exponential delay.
 modify(Exponential(1.0), 0.5; link = ModifiedDistributions.IdentityLink)
+
+# output
+
+Modified distribution
+Parameters:
+  dist   = Exponential(1.0)
+  effect = 0.5
+  link   = IdentityLink
 ```
 
 # See also
@@ -128,7 +144,7 @@ rate links [`LogLink`](@ref) and [`IdentityLink`](@ref) (or a custom
 [`hazard_link`](@ref)) are the continuous-base choices.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # A discrete-time reporting-hazard modification through LogitLink: a per-bin
@@ -136,6 +152,14 @@ using ModifiedDistributions, Distributions
 grid = collect(0:4)
 base = DiscreteNonParametric(grid, fill(0.2, 5))
 modify(base, fill(0.3, 5); link = ModifiedDistributions.LogitLink)
+
+# output
+
+Modified distribution
+Parameters:
+  dist   = DiscreteNonParametric([0, 1, 2, 3, 4], [0.2, 0.2, 0.2, 0.2, 0.2])
+  effect = [0.3, 0.3, 0.3, 0.3, 0.3]
+  link   = LogitLink
 ```
 
 # See also
@@ -147,9 +171,9 @@ const LogitLink = HazardLink(_logit, _logistic)
 # Show the named links compactly rather than dumping the wrapped functions.
 function Base.show(io::IO, l::HazardLink)
     name = l === LogLink ? "LogLink" :
-           l === IdentityLink ? "IdentityLink" :
-           l === LogitLink ? "LogitLink" :
-           "HazardLink($(l.g), $(l.invlink))"
+        l === IdentityLink ? "IdentityLink" :
+        l === LogitLink ? "LogitLink" :
+        "HazardLink($(l.g), $(l.invlink))"
     print(io, name)
     return nothing
 end
@@ -176,12 +200,17 @@ stays below one.
 - `invlink`: the inverse link `g⁻¹`.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions
 
 # A complementary-log-log link.
 cloglog = ModifiedDistributions.hazard_link(
     h -> log(-log1p(-h)), x -> -expm1(-exp(x)))
+round(cloglog.invlink(cloglog.g(0.3)); digits = 6)
+
+# output
+
+0.3
 ```
 
 # See also
@@ -251,8 +280,10 @@ Every link works on a *discrete* base through the per-bin reconstruction.
 # See also
 - [`modify`](@ref): the constructor verb.
 """
-struct Modified{D <: UnivariateDistribution, E, L <: HazardLink,
-    S <: ValueSupport} <: AbstractModifiedDistribution{Univariate, S}
+struct Modified{
+        D <: UnivariateDistribution, E, L <: HazardLink,
+        S <: ValueSupport,
+    } <: AbstractModifiedDistribution{Univariate, S}
     "The base distribution whose hazard is modified."
     dist::D
     "The hazard modification effect (a scalar, a callable `effect(t)`, or a
@@ -261,24 +292,36 @@ struct Modified{D <: UnivariateDistribution, E, L <: HazardLink,
     "The hazard link `g` and its inverse."
     link::L
 
-    function Modified(dist::D, effect::E,
-            link::L) where {
-            D <: UnivariateDistribution, E, L <: HazardLink}
+    function Modified(
+            dist::D, effect::E,
+            link::L
+        ) where {
+            D <: UnivariateDistribution, E, L <: HazardLink,
+        }
         discrete = dist isa DiscreteUnivariateDistribution
         if effect isa AbstractVector
-            discrete || throw(ArgumentError(
-                "a per-bin vector effect requires a discrete base " *
-                "distribution; use a scalar or callable effect on a " *
-                "continuous base"))
+            discrete || throw(
+                ArgumentError(
+                    "a per-bin vector effect requires a discrete base " *
+                        "distribution; use a scalar or callable effect on a " *
+                        "continuous base"
+                )
+            )
         elseif discrete
-            throw(ArgumentError(
-                "a discrete base distribution requires a per-bin vector " *
-                "effect (the discrete-time reporting-hazard path); a scalar " *
-                "or callable effect modifies a continuous base"))
+            throw(
+                ArgumentError(
+                    "a discrete base distribution requires a per-bin vector " *
+                        "effect (the discrete-time reporting-hazard path); a scalar " *
+                        "or callable effect modifies a continuous base"
+                )
+            )
         elseif !(effect isa Real || effect isa Function)
-            throw(ArgumentError(
-                "a continuous base distribution needs a scalar `Real` effect " *
-                "or a callable `effect(t)`; got effect::$(typeof(effect))"))
+            throw(
+                ArgumentError(
+                    "a continuous base distribution needs a scalar `Real` effect " *
+                        "or a callable `effect(t)`; got effect::$(typeof(effect))"
+                )
+            )
         elseif L === typeof(IdentityLink) && effect isa Real
             # The additive closed forms (both the non-negative and the clamped
             # negative branch) accrue the extra hazard from the support
@@ -286,15 +329,18 @@ struct Modified{D <: UnivariateDistribution, E, L <: HazardLink,
             # general-link effect takes the numeric path instead, which
             # integrates from the support minimum with no such requirement.
             isfinite(minimum(dist)) ||
-                throw(ArgumentError(
+                throw(
+                ArgumentError(
                     "additive-hazard modification needs a base " *
-                    "distribution with a finite lower support bound"))
+                        "distribution with a finite lower support bound"
+                )
+            )
         end
         # Anything else on a continuous base — a callable time-varying effect
         # (any link), or a scalar effect under a general link (neither log nor
         # identity) — takes the numeric cumulative-hazard path, which needs a
         # quadrature backend (`using QuadGK`) to evaluate but constructs freely.
-        new{D, E, L, Distributions.value_support(D)}(dist, effect, link)
+        return new{D, E, L, Distributions.value_support(D)}(dist, effect, link)
     end
 end
 
@@ -342,22 +388,26 @@ link (`log`, `identity`, or a custom `hazard_link`).
   symbols `:log`/`:identity`/`:logit`, or a [`HazardLink`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Proportional hazards: halve the hazard of a LogNormal delay.
 d = modify(LogNormal(1.5, 0.5), -log(2.0); link = log)
-ccdf(d, 2.0)
+round(ccdf(d, 2.0); digits = 4)
 
 # Additive hazards: a constant extra hazard (a negative effect is allowed too).
 da = modify(LogNormal(1.5, 0.5), 0.2; link = identity)
-cdf(da, 2.0)
+round(cdf(da, 2.0); digits = 4)
 
 # Discrete-time reporting hazard: a per-bin effect vector on a discrete delay.
 grid = collect(0:4)
 base = DiscreteNonParametric(grid, fill(0.2, 5))
 dr = modify(base, [0.4, 0.2, 0.0, -0.2, 0.0]; link = :logit)
-sum(pdf(dr, Float64(b)) for b in grid)
+round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
+
+# output
+
+1.0
 ```
 
 # See also
@@ -377,11 +427,15 @@ This lets callers thread an optional hazard effect through
 distribution is returned unchanged, mirroring `weight(dist, nothing)`.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = LogNormal(1.5, 0.5)
 modify(d, nothing) === d
+
+# output
+
+true
 ```
 "
 function modify(dist::UnivariateDistribution, ::Nothing; link = log)
@@ -426,7 +480,8 @@ end
 # rand inverts S*(t) = U the same way.
 
 const _LogModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:Real, typeof(LogLink)}
+    <:UnivariateDistribution{Continuous}, <:Real, typeof(LogLink),
+}
 
 @doc "
 
@@ -497,7 +552,8 @@ end
 # defective), which `quantile`/`rand` guard.
 
 const _IdentityModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:Real, typeof(IdentityLink)}
+    <:UnivariateDistribution{Continuous}, <:Real, typeof(IdentityLink),
+}
 
 # The base hazard h(u) = f(u)/S(u) = exp(logpdf - logccdf). A numerically
 # exhausted survival (logccdf = -Inf at/above an upper support edge) saturates
@@ -553,7 +609,7 @@ end
 # form (`_identity_cumhazard_clamped`) and the QuadGK extension's numeric
 # path. Falls back to +Inf if the base has no finite deep quantile.
 function _scan_upper(dist)
-    q = float(quantile(dist, 1 - 1e-8))
+    q = float(quantile(dist, 1 - 1.0e-8))
     return isfinite(q) ? q : oftype(q, Inf)
 end
 
@@ -565,8 +621,10 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
     xf = float(x)
     # The accumulator promotes the effect (possibly a `Dual`), the query and the
     # base log-survival element types so gradients flow through β and the base.
-    T = promote_type(typeof(float(β)), typeof(m), typeof(xf),
-        typeof(logccdf(d.dist, m)))
+    T = promote_type(
+        typeof(float(β)), typeof(m), typeof(xf),
+        typeof(logccdf(d.dist, m))
+    )
     xf <= m && return zero(T)
     c = -β
     # The scan runs to a deep base quantile capped at xf, independent of how
@@ -654,18 +712,21 @@ function quantile(d::_IdentityModified, p::Real)
     # For a negative effect the modified law is wider than the base, so expand
     # the upper bracket until it covers `p`, capped at a deep base quantile. A
     # cdf that has not reached `p` by the cap means `p` exceeds the total mass.
-    hicap = float(quantile(d.dist, 1 - 1e-12))
+    hicap = float(quantile(d.dist, 1 - 1.0e-12))
     (isfinite(hicap) && hicap > lo) || (hicap = float(maximum(d)))
     isfinite(hicap) || (hicap = lo + (hi - lo) * 2.0^20)
     while hi < hicap && cdf(d, hi) < p
         hi = min(hicap, lo + 2 * (hi - lo))
     end
-    cdf(d, hi) >= p || throw(ArgumentError(
-        "the modified law is defective (sub-stochastic) for this negative " *
-        "additive effect and base: its total probability mass is below " *
-        "$(p), so the $(p)-quantile is undefined. Clamping the early hazard " *
-        "can leave a base with a non-monotone hazard integrating to less " *
-        "than one."))
+    cdf(d, hi) >= p || throw(
+        ArgumentError(
+            "the modified law is defective (sub-stochastic) for this negative " *
+                "additive effect and base: its total probability mass is below " *
+                "$(p), so the $(p)-quantile is undefined. Clamping the early hazard " *
+                "can leave a base with a non-monotone hazard integrating to less " *
+                "than one."
+        )
+    )
     while true
         mid = (lo + hi) / 2
         (mid == lo || mid == hi) && break
@@ -691,7 +752,8 @@ const _NUMERIC_PATH_MSG = string(
     "general hazard link on a continuous base — needs a quadrature backend; ",
     "load QuadGK (`using QuadGK`) to enable it. A scalar `log`/`identity` ",
     "effect on a continuous base, or a per-bin vector effect on a discrete ",
-    "base, uses a closed form and needs no backend.")
+    "base, uses a closed form and needs no backend."
+)
 
 # The modified log-survival `logS*(t) = -H*(t)` on the numeric path. The
 # fallback asks for a backend; `ModifiedDistributionsQuadGKExt` specialises it.
@@ -707,7 +769,8 @@ _numeric_logpdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
 # win for the log and identity links; every other continuous case falls here.
 const _NumericModified = Union{
     Modified{<:UnivariateDistribution{Continuous}, <:Function},
-    Modified{<:UnivariateDistribution{Continuous}, <:Real, <:HazardLink}}
+    Modified{<:UnivariateDistribution{Continuous}, <:Real, <:HazardLink},
+}
 
 @doc "
 
@@ -736,7 +799,8 @@ end
 # ============================================================================
 
 const _ContinuousModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:Union{Real, Function}}
+    <:UnivariateDistribution{Continuous}, <:Union{Real, Function},
+}
 
 @doc "
 
@@ -791,11 +855,14 @@ function quantile(d::_NumericModified, p::Real)
     end
     # A clamped hazard can leave the law defective; a cdf still below `p` after
     # the expansion means `p` exceeds the total mass, so there is no quantile.
-    cdf(d, hi) >= p || throw(ArgumentError(
-        "the modified law is defective (sub-stochastic) for this effect " *
-        "and base: its total probability mass is below $(p), so the " *
-        "$(p)-quantile is undefined. A clamped time-varying hazard can " *
-        "integrate to less than one."))
+    cdf(d, hi) >= p || throw(
+        ArgumentError(
+            "the modified law is defective (sub-stochastic) for this effect " *
+                "and base: its total probability mass is below $(p), so the " *
+                "$(p)-quantile is undefined. A clamped time-varying hazard can " *
+                "integrate to less than one."
+        )
+    )
     while true
         mid = (lo + hi) / 2
         (mid == lo || mid == hi) && break
@@ -828,8 +895,10 @@ end
 # reference-by-report expected-count MATRIX layer and interval-censoring
 # discretisation stay upstream.
 
-const _DiscreteModified = Modified{<:DiscreteUnivariateDistribution,
-    <:AbstractVector}
+const _DiscreteModified = Modified{
+    <:DiscreteUnivariateDistribution,
+    <:AbstractVector,
+}
 
 # The integer grid `m, m+1, ...` from the base support minimum, one grid point
 # per effect entry.
@@ -975,7 +1044,7 @@ end
 # is left to the cross-org defective-law epic (ComposedDistributions#252)
 # alongside its general accessor surface, rather than guessed here.
 
-const _DEFECTIVE_TOL = 1e-9
+const _DEFECTIVE_TOL = 1.0e-9
 
 @doc "
 
@@ -991,11 +1060,15 @@ left part of the base's mass escaping past the support. The complementary
 - `d`: a [`Modified`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
 total_mass(d) < 1
+
+# output
+
+true
 ```
 
 # See also
@@ -1013,11 +1086,15 @@ Report whether a [`Modified`](@ref) law is sub-stochastic (defective).
 - `d`: a [`Modified`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
 is_defective(d)
+
+# output
+
+false
 ```
 
 # See also
@@ -1057,6 +1134,6 @@ function _defective_total_mass(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     lo = float(minimum(d))
-    hi = max(float(quantile(d.dist, 1 - 1e-12)), lo + one(lo))
+    hi = max(float(quantile(d.dist, 1 - 1.0e-12)), lo + one(lo))
     return cdf(d, lo + 2 * (hi - lo))
 end

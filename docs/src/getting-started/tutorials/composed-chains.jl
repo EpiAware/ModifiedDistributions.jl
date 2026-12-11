@@ -49,8 +49,10 @@ set_theme!(theme_latexfonts(); fontsize = 14)
 # Its realisation is a vector of step values, so a chain is a multivariate
 # distribution.
 
-chain = sequential(:onset_admit => Gamma(2.0, 1.0),
-    :admit_death => LogNormal(0.5, 0.4))
+chain = sequential(
+    :onset_admit => Gamma(2.0, 1.0),
+    :admit_death => LogNormal(0.5, 0.4)
+)
 event_names(chain)
 
 # A downstream observation sees one quantity: the total elapsed time from origin
@@ -86,8 +88,10 @@ typeof(unwrapped)
 # the affine transform of the collapsed distribution.
 
 ad = affine(chain; scale = 2.0, shift = 1.0)
-(affine_chain = logpdf(ad, 10.0),
-    manual = logpdf(affine(observed; scale = 2.0, shift = 1.0), 10.0))
+(
+    affine_chain = logpdf(ad, 10.0),
+    manual = logpdf(affine(observed; scale = 2.0, shift = 1.0), 10.0),
+)
 
 # Plotting the observed total's density next to its affine transform shows
 # the modifier acting on the chain's one observed quantity: the transformed
@@ -97,14 +101,18 @@ ts = collect(range(0.0, 25.0; length = 200))
 total_curves = (
     t = vcat(ts, ts),
     density = vcat(pdf.(observed, ts), pdf.(ad, ts)),
-    dist = vcat(fill("observed total", length(ts)),
-        fill("affine 2X + 1", length(ts)))
+    dist = vcat(
+        fill("observed total", length(ts)),
+        fill("affine 2X + 1", length(ts))
+    ),
 )
 draw(
     data(total_curves) *
-    mapping(:t => "Total delay", :density => "Probability density",
-        color = :dist => "Distribution") *
-    visual(Lines, linewidth = 2);
+        mapping(
+        :t => "Total delay", :density => "Probability density",
+        color = :dist => "Distribution"
+    ) *
+        visual(Lines, linewidth = 2);
     figure = (size = (600, 350),)
 )
 
@@ -119,8 +127,10 @@ td = thin(chain, 0.3)
 # the collapsed scalar; the printed pair matches again.
 
 wd_obs = weight(chain)
-(observation_time = logpdf(wd_obs, (value = 5.0, weight = 3.0)),
-    manual = 3.0 * logpdf(observed, 5.0))
+(
+    observation_time = logpdf(wd_obs, (value = 5.0, weight = 3.0)),
+    manual = 3.0 * logpdf(observed, 5.0),
+)
 
 # ## How the two packages fit together
 #

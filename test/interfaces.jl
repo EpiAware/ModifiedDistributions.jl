@@ -16,27 +16,40 @@
     # (`test/fixtures.jl`) rather than reconstructed here.
     function modifier_fixtures(base)
         return (
-            (; name = "affine",
-                d = affine(base; scale = 2.0, shift = 1.0), x = 5.0),
-            (; name = "weight (constructor weight)",
-                d = weight(base, 2.5), x = 2.0),
-            (; name = "weight (missing weight)",
-                d = weight(base), x = 2.0),
+            (;
+                name = "affine",
+                d = affine(base; scale = 2.0, shift = 1.0), x = 5.0,
+            ),
+            (;
+                name = "weight (constructor weight)",
+                d = weight(base, 2.5), x = 2.0,
+            ),
+            (;
+                name = "weight (missing weight)",
+                d = weight(base), x = 2.0,
+            ),
             (; name = "thin", d = thin(base, 0.3), x = 2.0),
             (; name = "cumulative", d = cumulative(base), x = 2.0),
-            (; name = "series_transform (generic op)",
+            (;
+                name = "series_transform (generic op)",
                 d = series_transform(base, s -> 0.5 .* s),
-                x = 2.0),
-            (; name = "modify (log link)",
-                d = modify(base, -log(2.0); link = log), x = 2.0),
-            (; name = "modify (identity link)",
-                d = modify(base, 0.2; link = identity), x = 2.0)
+                x = 2.0,
+            ),
+            (;
+                name = "modify (log link)",
+                d = modify(base, -log(2.0); link = log), x = 2.0,
+            ),
+            (;
+                name = "modify (identity link)",
+                d = modify(base, 0.2; link = identity), x = 2.0,
+            ),
         )
     end
 end
 
-@testitem "modified interface conformance" setup=[
-    ModifierFixtures, BaseDistFixture] begin
+@testitem "modified interface conformance" setup = [
+    ModifierFixtures, BaseDistFixture,
+] begin
     using ModifiedDistributions.TestUtils: test_modified_interface
 
     # Run the one leaf-modifier checklist over the full fixture registry.
@@ -46,8 +59,9 @@ end
     end
 end
 
-@testitem "fixture registry completeness" setup=[
-    ModifierFixtures, BaseDistFixture] begin
+@testitem "fixture registry completeness" setup = [
+    ModifierFixtures, BaseDistFixture,
+] begin
     # Completeness meta-test: walk the package's public names, collect the
     # concrete subtypes of `AbstractModifiedDistribution`, and assert each has
     # at least one fixture. A new public modifier added without a fixture in
@@ -70,7 +84,7 @@ end
     end
 end
 
-@testitem "roundtrip injection hook" setup=[BaseDistFixture] begin
+@testitem "roundtrip injection hook" setup = [BaseDistFixture] begin
     using Distributions
     using ModifiedDistributions.TestUtils: test_modified_interface
 

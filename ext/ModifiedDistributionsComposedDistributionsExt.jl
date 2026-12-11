@@ -65,17 +65,17 @@
 module ModifiedDistributionsComposedDistributionsExt
 
 import ModifiedDistributions: affine, weight, thin, cumulative,
-                              series_transform, modify, get_dist,
-                              effective_intensity, intensity
+    series_transform, modify, get_dist,
+    effective_intensity, intensity
 using ModifiedDistributions: Affine, Weighted, Transformed, Modified, ThinOp,
-                             get_scale, get_shift, get_weight, get_effect,
-                             get_link, get_op, get_factor
+    get_scale, get_shift, get_weight, get_effect,
+    get_link, get_op, get_factor
 import ComposedDistributions: free_leaf, rewrap_leaf, shared_tag,
-                              uncertain_specs, extra_leaf_params,
-                              set_extra_leaf_params, leaf_mean, leaf_var,
-                              instantiate, has_varying
+    uncertain_specs, extra_leaf_params,
+    set_extra_leaf_params, leaf_mean, leaf_var,
+    instantiate, has_varying
 using ComposedDistributions: Sequential, Parallel, observed_distribution,
-                             Shared, AbstractContext, register_leaf_wrapper!
+    Shared, AbstractContext, register_leaf_wrapper!
 # Public composer interface for rebuilding a `Parallel` over modified branches:
 # `component_names` reads the ordered branch names, `event` fetches a named
 # branch, and the `parallel` constructor reassembles a `Parallel` from
@@ -126,8 +126,12 @@ modify(d::Sequential, ::Nothing) = d
 # composer, so the per-branch call reuses the Sequential methods above and the
 # univariate constructors.
 function _map_branches(f, d::Parallel)
-    return parallel((name => f(event(d, name))
-    for name in component_names(d))...)
+    return parallel(
+        (
+            name => f(event(d, name))
+                for name in component_names(d)
+        )...
+    )
 end
 
 # An affine transform of each branch endpoint.
@@ -145,12 +149,15 @@ weight(d::Parallel, ::Nothing) = d
 # scalar across observations, which a multi-endpoint `Parallel` does not have.
 # Weight the branches individually or collapse to a single endpoint first.
 function weight(d::Parallel, ::AbstractVector{<:Real})
-    throw(ArgumentError(
-        "per-observation weights (a weight vector) are not defined for a " *
-        "Parallel: each branch is an independent endpoint and vector " *
-        "weighting builds a multivariate Product per branch. Weight the " *
-        "branches individually, or collapse to a single observed endpoint " *
-        "first."))
+    throw(
+        ArgumentError(
+            "per-observation weights (a weight vector) are not defined for a " *
+                "Parallel: each branch is an independent endpoint and vector " *
+                "weighting builds a multivariate Product per branch. Weight the " *
+                "branches individually, or collapse to a single observed endpoint " *
+                "first."
+        )
+    )
 end
 
 # Forward-series transforms on each branch endpoint.
@@ -178,8 +185,10 @@ free_leaf(d::Modified) = free_leaf(get_dist(d))
 # --- rewrap_leaf: rebuild the modifier around a new inner delay --------------
 
 function rewrap_leaf(d::Affine, inner)
-    return affine(rewrap_leaf(get_dist(d), inner);
-        scale = get_scale(d), shift = get_shift(d))
+    return affine(
+        rewrap_leaf(get_dist(d), inner);
+        scale = get_scale(d), shift = get_shift(d)
+    )
 end
 function rewrap_leaf(d::Weighted, inner)
     return Weighted(rewrap_leaf(get_dist(d), inner), get_weight(d))
@@ -188,8 +197,10 @@ function rewrap_leaf(d::Transformed, inner)
     return Transformed(rewrap_leaf(get_dist(d), inner), get_op(d))
 end
 function rewrap_leaf(d::Modified, inner)
-    return modify(rewrap_leaf(get_dist(d), inner), get_effect(d);
-        link = get_link(d))
+    return modify(
+        rewrap_leaf(get_dist(d), inner), get_effect(d);
+        link = get_link(d)
+    )
 end
 
 # --- shared_tag: see a shared tag through a modifier -----------------------
@@ -230,18 +241,24 @@ leaf_var(d::Affine) = var(d)
 # instead: a chain containing a hazard-modified step has no overall moment
 # until #44 lands (draw the marginal with `rand` meanwhile).
 function leaf_mean(d::Modified)
-    throw(ArgumentError(
-        "a hazard-modified (`Modified`) leaf has no analytic mean; the " *
-        "modified moment needs numeric cumulative-hazard integration " *
-        "(ModifiedDistributions#44). Draw the marginal with `rand` for a " *
-        "Monte-Carlo moment, or exclude the modified step."))
+    throw(
+        ArgumentError(
+            "a hazard-modified (`Modified`) leaf has no analytic mean; the " *
+                "modified moment needs numeric cumulative-hazard integration " *
+                "(ModifiedDistributions#44). Draw the marginal with `rand` for a " *
+                "Monte-Carlo moment, or exclude the modified step."
+        )
+    )
 end
 function leaf_var(d::Modified)
-    throw(ArgumentError(
-        "a hazard-modified (`Modified`) leaf has no analytic variance; the " *
-        "modified moment needs numeric cumulative-hazard integration " *
-        "(ModifiedDistributions#44). Draw the marginal with `rand` for a " *
-        "Monte-Carlo moment, or exclude the modified step."))
+    throw(
+        ArgumentError(
+            "a hazard-modified (`Modified`) leaf has no analytic variance; the " *
+                "modified moment needs numeric cumulative-hazard integration " *
+                "(ModifiedDistributions#44). Draw the marginal with `rand` for a " *
+                "Monte-Carlo moment, or exclude the modified step."
+        )
+    )
 end
 
 # --- extra_leaf_params / set_extra_leaf_params: surface a thin(...)
@@ -263,8 +280,8 @@ extra_leaf_params(d::Modified) = extra_leaf_params(get_dist(d))
 function extra_leaf_params(d::Transformed)
     op = get_op(d)
     return op isa ThinOp ?
-           (thin = (value = get_factor(op), support = (0.0, 1.0)),) :
-           extra_leaf_params(get_dist(d))
+        (thin = (value = get_factor(op), support = (0.0, 1.0)),) :
+        extra_leaf_params(get_dist(d))
 end
 
 # Empty-`NamedTuple` identity methods disambiguate the modifier forwards below
@@ -276,20 +293,24 @@ set_extra_leaf_params(d::Modified, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Transformed, ::NamedTuple{()}) = d
 
 function set_extra_leaf_params(d::Affine, vals::NamedTuple)
-    return affine(set_extra_leaf_params(get_dist(d), vals);
-        scale = get_scale(d), shift = get_shift(d))
+    return affine(
+        set_extra_leaf_params(get_dist(d), vals);
+        scale = get_scale(d), shift = get_shift(d)
+    )
 end
 function set_extra_leaf_params(d::Weighted, vals::NamedTuple)
     return Weighted(set_extra_leaf_params(get_dist(d), vals), get_weight(d))
 end
 function set_extra_leaf_params(d::Modified, vals::NamedTuple)
-    return modify(set_extra_leaf_params(get_dist(d), vals),
-        get_effect(d); link = get_link(d))
+    return modify(
+        set_extra_leaf_params(get_dist(d), vals),
+        get_effect(d); link = get_link(d)
+    )
 end
 function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
     op = get_op(d)
     return op isa ThinOp ? Transformed(get_dist(d), ThinOp(vals.thin)) :
-           Transformed(set_extra_leaf_params(get_dist(d), vals), op)
+        Transformed(set_extra_leaf_params(get_dist(d), vals), op)
 end
 
 # --- get_dist: the composed `Shared` tag is transparent to the unwrap protocol
@@ -305,17 +326,19 @@ get_dist(d::Shared) = d.dist
 # never fires. Mirrors the `Shared` descent.
 
 function instantiate(d::Affine, ctx::AbstractContext)
-    affine(instantiate(get_dist(d), ctx);
-        scale = get_scale(d), shift = get_shift(d))
+    return affine(
+        instantiate(get_dist(d), ctx);
+        scale = get_scale(d), shift = get_shift(d)
+    )
 end
 function instantiate(d::Weighted, ctx::AbstractContext)
-    Weighted(instantiate(get_dist(d), ctx), get_weight(d))
+    return Weighted(instantiate(get_dist(d), ctx), get_weight(d))
 end
 function instantiate(d::Transformed, ctx::AbstractContext)
-    Transformed(instantiate(get_dist(d), ctx), get_op(d))
+    return Transformed(instantiate(get_dist(d), ctx), get_op(d))
 end
 function instantiate(d::Modified, ctx::AbstractContext)
-    modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))
+    return modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))
 end
 
 has_varying(d::Affine) = has_varying(get_dist(d))
@@ -338,7 +361,8 @@ has_varying(d::Modified) = has_varying(get_dist(d))
 # bottoms out at `ModifiedDistributions`' own base case (Transformed.jl) once
 # the path is exhausted (`intensity(tree)` at an empty path).
 function effective_intensity(
-        tree::Union{Sequential, Parallel, Choose}, path::Tuple)
+        tree::Union{Sequential, Parallel, Choose}, path::Tuple
+    )
     isempty(path) && return intensity(tree)
     name = first(path)
     return effective_intensity(event(tree, name), Base.tail(path))
@@ -382,8 +406,10 @@ function __init__()
     register_leaf_wrapper!(Weighted; free_index = 1)
     register_leaf_wrapper!(Modified; free_index = 1)
     register_leaf_wrapper!(Transformed; free_index = 1)
-    register_leaf_wrapper!(Transformed{D, <:ThinOp, S} where {D, S};
-        free_index = 1, extra_names = (:thin,))
+    register_leaf_wrapper!(
+        Transformed{D, <:ThinOp, S} where {D, S};
+        free_index = 1, extra_names = (:thin,)
+    )
     return nothing
 end
 

@@ -4,8 +4,10 @@
 # the scheme, which keeps the `==` comparisons exact.
 @testsnippet DelayMasses begin
     function discretised_masses(delay, maxlag; interval = 1)
-        ext = Base.get_extension(ModifiedDistributions,
-            :ModifiedDistributionsConvolvedDistributionsExt)
+        ext = Base.get_extension(
+            ModifiedDistributions,
+            :ModifiedDistributionsConvolvedDistributionsExt
+        )
         return ext._discretised_masses(delay, maxlag, interval)
     end
 end
@@ -15,8 +17,10 @@ end
     using ConvolvedDistributions
 
     # The extension loads once ConvolvedDistributions is present.
-    @test Base.get_extension(ModifiedDistributions,
-        :ModifiedDistributionsConvolvedDistributionsExt) !== nothing
+    @test Base.get_extension(
+        ModifiedDistributions,
+        :ModifiedDistributionsConvolvedDistributionsExt
+    ) !== nothing
 
     # Convolved / Difference are combined distributions, not modifiers, so
     # the modifier verbs need no new methods: both are univariate, the
@@ -42,7 +46,7 @@ end
     end
 end
 
-@testitem "Convolved extension: series handshake peels forward ops" setup=[DelayMasses] begin
+@testitem "Convolved extension: series handshake peels forward ops" setup = [DelayMasses] begin
     using Distributions
     using ConvolvedDistributions
 
@@ -51,7 +55,8 @@ end
     # ConvolvedDistributions is discrete-only, so a bare continuous delay is
     # discretised explicitly; the modifier convenience does this internally.
     baseline = convolve_series(
-        discretised_masses(delay, length(series) - 1), series)
+        discretised_masses(delay, length(series) - 1), series
+    )
 
     # thin: the factor multiplies the unthinned baseline counts.
     thinned = convolve_series(thin(delay, 0.3), series)
@@ -74,15 +79,17 @@ end
     # discretised PMF drives the counts, then the thin factor applies.
     total = convolved(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     total_counts = convolve_series(
-        discretised_masses(total, length(series) - 1), series)
+        discretised_masses(total, length(series) - 1), series
+    )
     @test convolve_series(thin(total, 0.3), series) ≈
-          0.3 .* total_counts
+        0.3 .* total_counts
 
     # The interval kwarg sets the discretisation grid width: a non-unit
     # width discretises the inner delay on that grid.
     @test convolve_series(thin(delay, 0.3), series; interval = 2) ≈
-          0.3 .* convolve_series(
-        discretised_masses(delay, length(series) - 1; interval = 2), series)
+        0.3 .* convolve_series(
+        discretised_masses(delay, length(series) - 1; interval = 2), series
+    )
 end
 
 @testitem "Convolved extension: modifiers as convolution components" begin
@@ -104,7 +111,7 @@ end
 
     # Sensible: the CDF tracks a Monte Carlo estimate of P(X <= 6).
     draws = rand(MersenneTwister(42), d, 20_000)
-    @test c ≈ mean(draws .<= 6.0) atol=0.02
+    @test c ≈ mean(draws .<= 6.0) atol = 0.02
 
     # affine(Normal) as an unbounded last component: the quadrature window
     # is picked by a quantile of the primal-reconstructed component, so
@@ -177,7 +184,7 @@ end
     # family itself now lives in EpiAwareADTools (#137).
     using ConvolvedDistributions
     using EpiAwareADTools: cdf_ad_safe, ccdf_ad_safe,
-                           logcdf_ad_safe, logccdf_ad_safe
+        logcdf_ad_safe, logccdf_ad_safe
 
     g = Gamma(2.0, 1.0)
     for m in (modify(g, 0.5), modify(g, 0.3; link = identity))
@@ -200,7 +207,7 @@ end
     import ForwardDiff
 
     # Central finite differences as an independent reference.
-    function fdgrad(f, θ; h = 1e-6)
+    function fdgrad(f, θ; h = 1.0e-6)
         map(eachindex(θ)) do i
             e = zeros(length(θ))
             e[i] = h
@@ -212,32 +219,39 @@ end
 
     # Series handshake: gradient through the thinned convolved counts
     # w.r.t. the Gamma shape and scale.
-    f1 = θ -> sum(convolve_series(
-        thin(Gamma(θ[1], θ[2]), 0.3), series))
+    f1 = θ -> sum(
+        convolve_series(
+            thin(Gamma(θ[1], θ[2]), 0.3), series
+        )
+    )
     g1 = ForwardDiff.gradient(f1, [2.0, 1.0])
     @test all(isfinite, g1)
-    @test g1 ≈ fdgrad(f1, [2.0, 1.0]) rtol=1e-5
+    @test g1 ≈ fdgrad(f1, [2.0, 1.0]) rtol = 1.0e-5
 
     # CDF of a Convolved with an affine component: gradient through the
     # inner LogNormal params and the affine scale and shift.
     f2 = θ -> cdf(
         convolved(
             affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]),
-            Gamma(2.0, 1.0)),
-        8.0)
+            Gamma(2.0, 1.0)
+        ),
+        8.0
+    )
     g2 = ForwardDiff.gradient(f2, [1.0, 0.5, 1.5, 0.5])
     @test all(isfinite, g2)
-    @test g2 ≈ fdgrad(f2, [1.0, 0.5, 1.5, 0.5]) rtol=1e-4
+    @test g2 ≈ fdgrad(f2, [1.0, 0.5, 1.5, 0.5]) rtol = 1.0e-4
 
     # CDF of a Convolved with a Modified component: the kernel routes the
     # Modified survival through the base's AD-safe CDF family.
     f3 = θ -> cdf(
         convolved(
-            modify(Gamma(θ[1], θ[2]), θ[3]), LogNormal(0.5, 0.4)),
-        6.0)
+            modify(Gamma(θ[1], θ[2]), θ[3]), LogNormal(0.5, 0.4)
+        ),
+        6.0
+    )
     g3 = ForwardDiff.gradient(f3, [2.0, 1.0, 0.4])
     @test all(isfinite, g3)
-    @test g3 ≈ fdgrad(f3, [2.0, 1.0, 0.4]) rtol=1e-4
+    @test g3 ≈ fdgrad(f3, [2.0, 1.0, 0.4]) rtol = 1.0e-4
 
     # Modified as the LAST component exercises the pdf path, whose
     # quadrature calls the raw `pdf(last_comp, t)` rather than an AD-safe
@@ -249,11 +263,13 @@ end
     # join the per-backend AD suite.
     f4 = θ -> pdf(
         convolved(
-            LogNormal(0.5, 0.4), modify(Gamma(θ[1], θ[2]), θ[3])),
-        6.0)
+            LogNormal(0.5, 0.4), modify(Gamma(θ[1], θ[2]), θ[3])
+        ),
+        6.0
+    )
     g4 = ForwardDiff.gradient(f4, [2.0, 1.0, 0.4])
     @test all(isfinite, g4)
-    @test g4 ≈ fdgrad(f4, [2.0, 1.0, 0.4]) rtol=1e-4
+    @test g4 ≈ fdgrad(f4, [2.0, 1.0, 0.4]) rtol = 1.0e-4
 end
 
 @testitem "batched-evaluation traits for Convolved" begin
@@ -265,21 +281,23 @@ end
     # through its single-solve quadrature methods.
     @test ModifiedDistributions._has_batched_logpdf(conv)
     @test ModifiedDistributions._has_batched_method(
-        Distributions.logpdf, conv)
+        Distributions.logpdf, conv
+    )
     @test ModifiedDistributions._has_batched_method(Distributions.pdf, conv)
     @test ModifiedDistributions._has_batched_method(Distributions.cdf, conv)
     @test !ModifiedDistributions._has_batched_method(
-        Distributions.logccdf, conv)
+        Distributions.logccdf, conv
+    )
 
     # Batched scoring through a modifier matches the scalar map.
     xs = [1.0, 2.5, 4.0]
     d = affine(conv; scale = 2.0)
     # The batched quadrature shares one grid across the batch, so values
     # differ from per-point solves at ~1e-4 relative.
-    @test logpdf(d, xs) ≈ map(x -> logpdf(d, x), xs) rtol = 1e-3
+    @test logpdf(d, xs) ≈ map(x -> logpdf(d, x), xs) rtol = 1.0e-3
 end
 
-@testitem "buried forward ops are rejected, outermost ops work" setup=[DelayMasses] begin
+@testitem "buried forward ops are rejected, outermost ops work" setup = [DelayMasses] begin
     using Distributions
     using ConvolvedDistributions
 
@@ -290,15 +308,18 @@ end
     # convolution; silently dropping it produced wrong counts before the
     # guard (PR #41 review finding).
     @test_throws ArgumentError convolve_series(
-        weight(cumulative(delay), 3.0), series)
+        weight(cumulative(delay), 3.0), series
+    )
     @test_throws ArgumentError convolve_series(
-        affine(thin(delay, 0.3); scale = 2.0), series)
+        affine(thin(delay, 0.3); scale = 2.0), series
+    )
 
     # Outermost ops peel correctly even over a modified inner delay: the
     # weight only touches logpdf, so the convolved counts match the
     # unweighted inner delay's, accumulated.
     baseline = convolve_series(
-        discretised_masses(delay, length(series) - 1), series)
+        discretised_masses(delay, length(series) - 1), series
+    )
     counts = convolve_series(cumulative(weight(delay, 3.0)), series)
     (accumulated = counts, expected = cumsum(baseline))
     @test counts ≈ cumsum(baseline)

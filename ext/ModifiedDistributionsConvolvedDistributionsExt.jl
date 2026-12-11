@@ -40,13 +40,13 @@ import ConvolvedDistributions: convolve_series
 # extension extends for `Modified` / peels the primal off for the quadrature
 # window.
 import EpiAwareADTools: primal_distribution, cdf_ad_safe, ccdf_ad_safe,
-                        logcdf_ad_safe, logccdf_ad_safe
+    logcdf_ad_safe, logccdf_ad_safe
 using EpiAwareADTools: primal
 using ModifiedDistributions: AbstractModifiedDistribution, Affine, Modified,
-                             Transformed, Weighted, get_dist, get_scale,
-                             get_shift, get_effect, get_link,
-                             _peel_forward, _apply_forward_ops, _log1mexp,
-                             _LogModified, _IdentityModified
+    Transformed, Weighted, get_dist, get_scale,
+    get_shift, get_effect, get_link,
+    _peel_forward, _apply_forward_ops, _log1mexp,
+    _LogModified, _IdentityModified
 import ModifiedDistributions: _has_batched_method
 using ConvolvedDistributions: Convolved
 using Distributions: Distributions, pdf, cdf
@@ -62,7 +62,8 @@ using Distributions: Distributions, pdf, cdf
 # continuous delay is discretised here — see `_discretised_masses`.
 function convolve_series(
         delay::Transformed, series::AbstractVector{<:Real};
-        interval = 1)
+        interval = 1
+    )
     inner, ops = _peel_forward(delay)
     _check_no_buried_forward_op(inner)
     counts = _convolve_delay_series(inner, series, interval)
@@ -77,7 +78,8 @@ end
 # outermost).
 function convolve_series(
         delay::AbstractModifiedDistribution, series::AbstractVector{<:Real};
-        interval = 1)
+        interval = 1
+    )
     _check_no_buried_forward_op(delay)
     return _convolve_delay_series(delay, series, interval)
 end
@@ -86,7 +88,8 @@ end
 # is a plain delay or a non-forward modifier wrapper, whose own CDF drives
 # the masses.
 function _convolve_delay_series(
-        delay, series::AbstractVector{<:Real}, interval)
+        delay, series::AbstractVector{<:Real}, interval
+    )
     masses = _discretised_masses(delay, length(series) - 1, interval)
     return convolve_series(masses, series)
 end
@@ -106,8 +109,11 @@ function _discretised_masses(delay, maxlag::Integer, interval)
     maxlag >= 0 ||
         throw(ArgumentError("convolve_series needs a non-empty series"))
     interval > 0 ||
-        throw(ArgumentError(
-            "convolve_series interval must be positive, got $(interval)"))
+        throw(
+        ArgumentError(
+            "convolve_series interval must be positive, got $(interval)"
+        )
+    )
     # Float the grid step so the CDF arguments are floats even for an
     # integer `interval`: the AD-safe Gamma CDF rules attach a `Float64`
     # tangent to the evaluation point, which Mooncake cannot pair with an
@@ -115,7 +121,7 @@ function _discretised_masses(delay, maxlag::Integer, interval)
     step = float(interval)
     return map(0:maxlag) do k
         mass = cdf_ad_safe(delay, (k + 1) * step) -
-               cdf_ad_safe(delay, k * step)
+            cdf_ad_safe(delay, k * step)
         max(mass, zero(mass))
     end
 end
@@ -124,12 +130,15 @@ function _check_no_buried_forward_op(d)
     inner = d
     while inner isa AbstractModifiedDistribution
         inner isa Transformed &&
-            throw(ArgumentError(
+            throw(
+            ArgumentError(
                 "a forward op (thin/cumulative/series_transform) is " *
-                "wrapped inside another modifier, where the series " *
-                "convolution cannot apply it; apply forward ops " *
-                "outermost, e.g. thin(weight(d, w), p) rather than " *
-                "weight(thin(d, p), w)"))
+                    "wrapped inside another modifier, where the series " *
+                    "convolution cannot apply it; apply forward ops " *
+                    "outermost, e.g. thin(weight(d, w), p) rather than " *
+                    "weight(thin(d, p), w)"
+            )
+        )
         inner = get_dist(inner)
     end
     return nothing
@@ -152,13 +161,17 @@ primal_distribution(d::Weighted) = primal_distribution(get_dist(d))
 # `Affine` and `Modified` do move quantiles, so they rebuild around the
 # primal inner distribution with their own parameters stripped to primals.
 function primal_distribution(d::Affine)
-    return Affine(primal_distribution(get_dist(d)), primal(get_scale(d)),
-        primal(get_shift(d)))
+    return Affine(
+        primal_distribution(get_dist(d)), primal(get_scale(d)),
+        primal(get_shift(d))
+    )
 end
 
 function primal_distribution(d::Modified)
-    return Modified(primal_distribution(get_dist(d)), primal(get_effect(d)),
-        get_link(d))
+    return Modified(
+        primal_distribution(get_dist(d)), primal(get_effect(d)),
+        get_link(d)
+    )
 end
 
 # --- 3. AD-safe survival family for Modified --------------------------------

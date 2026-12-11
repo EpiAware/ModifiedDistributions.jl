@@ -162,8 +162,10 @@ end
 # That total is a distribution like any other, so it lowers: with no exact
 # closed form it takes the adaptive two-moment [`phase_type`](@ref) fit.
 
-chain = sequential(:onset_admit => Gamma(2.0, 1.0),
-    :admit_death => Exponential(1.5))
+chain = sequential(
+    :onset_admit => Gamma(2.0, 1.0),
+    :admit_death => Exponential(1.5)
+)
 observed = observed_distribution(chain)
 lower(observed)
 

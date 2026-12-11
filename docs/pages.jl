@@ -18,16 +18,18 @@ pages = [
             "Convolving modified distributions" => "getting-started/tutorials/convolved-modifiers.md",
             # "Lowering modifiers to dynamical systems" is unbuilt until
             # LoweredDistributions.jl registers; see `docs_config.jl`.
-            "Automatic differentiation backends" => "getting-started/tutorials/ad-backends.md"
         ],
         "Julia" => "getting-started/julia.md",
-        "FAQ" => "getting-started/faq.md"
+        "FAQ" => "getting-started/faq.md",
     ],
     "API reference" => [
         "Public API" => "lib/public.md",
-        "Internal API" => "lib/internals.md"
+        "Internal API" => "lib/internals.md",
     ],
-    "Benchmarks" => "benchmarks.md",
+    "Benchmarks" => [
+        "Performance over time" => "benchmarks/over-time.md",
+        "AD comparison" => "benchmarks/ad-comparison.md",
+    ],
     "Development" => [
         "Overview" => "developer/index.md",
         "Contributing" => "developer/contributing.md",
@@ -36,7 +38,7 @@ pages = [
         "Developer FAQ" => "developer/faq.md",
         # Maintainer-facing template-sync notes; the file stays under
         # `getting-started/` on disk so inbound links keep resolving.
-        "Infrastructure and template sync" => "getting-started/infrastructure.md"
+        "Infrastructure and template sync" => "getting-started/infrastructure.md",
     ],
-    "Release notes" => "release-notes.md"
+    "Release notes" => "release-notes.md",
 ]

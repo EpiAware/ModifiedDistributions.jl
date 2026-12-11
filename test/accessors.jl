@@ -37,7 +37,7 @@ end
     di = modify(LogNormal(1.5, 0.5), 0.2; link = identity)
     @test ModifiedDistributions.get_effect(di) == 0.2
     @test ModifiedDistributions.get_link(di) ===
-          ModifiedDistributions.IdentityLink
+        ModifiedDistributions.IdentityLink
 end
 
 @testitem "get_op / get_factor read the forward op" begin
@@ -67,12 +67,16 @@ end
     base = LogNormal(1.5, 0.5)
 
     a = affine(base; scale = 2.0, shift = 1.0)
-    a2 = affine(get_dist(a); scale = ModifiedDistributions.get_scale(a),
-        shift = ModifiedDistributions.get_shift(a))
+    a2 = affine(
+        get_dist(a); scale = ModifiedDistributions.get_scale(a),
+        shift = ModifiedDistributions.get_shift(a)
+    )
     @test logpdf(a2, 3.0) == logpdf(a, 3.0)
 
     m = modify(base, 0.4; link = identity)
-    m2 = modify(get_dist(m), ModifiedDistributions.get_effect(m);
-        link = ModifiedDistributions.get_link(m))
+    m2 = modify(
+        get_dist(m), ModifiedDistributions.get_effect(m);
+        link = ModifiedDistributions.get_link(m)
+    )
     @test logpdf(m2, 3.0) == logpdf(m, 3.0)
 end

@@ -74,7 +74,8 @@ total = convolved(onset, report)
 infections = [0.0, 10.0, 40.0, 90.0, 120.0, 100.0, 60.0, 30.0, 12.0, 4.0]
 daily_masses(d, maxlag) = [cdf(d, k + 1) - cdf(d, k) for k in 0:maxlag]
 reported = convolve_series(
-    daily_masses(total, length(infections) - 1), infections)
+    daily_masses(total, length(infections) - 1), infections
+)
 reported
 
 # ## Thinning the convolved counts (ascertainment)
@@ -94,14 +95,18 @@ days = collect(0:(length(infections) - 1))
 series_curves = (
     day = vcat(days, days),
     count = vcat(reported, ascertained),
-    series = vcat(fill("all reported", length(days)),
-        fill("30% ascertained", length(days)))
+    series = vcat(
+        fill("all reported", length(days)),
+        fill("30% ascertained", length(days))
+    ),
 )
 draw(
     data(series_curves) *
-    mapping(:day => "Day", :count => "Expected count",
-        color = :series => "Series") *
-    visual(Lines, linewidth = 2);
+        mapping(
+        :day => "Day", :count => "Expected count",
+        color = :series => "Series"
+    ) *
+        visual(Lines, linewidth = 2);
     figure = (size = (600, 350),)
 )
 
@@ -117,7 +122,8 @@ cumulative_counts = convolve_series(cumulative(total), infections)
 # gives cumulative ascertained incidence.
 
 cum_ascertained = convolve_series(
-    thin(cumulative(total), 0.3), infections)
+    thin(cumulative(total), 0.3), infections
+)
 (final = cum_ascertained[end], check = 0.3 * sum(reported))
 
 # ## Time-scaling a convolved delay
@@ -134,8 +140,10 @@ stretched = affine(total; scale = 2.0)
 #
 
 reported_stretched = convolve_series(stretched, infections)
-(peak_day_base = days[argmax(reported)],
-    peak_day_stretched = days[argmax(reported_stretched)])
+(
+    peak_day_base = days[argmax(reported)],
+    peak_day_stretched = days[argmax(reported_stretched)],
+)
 
 # ## A series op between two fused delays is ignored at the distribution level
 #
@@ -148,8 +156,10 @@ reported_stretched = convolve_series(stretched, infections)
 
 fused_plain = convolved(onset, report)
 fused_thinned_stage = convolved(thin(onset, 0.3), report)
-(cdf_plain = cdf(fused_plain, 4.0),
-    cdf_with_op_inside = cdf(fused_thinned_stage, 4.0))
+(
+    cdf_plain = cdf(fused_plain, 4.0),
+    cdf_with_op_inside = cdf(fused_thinned_stage, 4.0),
+)
 
 # The printed CDFs are identical: the op sits inert between the two fused
 # delays.
@@ -186,9 +196,12 @@ chain_ascertained = convolve_series(thin(chain, 0.3), infections)
 # explicit CDF differences reproduce the same baseline.
 
 chain_baseline = convolve_series(
-    daily_masses(chain_total, length(infections) - 1), infections)
-(via_modifier = convolve_series(thin(chain, 1.0), infections)[end],
-    via_discretise = chain_baseline[end])
+    daily_masses(chain_total, length(infections) - 1), infections
+)
+(
+    via_modifier = convolve_series(thin(chain, 1.0), infections)[end],
+    via_discretise = chain_baseline[end],
+)
 
 # [`affine`](@ref) and [`cumulative`](@ref) ride the composed chain the same
 # way, so a change of time unit and a running total compose with the chain

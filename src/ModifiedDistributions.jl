@@ -11,12 +11,16 @@ the modifier verbs apply across a composed `Sequential` chain by modifying the
 univariate scalar the chain observes (its convolved total).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
 wd = weight(d, 10.0)
 get_dist(wd) === d
+
+# output
+
+true
 ```
 """
 module ModifiedDistributions
@@ -25,21 +29,21 @@ using Random: AbstractRNG
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
-                           TYPEDFIELDS, TYPEDSIGNATURES
+    TYPEDFIELDS, TYPEDSIGNATURES
 
 # Functions we extend (for method extension). `std`/`median`/`mode`/`skewness`/
 # `kurtosis`/`entropy` are extended by qualified name in Affine.jl, Weighted.jl
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
-                      ccdf, logccdf, quantile, mean, var, sampler,
-                      loglikelihood
+    ccdf, logccdf, quantile, mean, var, sampler,
+    loglikelihood
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution, UnivariateDistribution,
-                     DiscreteUnivariateDistribution,
-                     VariateForm, Univariate, Continuous, Discrete,
-                     ValueSupport, Product, product_distribution
+    DiscreteUnivariateDistribution,
+    VariateForm, Univariate, Continuous, Discrete,
+    ValueSupport, Product, product_distribution
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).

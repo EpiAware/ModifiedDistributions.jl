@@ -28,7 +28,7 @@ to verify conformance against the package's leaf contract.
 `test_modified_interface` is exported from this submodule.
 
 # Examples
-```@example
+```julia
 using ModifiedDistributions, Distributions
 using ModifiedDistributions.TestUtils: test_modified_interface
 
@@ -75,7 +75,8 @@ providing them is loaded.
 
 function test_modified_interface(
         d; name::AbstractString = string(nameof(typeof(d))), x::Real = 1.0,
-        roundtrip::Union{Nothing, Tuple} = nothing)
+        roundtrip::Union{Nothing, Tuple} = nothing
+    )
     return @testset "modified interface: $name" begin
         @test d isa AbstractModifiedDistribution
         # Inner accessor: the wrapped base, never the wrapper itself.

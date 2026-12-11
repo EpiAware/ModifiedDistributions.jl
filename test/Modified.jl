@@ -11,16 +11,17 @@
 
     # Bare functions and symbols normalise onto the named links.
     @test modify(base, 0.5; link = log).link ===
-          ModifiedDistributions.LogLink
+        ModifiedDistributions.LogLink
     @test modify(base, 0.5; link = identity).link ===
-          ModifiedDistributions.IdentityLink
+        ModifiedDistributions.IdentityLink
     @test modify(base, 0.5; link = :log).link ===
-          ModifiedDistributions.LogLink
+        ModifiedDistributions.LogLink
     @test modify(base, 0.5; link = :identity).link ===
-          ModifiedDistributions.IdentityLink
+        ModifiedDistributions.IdentityLink
     @test modify(
-        base, 0.5; link = ModifiedDistributions.LogLink).link ===
-          ModifiedDistributions.LogLink
+        base, 0.5; link = ModifiedDistributions.LogLink
+    ).link ===
+        ModifiedDistributions.LogLink
 
     # Unknown link symbols throw.
     @test_throws ArgumentError modify(base, 0.5; link = :cloglog)
@@ -53,9 +54,10 @@
     # numeric cumulative-hazard path (evaluated by the QuadGK extension, #77b).
     @test modify(base, 0.5; link = :logit) isa ModifiedDistributions.Modified
     @test modify(base, 0.5; link = ModifiedDistributions.LogitLink) isa
-          ModifiedDistributions.Modified
+        ModifiedDistributions.Modified
     cloglog = ModifiedDistributions.hazard_link(
-        h -> log(-log1p(-h)), eta -> -expm1(-exp(eta)))
+        h -> log(-log1p(-h)), eta -> -expm1(-exp(eta))
+    )
     @test cloglog isa ModifiedDistributions.HazardLink
     # The wrapped pair is a genuine link/inverse: it round-trips.
     for h in (0.1, 0.3, 0.6, 0.9)
@@ -68,7 +70,7 @@
     disc = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
     for lk in (:logit, log, identity, cloglog)
         @test modify(disc, fill(0.1, 5); link = lk) isa
-              ModifiedDistributions.Modified
+            ModifiedDistributions.Modified
     end
 
     # A per-bin vector on a discrete base makes the Modified a discrete
@@ -108,13 +110,13 @@ end
             @test ccdf(d, x) ≈ ccdf(base, x)^theta
             @test logccdf(d, x) ≈ theta * logccdf(base, x)
             @test logpdf(d, x) ≈
-                  beta + logpdf(base, x) +
-                  (theta - 1) * logccdf(base, x)
+                beta + logpdf(base, x) +
+                (theta - 1) * logccdf(base, x)
             @test pdf(d, x) ≈ exp(logpdf(d, x))
             @test cdf(d, x) + ccdf(d, x) ≈ 1.0
             # atol guards the deep upper tail where logcdf is ~ -1e-12 and
             # the two routes differ only in floating-point cancellation.
-            @test logcdf(d, x)≈log(cdf(d, x)) atol=1e-10
+            @test logcdf(d, x) ≈ log(cdf(d, x)) atol = 1.0e-10
         end
     end
 end
@@ -144,7 +146,7 @@ end
                 @test logccdf(d, x) ≈ logccdf(base, x) - beta * x
                 h = exp(logpdf(base, x) - logccdf(base, x))
                 @test logpdf(d, x) ≈
-                      log(h + beta) + logccdf(base, x) - beta * x
+                    log(h + beta) + logccdf(base, x) - beta * x
                 @test pdf(d, x) ≈ exp(logpdf(d, x))
                 @test cdf(d, x) + ccdf(d, x) ≈ 1.0
             end
@@ -161,24 +163,25 @@ end
     base = Uniform(1.0, 3.0)
     beta = 0.4
     d = modify(base, beta; link = identity)
-    @test ccdf(d, 1.0 + 1e-10)≈1.0 atol=1e-8
+    @test ccdf(d, 1.0 + 1.0e-10) ≈ 1.0 atol = 1.0e-8
     @test logccdf(d, 2.0) ≈ logccdf(base, 2.0) - beta * (2.0 - 1.0)
     @test cdf(d, 3.0) ≈ 1.0
     xs = range(1.0, 3.0; length = 21)
     @test issorted(cdf.(d, xs))
     for p in (0.05, 0.25, 0.5, 0.75, 0.95)
-        @test cdf(d, quantile(d, p))≈p atol=1e-8
+        @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-8
     end
 
     # The density integrates to one over the support.
     ts = range(1.0, 3.0; length = 200_000)
     h = step(ts)
     integral = sum(pdf(d, t) for t in ts) * h
-    @test isapprox(integral, 1.0; atol = 1e-3)
+    @test isapprox(integral, 1.0; atol = 1.0e-3)
 
     # Bases without a finite lower support bound are rejected.
     @test_throws ArgumentError modify(
-        Normal(0.0, 1.0), 0.5; link = identity)
+        Normal(0.0, 1.0), 0.5; link = identity
+    )
 
     # Regression: for a base with minimum zero the accrual reduces to
     # beta * x, anchoring the m = 0 specialisation.
@@ -193,12 +196,14 @@ end
     using Distributions
 
     base = Weibull(1.5, 2.0)
-    cases = ((log, 0.8), (log, -0.5), (log, 0.0),
-        (identity, 0.4), (identity, 0.0))
+    cases = (
+        (log, 0.8), (log, -0.5), (log, 0.0),
+        (identity, 0.4), (identity, 0.0),
+    )
     for (link, beta) in cases
         d = modify(base, beta; link = link)
         for p in (0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
-            @test cdf(d, quantile(d, p)) ≈ p atol=1e-8
+            @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-8
         end
     end
 end
@@ -228,8 +233,10 @@ end
     # Per-point results equal the scalar map on both analytic paths, with a
     # stable eltype. A vector observation on a modifier is per-point (vector
     # result), unlike the Product{Weighted} joint-scalar convention.
-    for d in (modify(LogNormal(1.5, 0.5), -log(2.0)),
-        modify(Exponential(1.0), 0.2; link = identity))
+    for d in (
+            modify(LogNormal(1.5, 0.5), -log(2.0)),
+            modify(Exponential(1.0), 0.2; link = identity),
+        )
         for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
             batched = f(d, xs)
             @test batched ≈ map(x -> f(d, x), xs)
@@ -284,7 +291,7 @@ end
         # exactly by the definition of the hazard.
         @test logccdf(d, 0.0) == 0.0
         ref = brute_logccdf(base, effect, g, ginv, 2.0)
-        @test logccdf(d, 2.0)≈ref atol=1e-4
+        @test logccdf(d, 2.0) ≈ ref atol = 1.0e-4
         @test cdf(d, 2.0) ≈ 1 - ccdf(d, 2.0)
         hstar2 = max(ginv(g(ref_hazard(base, 2.0)) + effect(2.0)), 0.0)
         @test pdf(d, 2.0) ≈ hstar2 * ccdf(d, 2.0)
@@ -306,11 +313,11 @@ end
 
         d = modify(b, beta; link = identity)
         cdfs = cdf.(Ref(d), grid)
-        @test all(c -> -1e-10 <= c <= 1 + 1e-10, cdfs)
-        @test all(diff(cdfs) .>= -1e-10)
+        @test all(c -> -1.0e-10 <= c <= 1 + 1.0e-10, cdfs)
+        @test all(diff(cdfs) .>= -1.0e-10)
         for x in grid
             @test cdf(d, x) + ccdf(d, x) ≈ 1
-            @test pdf(d, x) >= -1e-12
+            @test pdf(d, x) >= -1.0e-12
         end
     end
 
@@ -332,7 +339,7 @@ end
     for (b, beta) in ((LogNormal(1.5, 0.5), -0.2), (Weibull(2.0, 3.0), -0.3))
         d = modify(b, beta; link = identity)
         for x in (1.0, 2.0, 4.0, 6.0)
-            @test -logccdf(d, x) ≈ brute_cumhazard(b, beta, x) atol=3e-3
+            @test -logccdf(d, x) ≈ brute_cumhazard(b, beta, x) atol = 3.0e-3
         end
     end
 end
@@ -347,11 +354,11 @@ end
     # independent of x, so the active band is always resolved.
     d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
     c500 = cdf(d, 500.0)
-    @test c500 ≈ 0.042346 atol=1e-5
-    @test cdf(d, 1.0e4) ≈ c500 atol=1e-8
-    @test cdf(d, 1.0e6) ≈ c500 atol=1e-8
-    @test cdf(d, 1.0e4) >= c500 - 1e-10
-    @test cdf(d, 1.0e6) >= c500 - 1e-10
+    @test c500 ≈ 0.042346 atol = 1.0e-5
+    @test cdf(d, 1.0e4) ≈ c500 atol = 1.0e-8
+    @test cdf(d, 1.0e6) ≈ c500 atol = 1.0e-8
+    @test cdf(d, 1.0e4) >= c500 - 1.0e-10
+    @test cdf(d, 1.0e6) >= c500 - 1.0e-10
 end
 
 @testitem "Modified negative additive defective law quantile throws" begin
@@ -370,12 +377,12 @@ end
     # Below the total mass the quantile is well defined and round-trips against
     # the same clamped cdf.
     plo = total / 2
-    @test cdf(d, quantile(d, plo)) ≈ plo atol=1e-6
+    @test cdf(d, quantile(d, plo)) ≈ plo atol = 1.0e-6
 
     # A proper (non-defective) negative-additive law round-trips at all p.
     dp = modify(Weibull(2.0, 3.0), -0.1; link = identity)
     for p in (0.1, 0.25, 0.5, 0.75, 0.9)
-        @test cdf(dp, quantile(dp, p)) ≈ p atol=1e-6
+        @test cdf(dp, quantile(dp, p)) ≈ p atol = 1.0e-6
     end
 end
 
@@ -404,8 +411,10 @@ end
     # pinned to one, so the reconstructed masses telescope to one), and the cdf
     # accumulates the pmf and is complementary. This holds even for links whose
     # inverse is not bounded to [0, 1].
-    for link in (:logit, log, identity,
-        ModifiedDistributions.hazard_link(h -> h, e -> e))
+    for link in (
+            :logit, log, identity,
+            ModifiedDistributions.hazard_link(h -> h, e -> e),
+        )
         mm = modify(ic, effects; link = link)
         @test sum(pdf(mm, Float64(b)) for b in 0:(n - 1)) ≈ 1.0
         @test cdf(mm, 4.0) + ccdf(mm, 4.0) ≈ 1.0
@@ -441,7 +450,7 @@ end
     rng = MersenneTwister(1)
     samples = [rand(rng, m) for _ in 1:20000]
     @test all(s -> s in 0.0:1.0:Float64(n - 1), samples)
-    @test count(==(0.0), samples) / 20000 ≈ mpmf[1] atol=1e-2
+    @test count(==(0.0), samples) / 20000 ≈ mpmf[1] atol = 1.0e-2
 end
 
 @testitem "Modified reporting-hazard vector helpers round-trip" begin
@@ -460,7 +469,8 @@ end
 
     # Mismatched lengths throw.
     @test_throws DimensionMismatch ModifiedDistributions.apply_hazard_effects(
-        pmf, [0.1, 0.2])
+        pmf, [0.1, 0.2]
+    )
 end
 
 @testitem "Modified effect surface: scalar vs callable vs vector" begin
@@ -486,7 +496,7 @@ end
     # as the scalar effect 0.5, so the two must agree.
     dcall = modify(base, t -> 0.5; link = log)
     @test dcall isa UnivariateDistribution{Continuous}
-    @test logccdf(dcall, 2.0)≈logccdf(dlog, 2.0) atol=1e-6
+    @test logccdf(dcall, 2.0) ≈ logccdf(dlog, 2.0) atol = 1.0e-6
 
     # Discrete per-bin vector effects under both links reconstruct the exact
     # PMF given by hazard -> link -> add -> invlink -> PMF, computed here with
@@ -513,7 +523,8 @@ end
     effects = fill(0.2, 5)
     base_pmf = [pdf(disc, Float64(b)) for b in 0:4]
     for (link, glink, ginv) in (
-        (log, log, exp), (identity, identity, identity))
+            (log, log, exp), (identity, identity, identity),
+        )
         dd = modify(disc, effects; link = link)
         @test dd isa UnivariateDistribution{Discrete}
         ref = ref_modified_pmf(base_pmf, effects, glink, ginv)
@@ -533,7 +544,7 @@ end
     # at each base's own 90th-percentile point rather than a shared x: a fixed
     # x can fall inside a clamped-to-zero band for some (base, beta) pairs,
     # where the density is identically zero and its log is -Inf.
-    fdcheck(f, x; h = 1e-6) = (f(x + h) - f(x - h)) / (2h)
+    fdcheck(f, x; h = 1.0e-6) = (f(x + h) - f(x - h)) / (2h)
     for b in (LogNormal(1.5, 0.5), Weibull(2.0, 3.0)), beta in (-0.1, -0.3, 0.2)
 
         x = quantile(b, 0.9)
@@ -541,8 +552,8 @@ end
         cd(bb) = cdf(modify(b, bb; link = identity), x)
         g_lp = ForwardDiff.derivative(lp, beta)
         g_cdf = ForwardDiff.derivative(cd, beta)
-        @test g_lp≈fdcheck(lp, beta) atol=1e-6 rtol=1e-4
-        @test g_cdf≈fdcheck(cd, beta) atol=1e-6 rtol=1e-4
+        @test g_lp ≈ fdcheck(lp, beta) atol = 1.0e-6 rtol = 1.0e-4
+        @test g_cdf ≈ fdcheck(cd, beta) atol = 1.0e-6 rtol = 1.0e-4
     end
 
     # Per-bin vector effect on a discrete base: the whole PMF-hazard-PMF map is
@@ -556,7 +567,7 @@ end
     g = ForwardDiff.gradient(f, θ0)
     @test all(isfinite, g)
     g_fdv = [fdcheck(t -> (θ = copy(θ0); θ[i] = t; f(θ)), θ0[i]) for i in 1:5]
-    @test g ≈ g_fdv atol=1e-4
+    @test g ≈ g_fdv atol = 1.0e-4
 end
 
 @testitem "Modified total_mass and is_defective: proper laws are never defective" begin
@@ -596,18 +607,18 @@ end
     # hazard) clamps most of the hazard away and leaves the law sub-stochastic:
     # matches the plateaued cdf already exercised by the quantile-throws test.
     d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    @test total_mass(d) ≈ 0.042346 atol=1e-5
+    @test total_mass(d) ≈ 0.042346 atol = 1.0e-5
     @test is_defective(d)
 
     # The complementary ccdf reports the same deficit consistently: as x grows
     # the residual survival converges to 1 - total_mass(d).
-    @test ccdf(d, 1.0e6) ≈ 1 - total_mass(d) atol=1e-8
-    @test cdf(d, 1.0e6) ≈ total_mass(d) atol=1e-8
+    @test ccdf(d, 1.0e6) ≈ 1 - total_mass(d) atol = 1.0e-8
+    @test cdf(d, 1.0e6) ≈ total_mass(d) atol = 1.0e-8
 
     # A mild negative effect on a monotone-decreasing (Exponential) hazard
     # never clamps away all the mass permanently: still proper.
     dp = modify(Weibull(2.0, 3.0), -0.1; link = identity)
-    @test total_mass(dp) ≈ 1.0 atol=1e-6
+    @test total_mass(dp) ≈ 1.0 atol = 1.0e-6
     @test !is_defective(dp)
 
     # A base with a finite upper support bound is evaluated exactly at that
@@ -629,12 +640,12 @@ end
     base = LogNormal(1.5, 0.5)
     d_numeric = modify(base, t -> -0.4; link = identity)
     d_closed = modify(base, -0.4; link = identity)
-    @test total_mass(d_numeric) ≈ total_mass(d_closed) atol=1e-6
+    @test total_mass(d_numeric) ≈ total_mass(d_closed) atol = 1.0e-6
     @test is_defective(d_numeric)
-    @test ccdf(d_numeric, 1.0e6) ≈ 1 - total_mass(d_numeric) atol=1e-8
+    @test ccdf(d_numeric, 1.0e6) ≈ 1 - total_mass(d_numeric) atol = 1.0e-8
 
     # A callable effect that never drives the hazard negative stays proper.
     d_proper = modify(base, t -> 0.1 * t; link = identity)
-    @test total_mass(d_proper) ≈ 1.0 atol=1e-6
+    @test total_mass(d_proper) ≈ 1.0 atol = 1.0e-6
     @test !is_defective(d_proper)
 end
