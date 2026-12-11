@@ -298,6 +298,15 @@ struct Modified{
         ) where {D, E, L <: HazardLink}
         _check_base_dist(dist)
         S = _value_support(D)
+        S === Continuous || S === Discrete || throw(
+            ArgumentError(
+                "`modify` requires a base distribution with concrete " *
+                    "`Continuous` or `Discrete` `value_support` (got `$S` for " *
+                    "`$(D)`). For censored or discretised distributions whose " *
+                    "`value_support` is abstract (e.g. `IntervalCensored`), " *
+                    "apply `modify` before interval censoring."
+            )
+        )
         discrete = S === Discrete
         if effect isa AbstractVector
             discrete || throw(

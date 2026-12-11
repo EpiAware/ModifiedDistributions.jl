@@ -315,3 +315,24 @@ end
     @test_throws ArgumentError weight([1.0, 2.0], [1.0, 1.0])
     @test_throws ArgumentError weight([1.0, 2.0])
 end
+
+@testitem "modify rejects base distributions with abstract ValueSupport" begin
+    using ModifiedDistributions, Distributions
+
+    struct _AbstractSupportDist <: UnivariateDistribution{ValueSupport} end
+    d = _AbstractSupportDist()
+    @test Distributions.value_support(typeof(d)) === ValueSupport
+
+    for effect in (0.2, [0.1, 0.2])
+        err = try
+            modify(d, effect)
+            nothing
+        catch caught
+            caught
+        end
+        @test err isa ArgumentError
+        @test occursin("Continuous", err.msg)
+        @test occursin("Discrete", err.msg)
+        @test occursin("interval censoring", err.msg)
+    end
+end
