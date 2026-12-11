@@ -75,7 +75,7 @@ import ComposedDistributions: free_leaf, rewrap_leaf, shared_tag,
     set_extra_leaf_params, leaf_mean, leaf_var,
     instantiate, has_varying
 using ComposedDistributions: Sequential, Parallel, observed_distribution,
-    Shared, AbstractContext, register_leaf_wrapper!
+    Shared, AbstractContext
 # Public composer interface for rebuilding a `Parallel` over modified branches:
 # `component_names` reads the ordered branch names, `event` fetches a named
 # branch, and the `parallel` constructor reassembles a `Parallel` from
@@ -84,6 +84,7 @@ using ComposedDistributions: parallel, component_names, event
 # The one_of abstract supertype and the data-selected disjunction, needed by
 # `effective_intensity`'s tree walk (#106).
 using ComposedDistributions: AbstractOneOf, Choose
+using ComposedDistributions: ComposedDistributions
 using Distributions: mean, var, probs
 
 # === Direction 1: a modifier applied to a composed tree =====================
@@ -402,6 +403,10 @@ end
 # `register_leaf_wrapper!`'s docstring in ComposedDistributions for why that
 # ordering rules out the world-age hazard #189 describes).
 function __init__()
+    # ComposedDistributions 0.2 resolves leaf names at runtime from the
+    # instance-level hooks and no longer has a type-level registry.
+    isdefined(ComposedDistributions, :register_leaf_wrapper!) || return nothing
+    register_leaf_wrapper! = ComposedDistributions.register_leaf_wrapper!
     register_leaf_wrapper!(Affine; free_index = 1)
     register_leaf_wrapper!(Weighted; free_index = 1)
     register_leaf_wrapper!(Modified; free_index = 1)

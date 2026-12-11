@@ -100,7 +100,8 @@ end
     observed = observed_distribution(seq)
     series = [0.0, 5.0, 12.0, 20.0, 15.0, 8.0, 3.0]
 
-    @test_throws ArgumentError convolve_series(observed, series)
+    # ConvolvedDistributions 0.3 throws ArgumentError; 0.4 throws MethodError.
+    @test_throws Union{ArgumentError, MethodError} convolve_series(observed, series)
 
     # The explicit route works and equals the modifier convenience path with
     # an identity op.

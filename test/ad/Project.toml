@@ -25,7 +25,7 @@ ADFixtures = {path = "../ADFixtures"}
 ModifiedDistributions = {path = "../.."}
 
 [compat]
-ComposedDistributions = "0.1"
+ComposedDistributions = "0.1, 0.2"
 ConvolvedDistributions = "0.2, 0.3, 0.4"
 EpiAwareADTools = "0.1, 0.2.4"
 EpiAwarePackageTools = "0.5.2"
