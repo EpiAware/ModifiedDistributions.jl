@@ -57,10 +57,12 @@ flags:
   ad-enzyme-forward:
     paths:
       - src
+      - ext/ModifiedDistributionsEnzymeExt.jl
     carryforward: true
   ad-enzyme-reverse:
     paths:
       - src
+      - ext/ModifiedDistributionsEnzymeExt.jl
     carryforward: true
   ad-mooncake-reverse:
     paths:

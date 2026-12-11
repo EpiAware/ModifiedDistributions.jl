@@ -49,7 +49,9 @@ pages = [
         "Internal API" => "lib/internals.md",
         "Extensions" => [
             "ComposedDistributions" => "extensions/composed-distributions.md",
-            "ConvolvedDistributions + EpiAwareADTools" => "extensions/convolved-distributions.md",
+            "ConvolvedDistributions" => "extensions/convolved-distributions.md",
+            "Enzyme" => "extensions/enzyme.md",
+            "Mooncake" => "extensions/mooncake.md",
             "QuadGK" => "extensions/quad-gk.md",
         ],
     ],

@@ -566,8 +566,13 @@ const _IdentityModified = Modified{
 # exhausted survival (logccdf = -Inf at/above an upper support edge) saturates
 # the hazard to +Inf rather than producing a NaN from -Inf - (-Inf).
 function _base_hazard(dist, u)
-    logS = logccdf(dist, u)
-    isfinite(logS) || return oftype(float(u), Inf)
+    logS = logccdf_ad_safe(dist, u)
+    if !isfinite(logS) && Distributions.partype(dist) <: AbstractFloat && u isa AbstractFloat
+        # Guard deep-tail underflow when `logccdf_ad_safe` hits -Inf before
+        # stock `logccdf` does (e.g. Gamma x > 37 in EpiAwareADTools 0.1).
+        logS = logccdf(dist, u)
+    end
+    isfinite(logS) || return oftype(logS, Inf)
     return exp(logpdf(dist, u) - logS)
 end
 
@@ -583,19 +588,21 @@ end
 const _HAZARD_SCAN = 256
 
 function _scan_crossings(f, lo::Real, hi::Real; n::Int = _HAZARD_SCAN)
-    knots = typeof(float(lo))[]
-    step = (hi - lo) / n
+    lo_p = float(primal(lo))
+    hi_p = float(primal(hi))
+    knots = typeof(lo_p + hi_p)[]
+    step = (hi_p - lo_p) / n
     step > zero(step) || return knots
-    prev = f(lo)
+    prev = primal(f(lo_p))
     for i in 1:n
-        cur_u = i == n ? hi : lo + i * step
-        cur = f(cur_u)
+        cur_u = i == n ? hi_p : lo_p + i * step
+        cur = primal(f(cur_u))
         if (prev < 0) != (cur < 0)
-            a = i == 1 ? lo : lo + (i - 1) * step
+            a = i == 1 ? lo_p : lo_p + (i - 1) * step
             b = cur_u
             for _ in 1:60
                 mid = (a + b) / 2
-                (f(a) < 0) == (f(mid) < 0) ? (a = mid) : (b = mid)
+                (primal(f(a)) < 0) == (primal(f(mid)) < 0) ? (a = mid) : (b = mid)
             end
             push!(knots, (a + b) / 2)
         end
@@ -604,8 +611,22 @@ function _scan_crossings(f, lo::Real, hi::Real; n::Int = _HAZARD_SCAN)
     return knots
 end
 
+_primal_bound(::Nothing) = nothing
+_primal_bound(x::Real) = primal(x)
+
+function _primal_dist(d::Distributions.Truncated)
+    return Distributions.truncated(
+        _primal_dist(d.untruncated);
+        lower = _primal_bound(d.lower),
+        upper = _primal_bound(d.upper)
+    )
+end
+_primal_dist(d) = primal_distribution(d)
+
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
-    return _scan_crossings(u -> _base_hazard(dist, u) - c, lo, hi)
+    dist_p = _primal_dist(dist)
+    c_p = primal(c)
+    return _scan_crossings(u -> _base_hazard(dist_p, u) - c_p, lo, hi)
 end
 
 # An upper limit for a clamp-knot scan, tied to the base's own scale (a deep
@@ -614,10 +635,14 @@ end
 # bulk the hazard is either exhausted or (for an additive clamp) clamped to
 # zero, so there are no knots to find there. Shared by the identity closed
 # form (`_identity_cumhazard_clamped`) and the QuadGK extension's numeric
-# path. Falls back to +Inf if the base has no finite deep quantile.
+# path. Evaluated on `_primal_dist` so AD parameters neither enter
+# `quantile` nor taint the scan endpoint, falling back to +Inf if the
+# deep quantile overflows.
 function _scan_upper(dist)
-    q = float(quantile(dist, 1 - 1.0e-8))
-    return isfinite(q) ? q : oftype(q, Inf)
+    dist_p = _primal_dist(dist)
+    q = float(quantile(dist_p, 1 - 1.0e-8))
+    T = float(eltype(dist_p))
+    return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
 end
 
 # The clamped additive cumulative hazard H*(x) = ∫ₘˣ max(h(u) + β, 0) du,
@@ -630,14 +655,14 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
     # base log-survival element types so gradients flow through β and the base.
     T = promote_type(
         typeof(float(β)), typeof(m), typeof(xf),
-        typeof(logccdf(d.dist, m))
+        float(Distributions.partype(d.dist))
     )
     xf <= m && return zero(T)
     c = -β
     # The scan runs to a deep base quantile capped at xf, independent of how
     # far out xf is, so it always resolves the active band; the summation
     # below still integrates the panels exactly up to xf.
-    scan_hi = min(xf, _scan_upper(d.dist))
+    scan_hi = min(primal(xf), _scan_upper(d.dist))
     knots = _hazard_crossings(d.dist, m, scan_hi, c)
     edges = [m; knots; xf]
     H = zero(T)
@@ -647,7 +672,7 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         b > a || continue
         # A panel is active when its interior hazard clears the clamp level.
         if _base_hazard(d.dist, (a + b) / 2) >= c
-            H += (logccdf(d.dist, a) - logccdf(d.dist, b)) + β * (b - a)
+            H += (logccdf_ad_safe(d.dist, a) - logccdf_ad_safe(d.dist, b)) + β * (b - a)
         end
     end
     return H
@@ -669,7 +694,7 @@ function logccdf(d::_IdentityModified, x::Real)
     # it the extra hazard accrues from the support minimum.
     m = minimum(d.dist)
     x <= m && return zero(float(typeof(x)))
-    return logccdf(d.dist, x) - β * (x - m)
+    return logccdf_ad_safe(d.dist, x) - β * (x - m)
 end
 
 @doc "
@@ -689,7 +714,7 @@ function logpdf(d::_IdentityModified, x::Real)
         return log(hstar) - _identity_cumhazard_clamped(d, x)
     end
     m = minimum(d.dist)
-    logS = logccdf(d.dist, x)
+    logS = logccdf_ad_safe(d.dist, x)
     # f*(x) = (f(x) + β S(x)) e^{-β (x - m)}, evaluated in log space so an upper
     # support edge (S -> 0, base hazard -> Inf) stays finite instead of Inf-Inf.
     # β >= 0 here, so log(β) is well defined (-Inf at β = 0, dropping the term).
@@ -769,6 +794,11 @@ _numeric_logccdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
 # The modified log-density `log h*(t) - H*(t)` on the numeric path. The
 # fallback asks for a backend; `ModifiedDistributionsQuadGKExt` specialises it.
 _numeric_logpdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
+
+# Structural quadrature mesh planner (clamp knots + adaptive QuadGK segments
+# + Kronrod rule). Specialised by `ModifiedDistributionsQuadGKExt` and marked
+# non-differentiable by the Enzyme and Mooncake extensions.
+function _quadgk_plan end
 
 # The numeric path covers a continuous base with either a callable effect (any
 # link) or a scalar effect under a general link. The two scalar closed-form

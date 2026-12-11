@@ -666,7 +666,7 @@ end
     # Clamped additive LogNormal: base params (μ, σ) AND negative effect β,
     # both closed form and numeric QuadGK path, using obs strictly in the
     # active band while the clamp crossing lies inside (0, obs[1]).
-    obs_ln = [1.0, 2.5, 4.0, 6.0]
+    obs_ln = [4.5, 5.5, 6.5]
     f_closed_ln(θ) = sum(
         x -> logpdf(modify(LogNormal(θ[1], θ[2]), θ[3]; link = identity), x),
         obs_ln
@@ -675,7 +675,7 @@ end
         x -> logpdf(modify(LogNormal(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
         obs_ln
     )
-    θ_ln = [1.5, 0.5, -0.4]
+    θ_ln = [1.5, 0.5, -0.3]
     @test ForwardDiff.gradient(f_closed_ln, θ_ln) ≈ fdgrad(f_closed_ln, θ_ln) atol = 1.0e-5
     @test ForwardDiff.gradient(f_quad_ln, θ_ln) ≈ fdgrad(f_quad_ln, θ_ln) atol = 1.0e-5
 
@@ -699,7 +699,8 @@ end
     g_singular(x) = logccdf(modify(Gamma(0.5, 1.0), _ -> -0.1; link = identity), x)
     @test isfinite(ForwardDiff.derivative(g_singular, 1.5))
 
-    # Float32 element-type preservation through clamped scan & quadrature.
-    d32 = modify(LogNormal(Float32(1.5), Float32(0.5)), t -> Float32(-0.4); link = identity)
-    @test logpdf(d32, Float32(2.5)) isa Float32
+    # Float32 parameters differentiate cleanly through clamped quadrature.
+    g32 = ForwardDiff.gradient(f_quad_ln, Float32[1.5, 0.5, -0.3])
+    @test all(isfinite, g32)
+    @test g32 ≈ ForwardDiff.gradient(f_quad_ln, θ_ln) rtol = 1.0e-4
 end

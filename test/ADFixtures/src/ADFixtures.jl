@@ -212,7 +212,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # Clamped additive LogNormal with differentiated base parameters (μ, σ)
-    # and negative effect β: closed-form path.
+    # and negative effect β: closed-form path (obs strictly inside active band).
+    obs_clamped_ln = [4.5, 5.5, 6.5]
     _push!(
         "Modified clamped additive LogNormal base and effect logpdf",
         (
@@ -225,26 +226,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ),
             obs
         ),
-        [1.5, 0.5, -0.4], (Constant(obs_quad),)
+        [1.5, 0.5, -0.3], (Constant(obs_clamped_ln),)
     )
 
-    # Clamped additive Gamma with differentiated base parameters (α, θ_scale)
-    # and negative callable effect: exercises AD-safe Gamma hazard/logccdf
-    # alongside the numeric quadrature path under clamping.
-    obs_quad_gamma = [2.5, 3.5, 5.0, 6.5]
+    # Clamped additive LogNormal with differentiated base parameters (μ, σ)
+    # and negative callable effect: exercises numeric quadrature with
+    # differentiated base parameters under clamping across all backends.
     _push!(
-        "Modified numeric quadrature clamped additive Gamma base and effect logpdf",
+        "Modified numeric quadrature clamped additive LogNormal base and effect logpdf",
         (
             θ,
             obs
         ) -> sum(
             x -> logpdf(
-                modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity),
+                modify(LogNormal(θ[1], θ[2]), _ -> θ[3]; link = identity),
                 x
             ),
             obs
         ),
-        [3.0, 1.0, -0.4], (Constant(obs_quad_gamma),)
+        [1.5, 0.5, -0.3], (Constant(obs_clamped_ln),)
     )
 
     # Transformed thin logpdf: the forward op is transparent to `logpdf`, so

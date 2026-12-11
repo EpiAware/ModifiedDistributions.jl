@@ -25,12 +25,13 @@
 # convolution component, are follow-ups.
 module ModifiedDistributionsQuadGKExt
 
-using QuadGK: quadgk
+using QuadGK: quadgk_segbuf, cachedrule
 using Distributions: minimum
-import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf
+using EpiAwareADTools: primal
+import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf, _quadgk_plan
 using ModifiedDistributions: Modified, _NumericModified, get_dist, get_effect,
     get_link, LogitLink, _logit_strict, _base_hazard,
-    _scan_crossings, _scan_upper
+    _scan_crossings, _scan_upper, _primal_dist
 
 # The hazard modification at `u`: a scalar effect broadcast over time, or a
 # callable evaluated at `u`.
@@ -70,26 +71,93 @@ end
 # with the `_IdentityModified` closed form's clamp knots). Skipped for an
 # unbounded-below base (an additive clamp there is ill-posed anyway; a
 # proportional effect never clamps, so there are no interior knots to find).
-function _clamp_knots(d::Modified, lo::Real, hi::Real)
-    (isfinite(lo) && isfinite(hi)) || return typeof(float(lo))[]
-    return _scan_crossings(u -> _raw_mod_hazard(d, u), lo, hi)
+_primal_effect(eff::Function) = u -> primal(eff(u))
+_primal_effect(eff) = primal(eff)
+
+function _primal_numeric(d::Modified)
+    return Modified(
+        _primal_dist(get_dist(d)),
+        _primal_effect(get_effect(d)),
+        get_link(d)
+    )
 end
 
-# The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du by adaptive quadrature,
-# with the clamp knots passed as subdivision points so an active band inside a
-# mostly clamped interval is not missed. The knot scan runs over the base's
-# scale (capped at `x`), keeping its resolution independent of a far-out `x`;
-# the integration itself still runs to `x`, with the clamped tail beyond the
-# last knot contributing zero. The callers only reach here for `x` in the
-# support, so clamp the upper limit at the support minimum `m` defensively;
-# `quadgk(m, m)` returns a typed zero.
+function _clamp_knots(d::Modified, lo::Real, hi::Real)
+    lo_p = float(primal(lo))
+    hi_p = float(primal(hi))
+    (isfinite(lo_p) && isfinite(hi_p)) || return typeof(lo_p + hi_p)[]
+    d_p = _primal_numeric(d)
+    return _scan_crossings(u -> primal(_raw_mod_hazard(d_p, u)), lo_p, hi_p)
+end
+
+# Evaluate the 15-point symmetric Gauss-Kronrod rule on one primal subinterval
+# `[a, b]` using pure arithmetic over `_mod_hazard(d, u)`, keeping Mooncake
+# and Enzyme reverse mode clear of `QuadGK.cachedrule` (`try/catch`) and
+# `QuadGKEnzymeExt`.
+function _kronrod_segment(d::Modified, a::Real, b::Real, xk, wk)
+    s = convert(eltype(xk), 0.5) * (b - a)
+    mid = a + s
+    seg_sum = _mod_hazard(d, mid) * wk[end]
+    for i in 1:(length(wk) - 1)
+        dx = xk[i] * s
+        seg_sum += (_mod_hazard(d, mid + dx) + _mod_hazard(d, mid - dx)) * wk[i]
+    end
+    return seg_sum * s
+end
+
+function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
+    d_p = _primal_numeric(d)
+    scan_hi = min(xf_p, _scan_upper(get_dist(d_p)))
+    knots = _clamp_knots(d_p, m_p, scan_hi)
+    _, _, segbuf = quadgk_segbuf(
+        u -> primal(_mod_hazard(d_p, u)), m_p, knots..., xf_p
+    )
+    xk, wk, _ = cachedrule(typeof(xf_p), 7)
+    segs_p = [(s.a, s.b) for s in segbuf]
+    return (segs_p, xk, wk)
+end
+
+# The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du. Clamp knots, adaptive
+# QuadGK subdivision, and cached Kronrod nodes/weights are structural mesh data
+# planned in `_quadgk_plan` (held non-differentiable by the AD extensions).
+# Summation over the resolved segments runs in pure Julia outside
+# `_quadgk_plan`, with a Leibniz boundary term (guarded against `0 * Inf` at a
+# singular base hazard) whenever `x` or the support minimum `m` carries an AD
+# derivative.
 function _cumhazard(d::Modified, x::Real)
-    m = float(minimum(get_dist(d)))
-    xf = max(float(x), m)
-    scan_hi = min(xf, _scan_upper(get_dist(d)))
-    knots = _clamp_knots(d, m, scan_hi)
-    integral, _ = quadgk(u -> _mod_hazard(d, u), m, knots..., xf)
-    return integral
+    m_raw = float(minimum(get_dist(d)))
+    xf_raw = max(float(x), m_raw)
+    m_p = primal(m_raw)
+    xf_p = primal(xf_raw)
+    if xf_p <= m_p
+        return zero(
+            promote_type(
+                typeof(m_raw), typeof(xf_raw), typeof(_mod_hazard(d, xf_p))
+            )
+        )
+    end
+    segs, xk, wk = _quadgk_plan(d, m_p, xf_p)
+    seg1 = segs[1]
+    total = _kronrod_segment(d, seg1[1], seg1[2], xk, wk)
+    for idx in 2:length(segs)
+        seg = segs[idx]
+        total += _kronrod_segment(d, seg[1], seg[2], xk, wk)
+    end
+    dm = m_raw - m_p
+    dxf = xf_raw - xf_p
+    hm = if iszero(dm)
+        zero(total)
+    else
+        h = _mod_hazard(d, m_p)
+        isfinite(h) ? dm * h : zero(total)
+    end
+    hx = if iszero(dxf)
+        zero(total)
+    else
+        h = _mod_hazard(d, xf_p)
+        isfinite(h) ? dxf * h : zero(total)
+    end
+    return total + hx - hm
 end
 
 # logS*(x) = -H*(x). The caller (`logccdf`) has already returned 0 at or below
@@ -103,7 +171,7 @@ _numeric_logccdf(d::_NumericModified, x::Real) = -_cumhazard(d, x)
 function _numeric_logpdf(d::_NumericModified, x::Real)
     hstar = _mod_hazard(d, x)
     cumhaz = _cumhazard(d, x)
-    hstar > zero(hstar) || return oftype(cumhaz, -Inf)
+    (hstar > zero(hstar) && isfinite(cumhaz)) || return oftype(cumhaz, -Inf)
     return log(hstar) - cumhaz
 end
 
