@@ -13,15 +13,15 @@ __precompile__(false)
 
 using ModifiedDistributions
 using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
-    logccdf, logpdf
+    cdf, logccdf, logpdf
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
 using ComposedDistributions: sequential
 # Loading ConvolvedDistributions activates
-# ModifiedDistributionsConvolvedDistributionsExt, whose series handshake
-# (a thinned convolved count series) is exercised below.
-using ConvolvedDistributions: convolve_series
+# ModifiedDistributionsConvolvedDistributionsExt, whose AD-safe Modified
+# survival and primal window reconstruction are exercised below.
+using ConvolvedDistributions: convolved
 # Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
 # exercised below.
@@ -62,8 +62,8 @@ cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
 params and a clamped additive effect), the ComposedDistributions extension
 (`weight` of a `Sequential` chain, collapsing to the observed convolved
 total via the numeric quadrature), and the ConvolvedDistributions extension
-(a thinned convolved count series, whose interval masses differentiate
-through the delay params).
+(`cdf` of a `convolved` delay with a `modify` component, exercising both
+`primal_distribution` and the AD-safe `Modified` survival family).
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     out = DIT.Scenario{:gradient, :out}[]
@@ -388,23 +388,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 1.0], (Constant(obs), Constant(counts))
     )
 
-    # ConvolvedDistributions extension: the series handshake peels the thin
-    # op off the wrapper, convolves the series with the inner Gamma delay's
-    # discretised PMF (interval masses through the AD-safe CDF helpers, so
-    # the gradient flows through the delay params), then thins the counts.
-    # The thin factor is data (a literal), as in the thin logpdf scenario.
-    series_conv = [0.0, 5.0, 12.0, 20.0, 15.0, 8.0, 3.0]
+    # ConvolvedDistributions extension: `cdf(convolved(modify(...), ...), x)`
+    # routes the Modified component's survival through the AD-safe CDF family
+    # while reconstructing primal integration windows via `primal_distribution`.
     _push!(
-        "Thinned convolved series sum",
-        (
-            θ,
-            series
-        ) -> sum(
-            convolve_series(
-                thin(Gamma(θ[1], θ[2]), 0.3), series
-            )
+        "Convolved Modified Gamma+LogNormal cdf",
+        (θ, x_eval) -> cdf(
+            convolved(modify(Gamma(θ[1], θ[2]), θ[3]), LogNormal(0.5, 0.4)),
+            x_eval
         ),
-        [2.0, 1.0], (Constant(series_conv),)
+        [2.0, 1.0, 0.4], (Constant(6.0),)
     )
 
     return out

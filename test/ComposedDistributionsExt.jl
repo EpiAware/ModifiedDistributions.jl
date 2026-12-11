@@ -682,31 +682,23 @@ end
     @test g ≈ fd rtol = 1.0e-4
 end
 
-@testitem "Modified extension: convolve_series with an affine chain step" setup = [DelayMasses] begin
+@testitem "Modified extension: observed_distribution keeps an affine chain step" begin
     using Distributions
     using ComposedDistributions
-    # CD#228 (open): ComposedDistributions no longer re-exports
-    # ConvolvedDistributions' convolution surface, so reach it directly.
-    using ConvolvedDistributions: convolve_series, convolved
+    using ConvolvedDistributions: convolved
     using ModifiedDistributions: affine
 
     aff = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
     chain = Sequential(aff, Gamma(3.0, 1.0))
-    series = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0]
 
     # observed_distribution keeps the affine step (it is the observed delay,
-    # not a free parameter), so convolving the chain honours it. CD#226/#228:
-    # convolve_series no longer discretises a continuous observed total on the
-    # caller's behalf, so the chain path discretises explicitly, exactly like
-    # the hand-built equivalent.
-    maxlag = length(series) - 1
-    out = convolve_series(
-        discretised_masses(observed_distribution(chain), maxlag), series
-    )
-    @test out == convolve_series(
-        discretised_masses(convolved(aff, Gamma(3.0, 1.0)), maxlag), series
-    )
-    @test length(out) == length(series)
+    # not a free parameter), matching the hand-built Convolved total.
+    od = observed_distribution(chain)
+    expected = convolved(aff, Gamma(3.0, 1.0))
+    for x in (1.5, 4.0, 8.0)
+        @test cdf(od, x) ≈ cdf(expected, x)
+        @test pdf(od, x) ≈ pdf(expected, x)
+    end
 end
 
 @testitem "Modified extension: a Varying leaf mapping to affine resolves" begin
@@ -776,25 +768,17 @@ end
     @test !has_varying(instantiate(chain, ctx))
 end
 
-@testitem "Modified extension: modified leaves drive convolve_series (#117)" setup = [DelayMasses] begin
+@testitem "Modified extension: modified leaves propagate to observed_distribution" begin
     using Distributions
     using ComposedDistributions
-    # CD#228 (open): ComposedDistributions no longer re-exports
-    # ConvolvedDistributions' convolution surface, so reach it directly.
-    using ConvolvedDistributions: convolve_series, convolved, Convolved
+    using ConvolvedDistributions: convolved, Convolved
     using ModifiedDistributions: affine, weight, thin
 
     # ModifiedDistributions#40: a Modified-wrapped chain step must participate
-    # in the observed-total collapse that drives a count series, not be
-    # silently dropped. Each modifier family (affine / weight / thin) wraps
-    # the first step of a Sequential; the chain lowers through
-    # observed_distribution and convolve_series identically to the hand-built
-    # Convolved of the same wrapped leaf. CD#226/#228: convolve_series no
-    # longer discretises a continuous observed total on the caller's behalf,
-    # so the observed total is discretised explicitly. One matrix cell per
-    # modifier.
-    series = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0]
-    maxlag = length(series) - 1
+    # in the observed-total collapse, not be silently dropped. Each modifier
+    # family (affine / weight / thin) wraps the first step of a Sequential;
+    # the chain lowers through observed_distribution identically to the
+    # hand-built Convolved of the same wrapped leaf.
     tail = Gamma(3.0, 1.0)
 
     for mod in (
@@ -810,14 +794,11 @@ end
         @test od isa Convolved
         @test od.components[1] == mod
 
-        # The convolved output matches discretising the observed total by
-        # hand, and equals the direct Convolved of the wrapped leaf and the
-        # tail.
-        out = convolve_series(discretised_masses(od, maxlag), series)
-        @test out == convolve_series(
-            discretised_masses(convolved(mod, tail), maxlag), series
-        )
-        @test length(out) == length(series)
+        expected = convolved(mod, tail)
+        for x in (1.5, 4.0, 8.0)
+            @test cdf(od, x) ≈ cdf(expected, x)
+            @test pdf(od, x) ≈ pdf(expected, x)
+        end
     end
 end
 

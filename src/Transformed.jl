@@ -84,8 +84,8 @@ Map a distribution's convolved count series through a forward op.
 callable `series -> series`) intended for the series a downstream convolution
 layer produces. Transparent to `logpdf`. Prefer [`thin`](@ref) /
 [`cumulative`](@ref) for the common cases; use `series_transform` for an
-arbitrary deterministic series map. Renamed from `transform` so it cannot
-clash with `DataFrames.transform` (#35).
+arbitrary deterministic series map. Named `series_transform` so it does not
+clash with `DataFrames.transform`.
 
 # Arguments
 - `d`: the inner distribution.
@@ -115,8 +115,9 @@ Thin a distribution's forward count by a probability `p`.
 `thin(d, p)` is [`series_transform`](@ref) with a fixed factor `p ∈ [0, 1]` intended to
 be multiplied into a downstream count series (e.g. ascertainment of cases, the
 infection fatality ratio for deaths). Transparent to `logpdf`. `thin(d, nothing)`
-returns `d` unchanged. Under the ConvolvedDistributions extension the carried
-op applies to the convolved count series.
+returns `d` unchanged. For count-series convolutions directly, pass
+`gain = p` on `Convolution` or `Recurrence` in
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
 
 # Arguments
 - `d`: the inner distribution.
@@ -152,9 +153,9 @@ Accumulate a distribution's forward count series.
 
 `cumulative(d)` is [`series_transform`](@ref) with a running-sum op intended
 for a downstream count series, giving cumulative counts (cumulative
-incidence, cumulative deaths). Transparent to `logpdf`. Under the
-ConvolvedDistributions extension the carried op applies to the convolved
-count series.
+incidence, cumulative deaths). Transparent to `logpdf`. For count-series
+convolutions directly, apply `cumsum(Convolution(...)(x))` with
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
 
 # Arguments
 - `d`: the inner distribution.
