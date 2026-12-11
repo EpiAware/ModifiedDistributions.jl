@@ -1,6 +1,6 @@
 # ModifiedDistributions.jl benchmark history
 
-Revisions: 2b8d4ce9616d7b7c83ade5934b9da65deb501d88
+Revisions: 887b89c1cf506155fe331b7f1d86e0e2d89eaa86
 
 See `table.md` for the ratio summary and the PNG
 files in this folder for per-benchmark timelines.
