@@ -237,9 +237,17 @@ end
 
 Compute the quantile function (inverse CDF).
 
-See also: [`cdf`](@ref)
+See also: [`cdf`](@ref), [`invlogccdf`](@ref)
 "
 quantile(d::Affine, p::Real) = d.scale * quantile(d.dist, p) + d.shift
+
+@doc "
+
+Compute the inverse log complementary cumulative distribution function.
+
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+invlogccdf(d::Affine, lp::Real) = d.scale * invlogccdf(d.dist, lp) + d.shift
 
 @doc "
 

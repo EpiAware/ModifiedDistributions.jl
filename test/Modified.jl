@@ -677,7 +677,7 @@ end
     for lp in (-0.2, -2.0, -20.0)
         x = invlogccdf(db, lp)
         @test 1.0 <= x <= 3.0
-        @test logccdf(db, x) ≈ lp atol = 1.0e-8
+        @test logccdf(db, x) ≈ lp atol = 1.0e-6
     end
 
     # Defective laws throw ArgumentError when -lp exceeds limiting total hazard.

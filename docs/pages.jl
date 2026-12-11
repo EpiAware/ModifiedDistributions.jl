@@ -51,6 +51,7 @@ pages = [
             "ComposedDistributions" => "extensions/composed-distributions.md",
             "ConvolvedDistributions + EpiAwareADTools" => "extensions/convolved-distributions.md",
             "QuadGK" => "extensions/quad-gk.md",
+            "SurvivalDistributions" => "extensions/survival-distributions.md",
         ],
     ],
     "Benchmarks" => [
