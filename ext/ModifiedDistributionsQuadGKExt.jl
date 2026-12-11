@@ -26,7 +26,7 @@
 module ModifiedDistributionsQuadGKExt
 
 using QuadGK: quadgk_segbuf, cachedrule
-using Distributions: minimum
+using Distributions: minimum, maximum
 using EpiAwareADTools: primal
 import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf, _quadgk_plan
 using ModifiedDistributions: Modified, _NumericModified, get_dist, get_effect,
@@ -114,50 +114,43 @@ function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
     )
     xk, wk, _ = cachedrule(typeof(xf_p), 7)
     segs_p = [(s.a, s.b) for s in segbuf]
-    return (segs_p, xk, wk)
+    hm_raw = primal(_mod_hazard(d_p, m_p))
+    hx_raw = primal(_mod_hazard(d_p, xf_p))
+    hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
+    hx_p = isfinite(hx_raw) ? hx_raw : zero(hx_raw)
+    return (segs_p, xk, wk, hm_p, hx_p)
 end
 
 # The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du. Clamp knots, adaptive
-# QuadGK subdivision, and cached Kronrod nodes/weights are structural mesh data
-# planned in `_quadgk_plan` (held non-differentiable by the AD extensions).
-# Summation over the resolved segments runs in pure Julia outside
-# `_quadgk_plan`, with a Leibniz boundary term (guarded against `0 * Inf` at a
-# singular base hazard) whenever `x` or the support minimum `m` carries an AD
-# derivative.
+# QuadGK subdivision, cached Kronrod nodes/weights, and primal boundary
+# hazards `(hm_p, hx_p)` are structural mesh data planned in `_quadgk_plan`
+# (held non-differentiable by the AD extensions). Summation over the resolved
+# segments runs in pure Julia outside `_quadgk_plan`, with branchless first-order
+# Leibniz boundary terms `(xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p` that
+# propagate `∂H*/∂x` and `∂H*/∂m` across forward and reverse AD without
+# evaluating `_mod_hazard` on active parameters at a singular boundary `m_p = 0`.
 function _cumhazard(d::Modified, x::Real)
     m_raw = float(minimum(get_dist(d)))
     xf_raw = max(float(x), m_raw)
     m_p = primal(m_raw)
     xf_p = primal(xf_raw)
     if xf_p <= m_p
+        hi_p = float(primal(maximum(get_dist(d))))
+        probe = isfinite(hi_p) && hi_p > m_p ? (m_p + hi_p) / 2 : m_p + one(m_p)
         return zero(
             promote_type(
-                typeof(m_raw), typeof(xf_raw), typeof(_mod_hazard(d, xf_p))
+                typeof(m_raw), typeof(xf_raw), typeof(_mod_hazard(d, probe))
             )
         )
     end
-    segs, xk, wk = _quadgk_plan(d, m_p, xf_p)
+    segs, xk, wk, hm_p, hx_p = _quadgk_plan(d, m_p, xf_p)
     seg1 = segs[1]
     total = _kronrod_segment(d, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
         seg = segs[idx]
         total += _kronrod_segment(d, seg[1], seg[2], xk, wk)
     end
-    dm = m_raw - m_p
-    dxf = xf_raw - xf_p
-    hm = if iszero(dm)
-        zero(total)
-    else
-        h = _mod_hazard(d, m_p)
-        isfinite(h) ? dm * h : zero(total)
-    end
-    hx = if iszero(dxf)
-        zero(total)
-    else
-        h = _mod_hazard(d, xf_p)
-        isfinite(h) ? dxf * h : zero(total)
-    end
-    return total + hx - hm
+    return total + (xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p
 end
 
 # logS*(x) = -H*(x). The caller (`logccdf`) has already returned 0 at or below

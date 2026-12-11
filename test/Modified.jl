@@ -698,6 +698,10 @@ end
     # m = 0, and Differentiating x directly via Leibniz correction must not NaN.
     g_singular(x) = logccdf(modify(Gamma(0.5, 1.0), _ -> -0.1; link = identity), x)
     @test isfinite(ForwardDiff.derivative(g_singular, 1.5))
+    @test ForwardDiff.gradient(
+        θ -> logccdf(modify(Gamma(θ[1], 1.0), _ -> -0.1; link = identity), 0.0),
+        [0.5]
+    ) == [0.0]
 
     # Float32 parameters differentiate cleanly through clamped quadrature.
     g32 = ForwardDiff.gradient(f_quad_ln, Float32[1.5, 0.5, -0.3])
