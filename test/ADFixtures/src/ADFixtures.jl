@@ -12,7 +12,8 @@ module ADFixtures
 __precompile__(false)
 
 using ModifiedDistributions
-using Distributions: DiscreteNonParametric, Gamma, LogNormal, logpdf
+using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
+    logccdf, logpdf
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -245,6 +246,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             obs
         ),
         [1.5, 0.5, -0.3], (Constant(obs_clamped_ln),)
+    )
+
+    # Query-point and support-minimum Leibniz boundary derivatives on the
+    # numeric quadrature path across all backends (guarding against `iszero`
+    # dropping reverse-mode derivatives wrt `x` or `m`).
+    _push!(
+        "Modified numeric quadrature clamped additive LogNormal query logccdf",
+        (
+            θ,
+            base
+        ) -> logccdf(modify(base, _ -> -0.3; link = identity), θ[1]),
+        [4.5], (Constant(base_quad),)
+    )
+    _push!(
+        "Modified numeric quadrature clamped additive Uniform lower-bound logccdf",
+        θ -> logccdf(modify(Uniform(θ[1], 5.0), _ -> -0.3; link = identity), 2.5),
+        [0.5], ()
     )
 
     # Transformed thin logpdf: the forward op is transparent to `logpdf`, so

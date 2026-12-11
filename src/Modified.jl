@@ -558,11 +558,14 @@ const _IdentityModified = Modified{
 # The base hazard h(u) = f(u)/S(u) = exp(logpdf - logccdf). A numerically
 # exhausted survival (logccdf = -Inf at/above an upper support edge) saturates
 # the hazard to +Inf rather than producing a NaN from -Inf - (-Inf).
+_safe_partype(d::Distributions.Distribution) = Distributions.partype(d)
+_safe_partype(d) = float(typeof(minimum(d)))
+
 function _base_hazard(dist, u)
     logS = logccdf_ad_safe(dist, u)
-    if !isfinite(logS) && Distributions.partype(dist) <: AbstractFloat && u isa AbstractFloat
+    if !isfinite(logS) && _safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
         # Guard deep-tail underflow when `logccdf_ad_safe` hits -Inf before
-        # stock `logccdf` does (e.g. Gamma x > 37 in EpiAwareADTools 0.1).
+        # `Distributions.logccdf` does (e.g. Gamma x > 37 in EpiAwareADTools 0.1).
         logS = logccdf(dist, u)
     end
     isfinite(logS) || return oftype(logS, Inf)
@@ -648,7 +651,7 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
     # base log-survival element types so gradients flow through β and the base.
     T = promote_type(
         typeof(float(β)), typeof(m), typeof(xf),
-        float(Distributions.partype(d.dist))
+        float(_safe_partype(d.dist))
     )
     xf <= m && return zero(T)
     c = -β
