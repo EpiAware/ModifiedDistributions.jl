@@ -38,10 +38,7 @@ weighted_logpdf ≈ manual_logpdf
 true
 ```
 "
-struct Weighted{
-        D <: UnivariateDistribution, T <: Union{Real, Missing},
-        S <: ValueSupport,
-    } <:
+struct Weighted{D, T <: Union{Real, Missing}, S <: ValueSupport} <:
     AbstractModifiedDistribution{Univariate, S}
     "The underlying distribution being weighted."
     dist::D
@@ -50,13 +47,12 @@ struct Weighted{
 
     function Weighted(
             dist::D, weight::T
-        ) where {
-            D <: UnivariateDistribution, T <: Union{Real, Missing},
-        }
+        ) where {D, T <: Union{Real, Missing}}
+        _check_base_dist(dist)
         if !ismissing(weight) && weight < 0
             throw(ArgumentError("weight must be non-negative"))
         end
-        return new{D, T, Distributions.value_support(D)}(dist, weight)
+        return new{D, T, _value_support(D)}(dist, weight)
     end
 end
 
@@ -94,7 +90,7 @@ weighted_logpdf ≈ n_count * logpdf(d, y_obs)
 true
 ```
 "
-function weight(dist::UnivariateDistribution, w::Real)
+function weight(dist, w::Real)
     return Weighted(dist, w)
 end
 
@@ -117,7 +113,7 @@ weight(d, nothing) === d
 true
 ```
 "
-function weight(dist::UnivariateDistribution, ::Nothing)
+function weight(dist, ::Nothing)
     return dist
 end
 
@@ -155,7 +151,7 @@ true
 # See also
 - [`Weighted`](@ref): The underlying weighted distribution type
 "
-function weight(dist::UnivariateDistribution, weights::AbstractVector{<:Real})
+function weight(dist, weights::AbstractVector{<:Real})
     return product_distribution([Weighted(dist, w) for w in weights])
 end
 
@@ -183,7 +179,7 @@ length(weighted_dists)
 ```
 "
 function weight(
-        dists::AbstractVector{<:UnivariateDistribution},
+        dists::AbstractVector,
         weights::AbstractVector{<:Real}
     )
     length(dists) == length(weights) ||
@@ -222,7 +218,7 @@ round(logpdf(weighted_dist, (value = 3.5, weight = 25)); digits = 4)
 -118.1448
 ```
 "
-function weight(dist::UnivariateDistribution)
+function weight(dist)
     return Weighted(dist, missing)
 end
 
@@ -253,7 +249,7 @@ round(logpdf(weighted_dists, (values = y_obs, weights = [25, 10, 15])); digits =
 -237.1359
 ```
 "
-function weight(dists::AbstractVector{<:UnivariateDistribution})
+function weight(dists::AbstractVector)
     return product_distribution(
         [Weighted(d, missing) for d in dists]
     )
@@ -262,10 +258,10 @@ end
 # Distributions.jl interface - basic properties.
 
 # Weight doesn't affect element type.
-Base.eltype(::Type{<:Weighted{D, T}}) where {D, T} = eltype(D)
+Base.eltype(::Type{<:Weighted{D, T}}) where {D, T} = _dist_eltype(D)
 minimum(d::Weighted) = minimum(get_dist(d))
 maximum(d::Weighted) = maximum(get_dist(d))
-insupport(d::Weighted, x::Real) = insupport(get_dist(d), x)
+insupport(d::Weighted, x::Real) = _insupport(get_dist(d), x)
 params(d::Weighted) = (params(get_dist(d))..., d.weight)
 
 # Probability density functions.
@@ -285,7 +281,7 @@ end
 # without evaluating the underlying logpdf.
 function _weight_sentinel(dist, weight)
     wtype = ismissing(weight) ? Bool : typeof(weight)
-    T = float(promote_type(wtype, eltype(dist)))
+    T = float(promote_type(wtype, _dist_eltype(typeof(dist))))
     return oftype(zero(T), -Inf)
 end
 
@@ -382,7 +378,7 @@ end
 # caches shared work across a batch of observations. Also feeds the modifier
 # leaves' batched observation methods through `_has_batched_method` /
 # `_batched_eval` (see interface.jl).
-_has_batched_logpdf(d::UnivariateDistribution) = _has_batched_method(logpdf, d)
+_has_batched_logpdf(d) = _has_batched_method(logpdf, d)
 
 # The single underlying distribution shared by every `Weighted` component, or
 # `nothing` when they are not all the same object. Identity (`===`) keeps the
@@ -567,7 +563,8 @@ See also: [`rand`](@ref)
 # distribution's specialised sampler directly. Re-wrapping it in `Weighted`
 # would crash for bases whose sampler is a dedicated sampler object rather
 # than a distribution (Gamma, Poisson).
-sampler(d::Weighted) = sampler(get_dist(d))
+sampler(d::Weighted{<:Distributions.Sampleable}) = sampler(get_dist(d))
+sampler(d::Weighted) = d
 
 # Helper functions for observation and weight processing.
 

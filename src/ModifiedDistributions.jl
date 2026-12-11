@@ -1,9 +1,10 @@
 """
     ModifiedDistributions
 
-Unary modifiers that wrap exactly one `UnivariateDistribution` from
-Distributions.jl: an affine transform ([`affine`](@ref)), a likelihood weight
-([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
+Unary modifiers that wrap one univariate distribution (either a
+`Distributions.UnivariateDistribution` or any object implementing the
+univariate interface): an affine transform ([`affine`](@ref)), a likelihood
+weight ([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
 [`cumulative`](@ref)). Also owns the generic [`get_dist`](@ref) unwrap protocol.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
@@ -40,8 +41,7 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
-using Distributions: Distributions, Distribution, UnivariateDistribution,
-    DiscreteUnivariateDistribution,
+using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
 
