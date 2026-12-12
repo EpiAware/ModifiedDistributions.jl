@@ -23,8 +23,15 @@ ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 ModifiedDistributions = {path = "../.."}
 
 [compat]
+ADTypes = "1.25.0"
 ComposedDistributions = "0.1, 0.2"
 ConvolvedDistributions = "0.2, 0.3, 0.4"
+DifferentiationInterface = "0.7.22"
+DifferentiationInterfaceTest = "0.11.0"
 Distributions = "0.25"
+Enzyme = "0.13.221"
 EpiAwareADTools = "0.1.2, 0.2.4"
+ForwardDiff = "1.5.0"
+Mooncake = "0.5.74"
 QuadGK = "2"
+ReverseDiff = "1.18.11"
