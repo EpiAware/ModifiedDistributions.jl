@@ -1,128 +1,128 @@
-|                                                                                               | 887b89c1cf5061...   |
+|                                                                                               | 625383641347ed...   |
 |:----------------------------------------------------------------------------------------------|:-------------------:|
-| AD gradients/Affine LogNormal scale+shift logpdf/Enzyme forward                               | 3.88 ± 0.12 μs      |
-| AD gradients/Affine LogNormal scale+shift logpdf/Enzyme reverse                               | 0.249 ± 0.024 μs    |
-| AD gradients/Affine LogNormal scale+shift logpdf/ForwardDiff                                  | 0.683 ± 0.051 μs    |
-| AD gradients/Affine LogNormal scale+shift logpdf/Mooncake forward                             | 11.5 ± 0.65 μs      |
-| AD gradients/Affine LogNormal scale+shift logpdf/Mooncake reverse                             | 12.8 ± 0.99 μs      |
-| AD gradients/Affine LogNormal scale+shift logpdf/ReverseDiff (tape)                           | 13.2 ± 0.7 μs       |
-| AD gradients/Modified LogNormal identity-link logpdf/Enzyme forward                           | 4.11 ± 0.074 μs     |
-| AD gradients/Modified LogNormal identity-link logpdf/Enzyme reverse                           | 1.58 ± 0.47 μs      |
-| AD gradients/Modified LogNormal identity-link logpdf/ForwardDiff                              | 0.861 ± 0.1 μs      |
-| AD gradients/Modified LogNormal identity-link logpdf/Mooncake forward                         | 16 ± 0.75 μs        |
-| AD gradients/Modified LogNormal identity-link logpdf/Mooncake reverse                         | 31.5 ± 3.9 μs       |
-| AD gradients/Modified LogNormal identity-link logpdf/ReverseDiff (tape)                       | 26.1 ± 0.93 μs      |
-| AD gradients/Modified LogNormal log-link logpdf/Enzyme forward                                | 4 ± 0.079 μs        |
-| AD gradients/Modified LogNormal log-link logpdf/Enzyme reverse                                | 0.569 ± 0.0048 μs   |
-| AD gradients/Modified LogNormal log-link logpdf/ForwardDiff                                   | 0.785 ± 0.028 μs    |
-| AD gradients/Modified LogNormal log-link logpdf/Mooncake forward                              | 15.1 ± 0.63 μs      |
-| AD gradients/Modified LogNormal log-link logpdf/Mooncake reverse                              | 29.8 ± 3.7 μs       |
-| AD gradients/Modified LogNormal log-link logpdf/ReverseDiff (tape)                            | 21.5 ± 0.79 μs      |
-| AD gradients/Modified discrete logit-link per-bin logpdf/Enzyme forward                       | 11.5 ± 2.9 μs       |
-| AD gradients/Modified discrete logit-link per-bin logpdf/Enzyme reverse                       | 14.7 ± 3.4 μs       |
-| AD gradients/Modified discrete logit-link per-bin logpdf/ForwardDiff                          | 3.44 ± 0.58 μs      |
-| AD gradients/Modified discrete logit-link per-bin logpdf/Mooncake forward                     | 0.0504 ± 0.011 ms   |
-| AD gradients/Modified discrete logit-link per-bin logpdf/Mooncake reverse                     | 0.0892 ± 0.01 ms    |
-| AD gradients/Modified discrete logit-link per-bin logpdf/ReverseDiff (tape)                   | 0.0367 ± 0.0033 ms  |
-| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/Enzyme forward     | 0.132 ± 0.0012 ms   |
-| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/ForwardDiff        | 0.103 ± 0.00055 ms  |
-| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/Mooncake forward   | 0.586 ± 0.018 ms    |
-| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/ReverseDiff (tape) | 0.543 ± 0.086 ms    |
-| AD gradients/Product{Weighted} LogNormal vector logpdf/Enzyme forward                         | 4.69 ± 0.35 μs      |
-| AD gradients/Product{Weighted} LogNormal vector logpdf/Enzyme reverse                         | 1.05 ± 0.25 μs      |
-| AD gradients/Product{Weighted} LogNormal vector logpdf/ForwardDiff                            | 0.799 ± 0.052 μs    |
-| AD gradients/Product{Weighted} LogNormal vector logpdf/Mooncake forward                       | 12.9 ± 0.72 μs      |
-| AD gradients/Product{Weighted} LogNormal vector logpdf/Mooncake reverse                       | 20 ± 1.4 μs         |
-| AD gradients/Product{Weighted} LogNormal vector logpdf/ReverseDiff (tape)                     | 11.4 ± 0.66 μs      |
-| AD gradients/Thinned convolved series sum/Enzyme forward                                      | 6.49 ± 0.15 μs      |
-| AD gradients/Thinned convolved series sum/Enzyme reverse                                      | 2.89 ± 0.07 μs      |
-| AD gradients/Thinned convolved series sum/ForwardDiff                                         | 2.75 ± 0.063 μs     |
-| AD gradients/Thinned convolved series sum/Mooncake forward                                    | 16 ± 0.83 μs        |
-| AD gradients/Thinned convolved series sum/Mooncake reverse                                    | 21.1 ± 2 μs         |
-| AD gradients/Thinned convolved series sum/ReverseDiff (tape)                                  | 25 ± 0.83 μs        |
-| AD gradients/Transformed cumulative LogNormal logpdf/Enzyme forward                           | 3.7 ± 0.061 μs      |
-| AD gradients/Transformed cumulative LogNormal logpdf/Enzyme reverse                           | 0.189 ± 0.019 μs    |
-| AD gradients/Transformed cumulative LogNormal logpdf/ForwardDiff                              | 0.474 ± 0.085 μs    |
-| AD gradients/Transformed cumulative LogNormal logpdf/Mooncake forward                         | 7.87 ± 0.36 μs      |
-| AD gradients/Transformed cumulative LogNormal logpdf/Mooncake reverse                         | 18.4 ± 4.2 μs       |
-| AD gradients/Transformed cumulative LogNormal logpdf/ReverseDiff (tape)                       | 11.9 ± 0.59 μs      |
-| AD gradients/Transformed series_transform LogNormal logpdf/Enzyme forward                     | 3.69 ± 0.068 μs     |
-| AD gradients/Transformed series_transform LogNormal logpdf/Enzyme reverse                     | 0.188 ± 0.018 μs    |
-| AD gradients/Transformed series_transform LogNormal logpdf/ForwardDiff                        | 0.457 ± 0.082 μs    |
-| AD gradients/Transformed series_transform LogNormal logpdf/Mooncake forward                   | 7.84 ± 0.32 μs      |
-| AD gradients/Transformed series_transform LogNormal logpdf/Mooncake reverse                   | 18 ± 3.2 μs         |
-| AD gradients/Transformed series_transform LogNormal logpdf/ReverseDiff (tape)                 | 11.8 ± 0.58 μs      |
-| AD gradients/Transformed thin LogNormal logpdf/Enzyme forward                                 | 3.68 ± 0.063 μs     |
-| AD gradients/Transformed thin LogNormal logpdf/Enzyme reverse                                 | 0.189 ± 0.019 μs    |
-| AD gradients/Transformed thin LogNormal logpdf/ForwardDiff                                    | 0.475 ± 0.082 μs    |
-| AD gradients/Transformed thin LogNormal logpdf/Mooncake forward                               | 7.7 ± 0.3 μs        |
-| AD gradients/Transformed thin LogNormal logpdf/Mooncake reverse                               | 17.8 ± 3 μs         |
-| AD gradients/Transformed thin LogNormal logpdf/ReverseDiff (tape)                             | 11.8 ± 0.51 μs      |
-| AD gradients/Weighted Affine LogNormal nested logpdf/Enzyme forward                           | 4.5 ± 0.092 μs      |
-| AD gradients/Weighted Affine LogNormal nested logpdf/Enzyme reverse                           | 0.283 ± 0.025 μs    |
-| AD gradients/Weighted Affine LogNormal nested logpdf/ForwardDiff                              | 0.719 ± 0.071 μs    |
-| AD gradients/Weighted Affine LogNormal nested logpdf/Mooncake forward                         | 11.9 ± 0.62 μs      |
-| AD gradients/Weighted Affine LogNormal nested logpdf/Mooncake reverse                         | 14.4 ± 1 μs         |
-| AD gradients/Weighted Affine LogNormal nested logpdf/ReverseDiff (tape)                       | 14.5 ± 0.66 μs      |
-| AD gradients/Weighted LogNormal observation-time weight logpdf/Enzyme forward                 | 4.31 ± 0.074 μs     |
-| AD gradients/Weighted LogNormal observation-time weight logpdf/Enzyme reverse                 | 0.326 ± 0.0024 μs   |
-| AD gradients/Weighted LogNormal observation-time weight logpdf/ForwardDiff                    | 0.504 ± 0.074 μs    |
-| AD gradients/Weighted LogNormal observation-time weight logpdf/Mooncake forward               | 8.38 ± 0.39 μs      |
-| AD gradients/Weighted LogNormal observation-time weight logpdf/Mooncake reverse               | 23 ± 2.8 μs         |
-| AD gradients/Weighted LogNormal observation-time weight logpdf/ReverseDiff (tape)             | 13.9 ± 0.69 μs      |
-| AD gradients/Weighted LogNormal scalar logpdf/Enzyme forward                                  | 4.29 ± 0.077 μs     |
-| AD gradients/Weighted LogNormal scalar logpdf/Enzyme reverse                                  | 0.328 ± 0.0031 μs   |
-| AD gradients/Weighted LogNormal scalar logpdf/ForwardDiff                                     | 0.506 ± 0.074 μs    |
-| AD gradients/Weighted LogNormal scalar logpdf/Mooncake forward                                | 8.44 ± 0.41 μs      |
-| AD gradients/Weighted LogNormal scalar logpdf/Mooncake reverse                                | 29.4 ± 3.2 μs       |
-| AD gradients/Weighted LogNormal scalar logpdf/ReverseDiff (tape)                              | 13.5 ± 0.64 μs      |
-| AD gradients/Weighted Sequential observed-total logpdf/Enzyme forward                         | 0.092 ± 0.0028 ms   |
-| AD gradients/Weighted Sequential observed-total logpdf/Enzyme reverse                         | 0.228 ± 0.014 ms    |
-| AD gradients/Weighted Sequential observed-total logpdf/ForwardDiff                            | 0.0631 ± 0.0013 ms  |
-| AD gradients/Weighted Sequential observed-total logpdf/ReverseDiff (tape)                     | 1.9 ± 0.32 ms       |
-| Affine/LogNormal/ccdf                                                                         | 2.74 ± 0.35 μs      |
-| Affine/LogNormal/cdf                                                                          | 2.76 ± 0.35 μs      |
-| Affine/LogNormal/construction                                                                 | 3.5 ± 0.8 ns        |
-| Affine/LogNormal/logpdf                                                                       | 2.2 ± 0.32 μs       |
-| Affine/LogNormal/pdf                                                                          | 2.83 ± 0.32 μs      |
-| Affine/LogNormal/quantile                                                                     | 0.368 ± 0.013 μs    |
-| Affine/LogNormal/rand                                                                         | 1.02 ± 0.037 μs     |
-| Baseline/LogNormal/ccdf                                                                       | 2.07 ± 0.35 μs      |
-| Baseline/LogNormal/cdf                                                                        | 2.05 ± 0.35 μs      |
-| Baseline/LogNormal/construction                                                               | 1.35 ± 0 ns         |
-| Baseline/LogNormal/logpdf                                                                     | 1.33 ± 0.31 μs      |
-| Baseline/LogNormal/pdf                                                                        | 1.85 ± 0.3 μs       |
-| Baseline/LogNormal/quantile                                                                   | 0.351 ± 0.011 μs    |
-| Baseline/LogNormal/rand                                                                       | 0.888 ± 0.041 μs    |
-| Modified/IdentityLink/ccdf                                                                    | 4.78 ± 0.55 μs      |
-| Modified/IdentityLink/cdf                                                                     | 5.01 ± 0.05 μs      |
-| Modified/IdentityLink/construction                                                            | 2.7 ± 0.01 ns       |
-| Modified/IdentityLink/logpdf                                                                  | 8.24 ± 0.043 μs     |
-| Modified/IdentityLink/pdf                                                                     | 9.08 ± 0.28 μs      |
-| Modified/IdentityLink/quantile                                                                | 0.0957 ± 0.00012 ms |
-| Modified/IdentityLink/rand                                                                    | 0.486 ± 0.013 ms    |
-| Modified/LogLink/ccdf                                                                         | 4.94 ± 0.15 μs      |
-| Modified/LogLink/cdf                                                                          | 5.38 ± 0.052 μs     |
-| Modified/LogLink/construction                                                                 | 2.44 ± 0.01 ns      |
-| Modified/LogLink/logpdf                                                                       | 6.48 ± 0.026 μs     |
-| Modified/LogLink/pdf                                                                          | 7.5 ± 0.038 μs      |
-| Modified/LogLink/quantile                                                                     | 0.689 ± 0.018 μs    |
-| Modified/LogLink/rand                                                                         | 4.1 ± 0.34 μs       |
-| Transformed/cumulative/cdf                                                                    | 2.06 ± 0.35 μs      |
-| Transformed/cumulative/construction                                                           | 2.43 ± 0.009 ns     |
-| Transformed/cumulative/logpdf                                                                 | 1.34 ± 0.3 μs       |
-| Transformed/cumulative/rand                                                                   | 0.882 ± 0.039 μs    |
-| Transformed/thin/cdf                                                                          | 2.08 ± 0.34 μs      |
-| Transformed/thin/construction                                                                 | 2.7 ± 0.001 ns      |
-| Transformed/thin/logpdf                                                                       | 1.34 ± 0.31 μs      |
-| Transformed/thin/rand                                                                         | 0.879 ± 0.042 μs    |
-| Weighted/Product/construction                                                                 | 0.203 ± 0.31 μs     |
-| Weighted/Product/logpdf                                                                       | 2.51 ± 0.22 μs      |
-| Weighted/scalar/construction                                                                  | 2.43 ± 0.01 ns      |
-| Weighted/scalar/logpdf                                                                        | 1.32 ± 0.32 μs      |
-| time_to_load                                                                                  | 0.468 ± 0.0052 s    |
+| AD gradients/Affine LogNormal scale+shift logpdf/Enzyme forward                               | 4.8 ± 0.13 μs       |
+| AD gradients/Affine LogNormal scale+shift logpdf/Enzyme reverse                               | 0.268 ± 0.004 μs    |
+| AD gradients/Affine LogNormal scale+shift logpdf/ForwardDiff                                  | 0.685 ± 0.011 μs    |
+| AD gradients/Affine LogNormal scale+shift logpdf/Mooncake forward                             | 12.5 ± 0.81 μs      |
+| AD gradients/Affine LogNormal scale+shift logpdf/Mooncake reverse                             | 13.8 ± 0.88 μs      |
+| AD gradients/Affine LogNormal scale+shift logpdf/ReverseDiff (tape)                           | 17 ± 1.2 μs         |
+| AD gradients/Modified LogNormal identity-link logpdf/Enzyme forward                           | 3.75 ± 0.27 μs      |
+| AD gradients/Modified LogNormal identity-link logpdf/Enzyme reverse                           | 0.931 ± 0.046 μs    |
+| AD gradients/Modified LogNormal identity-link logpdf/ForwardDiff                              | 0.694 ± 0.006 μs    |
+| AD gradients/Modified LogNormal identity-link logpdf/Mooncake forward                         | 13.5 ± 0.48 μs      |
+| AD gradients/Modified LogNormal identity-link logpdf/Mooncake reverse                         | 25.5 ± 5.2 μs       |
+| AD gradients/Modified LogNormal identity-link logpdf/ReverseDiff (tape)                       | 22.8 ± 0.51 μs      |
+| AD gradients/Modified LogNormal log-link logpdf/Enzyme forward                                | 3.61 ± 0.12 μs      |
+| AD gradients/Modified LogNormal log-link logpdf/Enzyme reverse                                | 0.516 ± 0.004 μs    |
+| AD gradients/Modified LogNormal log-link logpdf/ForwardDiff                                   | 0.572 ± 0.008 μs    |
+| AD gradients/Modified LogNormal log-link logpdf/Mooncake forward                              | 12.7 ± 0.53 μs      |
+| AD gradients/Modified LogNormal log-link logpdf/Mooncake reverse                              | 24 ± 4.8 μs         |
+| AD gradients/Modified LogNormal log-link logpdf/ReverseDiff (tape)                            | 20.3 ± 1.2 μs       |
+| AD gradients/Modified discrete logit-link per-bin logpdf/Enzyme forward                       | 7.72 ± 1.5 μs       |
+| AD gradients/Modified discrete logit-link per-bin logpdf/Enzyme reverse                       | 8.98 ± 2.3 μs       |
+| AD gradients/Modified discrete logit-link per-bin logpdf/ForwardDiff                          | 1.35 ± 0.2 μs       |
+| AD gradients/Modified discrete logit-link per-bin logpdf/Mooncake forward                     | 0.0403 ± 0.0065 ms  |
+| AD gradients/Modified discrete logit-link per-bin logpdf/Mooncake reverse                     | 0.0738 ± 0.007 ms   |
+| AD gradients/Modified discrete logit-link per-bin logpdf/ReverseDiff (tape)                   | 0.034 ± 0.0019 ms   |
+| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/Enzyme forward     | 0.118 ± 0.00076 ms  |
+| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/ForwardDiff        | 0.0948 ± 0.00026 ms |
+| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/Mooncake forward   | 0.523 ± 0.014 ms    |
+| AD gradients/Modified numeric quadrature clamped additive LogNormal logpdf/ReverseDiff (tape) | 0.463 ± 0.055 ms    |
+| AD gradients/Product{Weighted} LogNormal vector logpdf/Enzyme forward                         | 4.58 ± 0.22 μs      |
+| AD gradients/Product{Weighted} LogNormal vector logpdf/Enzyme reverse                         | 0.811 ± 0.4 μs      |
+| AD gradients/Product{Weighted} LogNormal vector logpdf/ForwardDiff                            | 0.52 ± 0.13 μs      |
+| AD gradients/Product{Weighted} LogNormal vector logpdf/Mooncake forward                       | 13 ± 0.73 μs        |
+| AD gradients/Product{Weighted} LogNormal vector logpdf/Mooncake reverse                       | 20.2 ± 1.3 μs       |
+| AD gradients/Product{Weighted} LogNormal vector logpdf/ReverseDiff (tape)                     | 11.2 ± 0.49 μs      |
+| AD gradients/Thinned convolved series sum/Enzyme forward                                      | 6.55 ± 0.17 μs      |
+| AD gradients/Thinned convolved series sum/Enzyme reverse                                      | 2.9 ± 0.03 μs       |
+| AD gradients/Thinned convolved series sum/ForwardDiff                                         | 2.79 ± 1.1 μs       |
+| AD gradients/Thinned convolved series sum/Mooncake forward                                    | 16.1 ± 0.71 μs      |
+| AD gradients/Thinned convolved series sum/Mooncake reverse                                    | 21.3 ± 2.3 μs       |
+| AD gradients/Thinned convolved series sum/ReverseDiff (tape)                                  | 25.1 ± 0.74 μs      |
+| AD gradients/Transformed cumulative LogNormal logpdf/Enzyme forward                           | 3.72 ± 0.081 μs     |
+| AD gradients/Transformed cumulative LogNormal logpdf/Enzyme reverse                           | 0.191 ± 0.01 μs     |
+| AD gradients/Transformed cumulative LogNormal logpdf/ForwardDiff                              | 0.441 ± 0.01 μs     |
+| AD gradients/Transformed cumulative LogNormal logpdf/Mooncake forward                         | 7.62 ± 0.44 μs      |
+| AD gradients/Transformed cumulative LogNormal logpdf/Mooncake reverse                         | 18 ± 4 μs           |
+| AD gradients/Transformed cumulative LogNormal logpdf/ReverseDiff (tape)                       | 11.4 ± 0.48 μs      |
+| AD gradients/Transformed series_transform LogNormal logpdf/Enzyme forward                     | 3.74 ± 0.1 μs       |
+| AD gradients/Transformed series_transform LogNormal logpdf/Enzyme reverse                     | 0.191 ± 0.01 μs     |
+| AD gradients/Transformed series_transform LogNormal logpdf/ForwardDiff                        | 0.441 ± 0.01 μs     |
+| AD gradients/Transformed series_transform LogNormal logpdf/Mooncake forward                   | 7.66 ± 0.44 μs      |
+| AD gradients/Transformed series_transform LogNormal logpdf/Mooncake reverse                   | 18.6 ± 2.3 μs       |
+| AD gradients/Transformed series_transform LogNormal logpdf/ReverseDiff (tape)                 | 11.6 ± 0.48 μs      |
+| AD gradients/Transformed thin LogNormal logpdf/Enzyme forward                                 | 3.7 ± 0.09 μs       |
+| AD gradients/Transformed thin LogNormal logpdf/Enzyme reverse                                 | 0.191 ± 0.01 μs     |
+| AD gradients/Transformed thin LogNormal logpdf/ForwardDiff                                    | 0.451 ± 0.001 μs    |
+| AD gradients/Transformed thin LogNormal logpdf/Mooncake forward                               | 7.81 ± 0.52 μs      |
+| AD gradients/Transformed thin LogNormal logpdf/Mooncake reverse                               | 17.6 ± 3.8 μs       |
+| AD gradients/Transformed thin LogNormal logpdf/ReverseDiff (tape)                             | 11.8 ± 0.86 μs      |
+| AD gradients/Weighted Affine LogNormal nested logpdf/Enzyme forward                           | 3.55 ± 0.1 μs       |
+| AD gradients/Weighted Affine LogNormal nested logpdf/Enzyme reverse                           | 0.21 ± 0.01 μs      |
+| AD gradients/Weighted Affine LogNormal nested logpdf/ForwardDiff                              | 0.421 ± 0.011 μs    |
+| AD gradients/Weighted Affine LogNormal nested logpdf/Mooncake forward                         | 9.4 ± 0.74 μs       |
+| AD gradients/Weighted Affine LogNormal nested logpdf/Mooncake reverse                         | 11.1 ± 1.1 μs       |
+| AD gradients/Weighted Affine LogNormal nested logpdf/ReverseDiff (tape)                       | 10.4 ± 0.84 μs      |
+| AD gradients/Weighted LogNormal observation-time weight logpdf/Enzyme forward                 | 3.25 ± 0.08 μs      |
+| AD gradients/Weighted LogNormal observation-time weight logpdf/Enzyme reverse                 | 0.24 ± 0.001 μs     |
+| AD gradients/Weighted LogNormal observation-time weight logpdf/ForwardDiff                    | 0.35 ± 0.001 μs     |
+| AD gradients/Weighted LogNormal observation-time weight logpdf/Mooncake forward               | 6.41 ± 0.58 μs      |
+| AD gradients/Weighted LogNormal observation-time weight logpdf/Mooncake reverse               | 18.3 ± 3.5 μs       |
+| AD gradients/Weighted LogNormal observation-time weight logpdf/ReverseDiff (tape)             | 9.7 ± 1.1 μs        |
+| AD gradients/Weighted LogNormal scalar logpdf/Enzyme forward                                  | 3.31 ± 0.08 μs      |
+| AD gradients/Weighted LogNormal scalar logpdf/Enzyme reverse                                  | 0.241 ± 0.01 μs     |
+| AD gradients/Weighted LogNormal scalar logpdf/ForwardDiff                                     | 0.35 ± 0.001 μs     |
+| AD gradients/Weighted LogNormal scalar logpdf/Mooncake forward                                | 6.32 ± 0.5 μs       |
+| AD gradients/Weighted LogNormal scalar logpdf/Mooncake reverse                                | 22.6 ± 2.8 μs       |
+| AD gradients/Weighted LogNormal scalar logpdf/ReverseDiff (tape)                              | 9.9 ± 0.69 μs       |
+| AD gradients/Weighted Sequential observed-total logpdf/Enzyme forward                         | 0.07 ± 0.0025 ms    |
+| AD gradients/Weighted Sequential observed-total logpdf/Enzyme reverse                         | 0.18 ± 0.014 ms     |
+| AD gradients/Weighted Sequential observed-total logpdf/ForwardDiff                            | 0.0454 ± 0.0013 ms  |
+| AD gradients/Weighted Sequential observed-total logpdf/ReverseDiff (tape)                     | 1.23 ± 0.062 ms     |
+| Affine/LogNormal/ccdf                                                                         | 4.02 ± 0.038 μs     |
+| Affine/LogNormal/cdf                                                                          | 4.05 ± 0.028 μs     |
+| Affine/LogNormal/construction                                                                 | 25 ± 1 ns           |
+| Affine/LogNormal/logpdf                                                                       | 2.26 ± 0.063 μs     |
+| Affine/LogNormal/pdf                                                                          | 2.84 ± 0.047 μs     |
+| Affine/LogNormal/quantile                                                                     | 0.337 ± 0.003 μs    |
+| Affine/LogNormal/rand                                                                         | 2.17 ± 0.06 μs      |
+| Baseline/LogNormal/ccdf                                                                       | 1.72 ± 0.011 μs     |
+| Baseline/LogNormal/cdf                                                                        | 1.71 ± 0.019 μs     |
+| Baseline/LogNormal/construction                                                               | 20 ± 0 ns           |
+| Baseline/LogNormal/logpdf                                                                     | 0.871 ± 0.001 μs    |
+| Baseline/LogNormal/pdf                                                                        | 1.23 ± 0.01 μs      |
+| Baseline/LogNormal/quantile                                                                   | 0.23 ± 0.001 μs     |
+| Baseline/LogNormal/rand                                                                       | 0.421 ± 0.061 μs    |
+| Modified/IdentityLink/ccdf                                                                    | 3.75 ± 0.03 μs      |
+| Modified/IdentityLink/cdf                                                                     | 4.09 ± 0.023 μs     |
+| Modified/IdentityLink/construction                                                            | 24 ± 1 ns           |
+| Modified/IdentityLink/logpdf                                                                  | 7.02 ± 0.029 μs     |
+| Modified/IdentityLink/pdf                                                                     | 8.03 ± 0.033 μs     |
+| Modified/IdentityLink/quantile                                                                | 0.0878 ± 6.8e-05 ms |
+| Modified/IdentityLink/rand                                                                    | 0.445 ± 0.013 ms    |
+| Modified/LogLink/ccdf                                                                         | 4.24 ± 0.032 μs     |
+| Modified/LogLink/cdf                                                                          | 4.53 ± 0.036 μs     |
+| Modified/LogLink/construction                                                                 | 24 ± 1 ns           |
+| Modified/LogLink/logpdf                                                                       | 4.75 ± 0.023 μs     |
+| Modified/LogLink/pdf                                                                          | 5.59 ± 0.021 μs     |
+| Modified/LogLink/quantile                                                                     | 0.534 ± 0.025 μs    |
+| Modified/LogLink/rand                                                                         | 3.41 ± 0.17 μs      |
+| Transformed/cumulative/cdf                                                                    | 2.09 ± 0.019 μs     |
+| Transformed/cumulative/construction                                                           | 20 ± 10 ns          |
+| Transformed/cumulative/logpdf                                                                 | 1.27 ± 0.019 μs     |
+| Transformed/cumulative/rand                                                                   | 0.541 ± 0.071 μs    |
+| Transformed/thin/cdf                                                                          | 2.09 ± 0.011 μs     |
+| Transformed/thin/construction                                                                 | 21 ± 10 ns          |
+| Transformed/thin/logpdf                                                                       | 1.26 ± 0.01 μs      |
+| Transformed/thin/rand                                                                         | 0.551 ± 0.081 μs    |
+| Weighted/Product/construction                                                                 | 0.4 ± 0.19 μs       |
+| Weighted/Product/logpdf                                                                       | 1.13 ± 0.19 μs      |
+| Weighted/scalar/construction                                                                  | 20 ± 1 ns           |
+| Weighted/scalar/logpdf                                                                        | 0.892 ± 0.01 μs     |
+| time_to_load                                                                                  | 0.466 ± 0.006 s     |
 
-|                                                                                               | 887b89c1cf5061...         |
+|                                                                                               | 625383641347ed...         |
 |:----------------------------------------------------------------------------------------------|:-------------------------:|
 | AD gradients/Affine LogNormal scale+shift logpdf/Enzyme forward                               | 24  allocs: 0.953 kB      |
 | AD gradients/Affine LogNormal scale+shift logpdf/Enzyme reverse                               | 2  allocs: 0.0938 kB      |
