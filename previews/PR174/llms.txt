@@ -1,0 +1,88 @@
+# ModifiedDistributions.jl
+
+> Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, likelihood weighting, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
+
+Base URL: https://modifieddistributions.epiaware.org/previews/PR174/
+
+Repository: https://github.com/EpiAware/ModifiedDistributions.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc ModifiedDistributions.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ModifiedDistributions.<symbol>`.
+
+- `AbstractModifiedDistribution`: Supertype of the single-base modifier leaves that wrap one inner distribution and modify it: `Affine`, `Weighted`, `Transformed`, `Modified`.
+- `Affine`: The distribution of a deterministic affine transform `Y = scale * X + shift` of an inner distribution `X`, with `scale > 0` and any real `shift`.
+- `CumulativeOp`: The forward op carried by `cumulative`: accumulate a downstream count series with a running sum.
+- `HazardLink`: A link for the hazard modification carried by a `Modified` distribution.
+- `IdentityLink`: The identity link (additive hazards): `g = g⁻¹ = identity`.
+- `LogLink`: The log link (proportional hazards): `g = log`, `g⁻¹ = exp`.
+- `LogitLink`: The logit link (discrete-time reporting hazard): `g = logit`, `g⁻¹ = logistic`.
+- `Modified`: A distribution whose hazard is modified through a link.
+- `ThinOp`: The forward op carried by `thin`: multiply a downstream count series by a fixed factor (thinning / rescaling of expected counts).
+- `Transformed`: A distribution carrying a forward-transform op, intended for a count series a downstream convolution layer produces.
+- `Weighted`: A distribution wrapper that applies a weight to the log-probability of an underlying distribution.
+- `affine`: Create an affine-transformed distribution `Y = scale * X + shift`.
+- `apply_hazard_effects`: Modify a delay PMF through its discrete-time hazard with additive logit effects.
+- `cumulative`: Accumulate a distribution's forward count series.
+- `delay_hazard`: Discrete-time reporting hazard of a delay PMF.
+- `effective_intensity`: Return the effective intensity of a declared factor within a composed tree.
+- `get_dist`: Extract the underlying distribution from a wrapped distribution type.
+- `get_dist_recursive`: Recursively extract the underlying distribution from nested wrapper types.
+- `get_effect`: Return the hazard effect of a `Modified` distribution.
+- `get_factor`: Return the multiplicative factor of a `ThinOp`.
+- `get_link`: Return the hazard link of a `Modified` distribution.
+- `get_op`: Return the forward op of a `Transformed` distribution.
+- `get_scale`: Return the multiplicative scale of an `Affine` distribution.
+- `get_shift`: Return the additive shift of an `Affine` distribution.
+- `get_weight`: Return the likelihood weight of a `Weighted` distribution.
+- `hazard_link`: Wrap a link and its inverse as a `HazardLink`.
+- `hazard_to_pmf`: Delay PMF reconstructed from a discrete-time hazard.
+- `intensity`: Return the declared intensity (expected-count factor) a `thin` node carries.
+- `is_defective`: Report whether a `Modified` law is sub-stochastic (defective).
+- `modify`: Modify the hazard of a distribution through a link.
+- `series_transform`: Map a distribution's convolved count series through a forward op.
+- `thin`: Thin a distribution's forward count by a probability `p`.
+- `total_mass`: Return the total probability mass a `Modified` law holds.
+- `weight`: Create a weighted distribution where the log-probability is scaled by `w`.
+
+## Overview
+
+- [Home](index.md): Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, likelihood weighting, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
+- [Release notes](release-notes.md): Every release of this package is published as a GitHub release.
+
+## Tutorials
+
+- [Overview](tutorials/index.md): Welcome to the `ModifiedDistributions` documentation.
+- [Weighted likelihoods](tutorials/weighted-likelihoods.md): [`weight`](/lib/public#ModifiedDistributions.weight) scales the `logpdf` contribution of an observation without touching any other distribution method.
+- [A modifier pipeline](tutorials/modifier-pipeline.md): The modifiers in this package each wrap one distribution and change one behaviour, and they stack.
+- [Modifiers across composed chains](tutorials/composed-chains.md): [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) builds chains of distributions: a `Sequential` links a series of steps, and the whole chain observes one scalar quantity, the convolved total of its steps (see ComposedDistributions.jl's [linear chain tutorial](https://composeddistributions.epiaware.org/dev/getting-started/tutorials/linear-chain) for why).
+- [Convolving modified distributions](tutorials/convolved-modifiers.md): ConvolvedDistributions.jl does two related jobs: it sums independent delays into a single total-delay distribution, and it convolves a numeric count series with a delay's discretised PMF to give expected downstream counts.
+
+## How-to guides
+
+- [Installation](how-to/installation.md): `ModifiedDistributions` is available in the Julia General Registry.
+- [Julia](how-to/julia.md): For installing Julia, setting up an editor, working with Julia environments, a productive REPL, and common setup problems, see [Using Julia](https://epiaware.org/using-julia) on the EpiAware site.
+- [FAQ](how-to/faq.md): Each modifier is a plain function taking a distribution and returning a distribution.
+
+## Explanation
+
+- [Infrastructure and template sync](explanation/infrastructure.md): `ModifiedDistributions` adopts shared configuration and test infrastructure from [EpiAwarePackageTools](https://github.com/EpiAware/EpiAwarePackageTools.jl) (the kit).
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for ModifiedDistributions.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for ModifiedDistributions.jl.
+
+## Benchmarks
+
+- [Performance over time](benchmarks/over-time.md): How `ModifiedDistributions`'s benchmark suites have moved across recent revisions: an overall summary across the package first, then one section per suite.
+- [AD comparison](benchmarks/ad-comparison.md): What each AD backend costs on ModifiedDistributions.jl's shared AD scenario set.
+
+## Development
+
+- [Overview](developer/index.md): Welcome to the ModifiedDistributions.jl developer documentation.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `ModifiedDistributions`.
+- [Writing a new modifier](developer/extending.md): A modifier is a wrapper type around exactly one univariate distribution that changes one behaviour and delegates the rest.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `ModifiedDistributions`.
+- [Developer FAQ](developer/faq.md): This page answers common questions for developers and contributors to ModifiedDistributions.jl.
+
