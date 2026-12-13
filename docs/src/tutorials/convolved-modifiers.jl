@@ -138,8 +138,8 @@ chain_total = observed_distribution(chain)
 
 # ## Summary
 #
-# - `convolved` fuses independent stages (including `modify` and `affine`
-#   wrappers) into one univariate total-delay distribution.
+# - `convolved` fuses independent stages (including `modify`, `affine`, and
+#   `weight` wrappers) into one univariate total-delay distribution.
 # - [`affine`](@ref) rescales or shifts a fused `Convolved` distribution
 #   directly.
 # - Forward ops ([`thin`](@ref), [`cumulative`](@ref),

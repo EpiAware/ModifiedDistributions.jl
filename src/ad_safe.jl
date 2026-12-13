@@ -11,9 +11,10 @@
 
 # --- Primal reconstruction ---------------------------------------------------
 
-# A forward op never moves a quantile, so `Transformed` recurses straight to
-# the inner distribution.
+# A forward op / likelihood weight never moves a quantile, so `Transformed`
+# and `Weighted` recurse straight to the inner distribution.
 primal_distribution(d::Transformed) = primal_distribution(get_dist(d))
+primal_distribution(d::Weighted) = primal_distribution(get_dist(d))
 
 # `Affine` and `Modified` do move quantiles, so they rebuild around the
 # primal inner distribution with their own parameters stripped to primals.

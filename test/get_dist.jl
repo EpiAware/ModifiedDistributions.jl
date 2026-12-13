@@ -26,6 +26,11 @@ end
     @test get_dist(ad) === base
     @inferred get_dist(ad)
 
+    # Weighted
+    wd = weight(base, 2.5)
+    @test get_dist(wd) === base
+    @inferred get_dist(wd)
+
     # Transformed (thin / cumulative)
     td = thin(base, 0.3)
     @test get_dist(td) === base
@@ -34,6 +39,7 @@ end
 
     # Extracted distribution keeps its parameters and interface.
     @test params(get_dist(ad)) == params(base)
+    @test params(get_dist(wd)) == params(base)
     @test mean(get_dist(ad)) == mean(base)
     @test pdf(get_dist(td), 2.0) == pdf(base, 2.0)
 end
@@ -76,6 +82,19 @@ end
     single = affine(Gamma(2.0, 3.0); scale = 2.5)
     @test get_dist_recursive(single) === get_dist(single)
 
+    # Weighted{Affine{Normal}}
+    wad = weight(affine(base; scale = 2.0, shift = 1.0), 3.0)
+    @test get_dist_recursive(wad) === base
+    @test get_dist(wad) isa ModifiedDistributions.Affine
+
+    # thin{Weighted{LogNormal}}
+    nested_w = thin(weight(base_ln, 1.5), 0.4)
+    @test get_dist_recursive(nested_w) === base_ln
+
+    # Single weight wrapper matches get_dist.
+    single_w = weight(Gamma(2.0, 3.0), 2.5)
+    @test get_dist_recursive(single_w) === get_dist(single_w)
+
     # Repeated calls are consistent.
     @test get_dist_recursive(wd) === get_dist_recursive(wd)
 end
@@ -89,6 +108,12 @@ end
 
     nested = thin(affine(base; scale = 2.0), 0.5)
     @test typeof(get_dist_recursive(nested)) === typeof(base)
+
+    wd = weight(base, 2.0)
+    @test typeof(get_dist_recursive(wd)) === typeof(base)
+
+    nested_w = weight(affine(base; scale = 2.0), 1.5)
+    @test typeof(get_dist_recursive(nested_w)) === typeof(base)
 end
 
 @testitem "recursive unwrap maps over product components" begin
@@ -101,6 +126,13 @@ end
     (components = unwrapped,)
     @test unwrapped isa AbstractVector
     @test all(c -> c isa Normal, unwrapped)
+
+    # The vectorised `weight(dist, weights)` form is a product of `Weighted`
+    # components and unwraps the same way.
+    wvec = weight(Normal(2.0, 1.0), [2.0, 3.0])
+    unwrapped_w = get_dist_recursive(wvec)
+    @test unwrapped_w isa AbstractVector
+    @test all(c -> c isa Normal, unwrapped_w)
 end
 
 @testitem "Shared generics: no export clash with ComposedDistributions and CensoredDistributions" begin

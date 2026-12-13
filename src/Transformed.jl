@@ -1,8 +1,9 @@
 # Forward-transform leaves: a generic transform with thin / cumulative.
 #
 # A forward transform carries a deterministic operation intended for the count
-# series a downstream convolution layer produces. A forward
-# transform is transparent to `logpdf`, delegating every distribution method to the inner distribution, and
+# series a downstream convolution layer produces. It is the forward dual of
+# `Weighted` (which touches `logpdf` only): a forward transform is transparent to
+# `logpdf`, delegating every distribution method to the inner distribution, and
 # materialises only when a series is passed through its op.
 #
 # One node type, `Transformed`, carries an op. `thin` and `cumulative` are
@@ -200,7 +201,7 @@ end
 # in one call when it declares a specialised batched method (e.g. a
 # convolved distribution's single-solve quadrature), and map the scalar call
 # otherwise (see `_batched_eval`). A vector observation on a modifier is
-# per-point (the result is a vector), unlike a product distribution
+# per-point (the result is a vector), unlike the Product{Weighted}
 # joint-scalar convention.
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     @eval function Distributions.$f(d::Transformed, x::AbstractVector{<:Real})
@@ -351,11 +352,11 @@ end
 # --- Thin-factor peeling (internal) -----------------------------------------
 
 # The product of every `thin` factor reachable through nested wrappers, so a
-# `thin` buried under `affine`/`modify` (e.g. `affine(thin(d, p))`)
+# `thin` buried under `affine`/`weight`/`modify` (e.g. `affine(thin(d, p))`)
 # is not lost by a consumer that reads only the outermost wrapper. A leaf with
 # no `thin` contributes the multiplicative identity.
 _thin_factor(d::Transformed) = _op_thin_factor(get_op(d)) * _thin_factor(get_dist(d))
-_thin_factor(d::Affine) = _thin_factor(get_dist(d))
+_thin_factor(d::Union{Affine, Weighted}) = _thin_factor(get_dist(d))
 _thin_factor(d) = 1.0
 
 _op_thin_factor(op::ThinOp) = get_factor(op)

@@ -31,6 +31,7 @@ pages = [
     "Home" => "index.md",
     "Tutorials" => [
         "Overview" => "tutorials/index.md",
+        "Weighted likelihoods" => "tutorials/weighted-likelihoods.md",
         "A modifier pipeline" => "tutorials/modifier-pipeline.md",
         "Modifiers across composed chains" => "tutorials/composed-chains.md",
         "Convolving modified distributions" => "tutorials/convolved-modifiers.md",

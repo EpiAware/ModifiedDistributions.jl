@@ -17,7 +17,8 @@
 # ### What are we going to do in this exercise
 #
 # 1. Build a `Sequential` chain and collapse it with `observed_distribution`.
-# 2. Apply [`affine`](@ref) and [`thin`](@ref) to the chain and check the modifier lands on the chain's observed scalar.
+# 2. Apply [`weight`](@ref), [`affine`](@ref) and [`thin`](@ref) to the chain
+#    and check the modifier lands on the chain's observed scalar.
 # 3. See how this package and ComposedDistributions.jl split the work between
 #    them.
 #
@@ -64,28 +65,33 @@ typeof(observed)
 
 # ## A modifier lands on the observed scalar
 #
-# [`affine`](@ref) on the chain reparameterises the observed total.
-# The extension collapses the chain to `observed` and transforms that, so the
-# two log-densities printed below match: transforming the chain is
-# transforming the observed scalar.
+# [`weight`](@ref) on the chain weights the observed total.
+# The extension collapses the chain to `observed` and weights that, so the two
+# log-densities printed below match: weighting the chain is weighting the
+# observed scalar.
 
-ad = affine(chain; scale = 2.0, shift = 1.0)
-(
-    affine_chain = logpdf(ad, 10.0),
-    manual = logpdf(affine(observed; scale = 2.0, shift = 1.0), 10.0),
-)
+wd = weight(chain, 3.0)
+(weighted_chain = logpdf(wd, 5.0), manual = 3.0 * logpdf(observed, 5.0))
 
-# Unwrapping the transformed chain with [`get_dist`](@ref) recovers a
-# univariate distribution, the observed scalar, rather than the multivariate
-# chain.
+# Unwrapping the weighted chain with [`get_dist`](@ref) recovers a univariate
+# distribution, the observed scalar, rather than the multivariate chain.
 
-unwrapped = get_dist(ad)
+unwrapped = get_dist(wd)
 typeof(unwrapped)
 
 # It behaves like the collapsed total: the two log-densities printed below
 # are identical.
 
 (unwrapped = logpdf(unwrapped, 5.0), observed = logpdf(observed, 5.0))
+
+# [`affine`](@ref) reparameterises the observed total the same way, matching
+# the affine transform of the collapsed distribution.
+
+ad = affine(chain; scale = 2.0, shift = 1.0)
+(
+    affine_chain = logpdf(ad, 10.0),
+    manual = logpdf(affine(observed; scale = 2.0, shift = 1.0), 10.0),
+)
 
 # Plotting the observed total's density next to its affine transform shows
 # the modifier acting on the chain's one observed quantity: the transformed
@@ -117,6 +123,15 @@ draw(
 td = thin(chain, 0.3)
 (thinned = logpdf(td, 5.0), observed = logpdf(observed, 5.0))
 
+# The observation-time weight forms carry over too, since they are defined on
+# the collapsed scalar; the printed pair matches again.
+
+wd_obs = weight(chain)
+(
+    observation_time = logpdf(wd_obs, (value = 5.0, weight = 3.0)),
+    manual = 3.0 * logpdf(observed, 5.0),
+)
+
 # ## How the two packages fit together
 #
 # The extension in this package handles the forward direction: a modifier
@@ -135,7 +150,7 @@ td = thin(chain, 0.3)
 #
 # - `observed_distribution` collapses a `Sequential` chain to the univariate
 #   total it observes.
-# - [`affine`](@ref) and [`thin`](@ref) on a chain modify that
+# - [`weight`](@ref), [`affine`](@ref) and [`thin`](@ref) on a chain modify that
 #   observed scalar, matching the modifier applied to the collapsed
 #   distribution.
 # - This package applies modifiers to a chain; ComposedDistributions.jl

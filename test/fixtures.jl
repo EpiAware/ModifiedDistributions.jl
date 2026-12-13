@@ -1,7 +1,7 @@
 # Shared fixtures for the modifier test suite (#100 gap 7).
 #
 # `LogNormal(1.5, 0.5)` was reconstructed as a literal dozens of times across
-# `test/Modified.jl`, `test/Affine.jl` and
+# `test/Modified.jl`, `test/Weighted.jl`, `test/Affine.jl` and
 # `test/interfaces.jl`. TestItemRunner collects every `@testsnippet` across
 # the whole test tree into one package-wide registry keyed by name (see
 # `run_testitem` in TestItemRunner.jl), so a snippet defined in this file is
