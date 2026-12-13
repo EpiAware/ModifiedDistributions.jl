@@ -82,3 +82,25 @@ end
     @test dlh ≈ 1.0 rtol = 1.0e-12
     @test dch ≈ exp(0.3) * 0.75 rtol = 1.0e-12
 end
+
+@testitem "SurvivalDistributions: piecewise hazard, loghazard and cumhazard" begin
+    using ModifiedDistributions, Distributions, SurvivalDistributions
+
+    base = Weibull(1.5, 2.0)
+    d = modify(
+        base,
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    for t in (0.5, 1.5, 2.9, 4.0)
+        m = (1.0, 2.0, 0.0)[t < 1.0 ? 1 : (t < 3.0 ? 2 : 3)]
+        @test hazard(d, t) ≈ m * hazard(base, t)
+        @test cumhazard(d, t) ≈ -logccdf(d, t)
+    end
+    # Inside a positive-multiplier segment the hazard matches pdf / ccdf.
+    @test hazard(d, 1.5) ≈ pdf(d, 1.5) / ccdf(d, 1.5)
+    @test loghazard(d, 1.5) ≈ log(hazard(d, 1.5))
+    # A zero multiplier has zero hazard and a -Inf log-hazard.
+    @test hazard(d, 4.0) == 0
+    @test loghazard(d, 4.0) == -Inf
+end

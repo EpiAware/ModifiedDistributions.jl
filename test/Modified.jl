@@ -650,6 +650,275 @@ end
     @test !is_defective(d_proper)
 end
 
+@testitem "piecewise_effect validation" begin
+    using ModifiedDistributions, Distributions
+
+    # One more multiplier than breaks is required.
+    @test_throws ArgumentError piecewise_effect(;
+        breaks = [1.0], multipliers = [1.0]
+    )
+    @test_throws ArgumentError piecewise_effect(;
+        breaks = [1.0, 3.0], multipliers = [1.0]
+    )
+
+    # Breakpoints must be strictly increasing.
+    @test_throws ArgumentError piecewise_effect(;
+        breaks = [1.0, 1.0], multipliers = [1.0, 2.0, 0.5]
+    )
+    @test_throws ArgumentError piecewise_effect(;
+        breaks = [3.0, 1.0], multipliers = [1.0, 2.0, 0.5]
+    )
+
+    # Multipliers must be non-negative.
+    @test_throws ArgumentError piecewise_effect(;
+        breaks = [1.0, 3.0], multipliers = [1.0, -2.0, 0.5]
+    )
+
+    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    @test pe isa ModifiedDistributions.PiecewiseEffect
+    @test pe.breaks == [1.0, 3.0]
+    @test pe.multipliers == [1.0, 2.0, 0.5]
+
+    # A single global multiplier (no breaks) is a valid degenerate case.
+    pe0 = piecewise_effect(; breaks = Float64[], multipliers = [2.0])
+    @test pe0.breaks == Float64[]
+end
+
+@testitem "modify with a PiecewiseEffect only pairs with the log link" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    d = modify(base, pe; link = ModifiedDistributions.LogLink)
+    @test d isa ModifiedDistributions.Modified
+    @test d isa UnivariateDistribution{Continuous}
+
+    @test_throws ArgumentError modify(
+        base, pe; link = ModifiedDistributions.IdentityLink
+    )
+    @test_throws ArgumentError modify(base, pe; link = :logit)
+    @test_throws ArgumentError modify(base, pe; link = identity)
+end
+
+@testitem "piecewise-modified closed form matches a brute-force cumulative hazard" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    breaks = [1.0, 3.0]
+    multipliers = [1.0, 2.0, 0.5]
+    d = modify(
+        base, piecewise_effect(; breaks, multipliers);
+        link = ModifiedDistributions.LogLink
+    )
+
+    function brute_cumhazard(base, breaks, multipliers, x; n = 400_000)
+        m = minimum(base)
+        x <= m && return 0.0
+        us = range(m, x; length = n)
+        du = step(us)
+        acc = 0.0
+        for u in us
+            logS = logccdf(base, u)
+            h = isfinite(logS) ? exp(logpdf(base, u) - logS) : Inf
+            idx = searchsortedlast(breaks, u) + 1
+            acc += multipliers[idx] * h * du
+        end
+        return acc
+    end
+
+    for x in (0.5, 1.0, 1.5, 2.5, 3.0, 5.0)
+        @test -logccdf(d, x) ≈ brute_cumhazard(base, breaks, multipliers, x) atol = 3.0e-3
+    end
+end
+
+@testitem "piecewise-modified segment boundary is right-continuous" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    # Hazard off before t=1, on (multiplier 1) from t=1 onward -- matching
+    # the issue's own `t < 1.0 ? 0.0 : log(2.0)` convention (the breakpoint
+    # value itself uses the UPPER segment's multiplier).
+    d = modify(
+        base, piecewise_effect(; breaks = [1.0], multipliers = [0.0, 1.0]);
+        link = ModifiedDistributions.LogLink
+    )
+
+    # Survival is continuous at the breakpoint (only the HAZARD jumps): no
+    # time has yet passed inside the new segment exactly at t=1.0.
+    @test ccdf(d, 0.999) ≈ 1.0
+    @test ccdf(d, 1.0) ≈ 1.0
+    # But the density already reflects the upper segment's multiplier there,
+    # and survival strictly decreases immediately afterward.
+    @test pdf(d, 1.0) > 0
+    @test ccdf(d, 1.0 + 1.0e-6) < 1.0
+end
+
+@testitem "piecewise-modified pdf/cdf/ccdf are consistent, monotone and proper" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    d = modify(
+        base,
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
+        link = ModifiedDistributions.LogLink
+    )
+    grid = collect(0.0:0.25:8.0)
+    cdfs = cdf.(Ref(d), grid)
+    @test all(c -> -1.0e-10 <= c <= 1 + 1.0e-10, cdfs)
+    @test all(diff(cdfs) .>= -1.0e-10)
+    for x in grid
+        @test cdf(d, x) + ccdf(d, x) ≈ 1
+        @test pdf(d, x) >= -1.0e-12
+    end
+
+    # A nonzero trailing multiplier keeps the law proper (the base's own
+    # hazard integral still diverges past the last break).
+    @test occurrence_probability(d) ≈ 1.0 atol = 1.0e-6
+    @test !is_defective(d)
+end
+
+@testitem "piecewise-modified quantile/rand round-trip for a proper law" begin
+    using Distributions, Random
+
+    base = Weibull(1.5, 2.0)
+    d = modify(
+        base,
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
+        link = ModifiedDistributions.LogLink
+    )
+    for p in (0.1, 0.25, 0.5, 0.75, 0.9)
+        @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-6
+    end
+    rng = MersenneTwister(1)
+    draws = [rand(rng, d) for _ in 1:1000]
+    @test all(isfinite, draws)
+end
+
+@testitem "gate produces a defective law reading through occurrence_probability/is_defective" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    g = gate(base, 1.0, 3.0)
+    @test g isa ModifiedDistributions.Modified
+    @test is_defective(g)
+
+    # Survival is one before the window opens.
+    @test ccdf(g, 0.999) ≈ 1.0
+
+    # Inside the window it matches the base's own hazard restarted from
+    # opens' cumulative hazard, the closed form the issue describes.
+    expected_mid = exp(-(-logccdf(base, 2.0) - (-logccdf(base, 1.0))))
+    @test ccdf(g, 2.0) ≈ expected_mid
+
+    # Flat thereafter: the residual "never occurred" mass.
+    residual = ccdf(g, 3.0)
+    @test ccdf(g, 10.0) ≈ residual atol = 1.0e-10
+    @test ccdf(g, 1.0e6) ≈ residual atol = 1.0e-8
+    @test occurrence_probability(g) ≈ 1 - residual atol = 1.0e-10
+
+    # A quantile beyond the total mass is undefined and throws.
+    @test_throws DomainError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
+    # Below the total mass it round-trips against the same defective cdf.
+    plo = occurrence_probability(g) / 2
+    @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
+
+    @test_throws ArgumentError gate(base, 3.0, 1.0)
+    @test_throws ArgumentError gate(base, 1.0, 1.0)
+end
+
+@testitem "piecewise-modified ForwardDiff gradients (multipliers and breaks)" begin
+    using Distributions
+    using ForwardDiff
+
+    base = Weibull(1.5, 2.0)
+
+    g_mult = ForwardDiff.gradient(
+        m -> logpdf(
+            modify(
+                base, piecewise_effect(; breaks = [1.0, 3.0], multipliers = m);
+                link = ModifiedDistributions.LogLink
+            ),
+            2.0
+        ),
+        [1.0, 2.0, 0.5]
+    )
+    @test all(isfinite, g_mult)
+
+    fdcheck(f, x; h = 1.0e-6) = (f(x + h) - f(x - h)) / (2h)
+    f_break(b) = logpdf(
+        modify(
+            base,
+            piecewise_effect(; breaks = [b, 3.0], multipliers = [1.0, 2.0, 0.5]);
+            link = ModifiedDistributions.LogLink
+        ),
+        2.0
+    )
+    g_ad = ForwardDiff.derivative(f_break, 1.0)
+    g_fd = fdcheck(f_break, 1.0)
+    @test isfinite(g_ad)
+    @test g_ad ≈ g_fd atol = 1.0e-4 rtol = 1.0e-3
+
+    # gate's residual mass differentiates through the window bounds too.
+    g_gate = ForwardDiff.derivative(
+        opens -> occurrence_probability(gate(base, opens, 3.0)), 1.0
+    )
+    @test isfinite(g_gate)
+end
+
+@testitem "piecewise-modified boundary, support, params, and degenerate edge cases" begin
+    using Distributions
+
+    base = Weibull(1.5, 2.0)
+    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    d = modify(base, pe; link = ModifiedDistributions.LogLink)
+
+    # params surfaces the base parameters only.
+    @test params(d) == params(base)
+
+    # Segment indexing is right-continuous at each breakpoint.
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 0.5) == 1
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 1.0) == 2
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 2.0) == 2
+    @test ModifiedDistributions._piecewise_segment(pe.breaks, 3.0) == 3
+
+    # Out-of-support queries return unit survival and -Inf log-density.
+    @test logccdf(d, -1.0) == 0.0
+    @test logccdf(d, 0.0) == 0.0
+    @test logpdf(d, -1.0) == -Inf
+    @test pdf(d, -1.0) == 0.0
+
+    # Zero-multiplier segments have zero density outside the active window.
+    g = gate(base, 1.0, 3.0)
+    @test logpdf(g, 0.5) == -Inf
+    @test pdf(g, 0.5) == 0.0
+    @test logpdf(g, 5.0) == -Inf
+    @test pdf(g, 5.0) == 0.0
+
+    # Quantile endpoints and domain validation.
+    @test quantile(d, 0.0) == float(minimum(d))
+    @test quantile(d, 1.0) == float(maximum(d))
+    @test_throws DomainError quantile(d, -0.1)
+    @test_throws DomainError quantile(d, 1.1)
+
+    # Empty breaks with zero multiplier has zero total mass; nonzero matches scalar log link.
+    d_zero = modify(
+        base, piecewise_effect(; breaks = Float64[], multipliers = [0.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test occurrence_probability(d_zero) == 0.0
+    @test is_defective(d_zero)
+
+    d_const = modify(
+        base, piecewise_effect(; breaks = Float64[], multipliers = [2.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    d_scalar = modify(base, log(2.0); link = ModifiedDistributions.LogLink)
+    for x in (0.5, 1.5, 3.0)
+        @test logccdf(d_const, x) ≈ logccdf(d_scalar, x)
+        @test logpdf(d_const, x) ≈ logpdf(d_scalar, x)
+    end
+end
+
 @testitem "Modified invlogccdf across analytic, numeric, discrete, and wrapped forms" begin
     using Distributions
     using ForwardDiff
@@ -791,6 +1060,48 @@ end
     @test g32 ≈ ForwardDiff.gradient(f_quad_ln, θ_ln) rtol = 1.0e-4
 end
 
+@testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete rejection" begin
+    using ModifiedDistributions, Distributions, ForwardDiff
+    using EpiAwareADTools: primal
+
+    # A zero-multiplier segment wholly past the support edge adds no hazard.
+    @test !isnan(logccdf(gate(Weibull(1.5, 2.0), 1.0, 3.0), 1.0e300))
+    @test occurrence_probability(gate(Uniform(0.0, 2.0), 1.0, 3.0)) ≈ 1.0
+    d_bounded = modify(
+        Uniform(0.0, 2.0),
+        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test !isnan(logccdf(d_bounded, 2.0))
+
+    # Integer breaks, breakpoints at the support minimum and a Dual query.
+    g = gate(Exponential(2.0), 1, 3)
+    @test is_defective(g)
+    d_min = modify(
+        Exponential(2.0),
+        piecewise_effect(; breaks = [0.0], multipliers = [1.0, 2.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test isfinite(logccdf(d_min, 1.0))
+    @test isfinite(ForwardDiff.derivative(x -> logccdf(d_min, x), 1.0))
+
+    # `primal` strips AD wrappers from a piecewise effect.
+    eff = piecewise_effect(;
+        breaks = ForwardDiff.Dual.([1.0, 3.0], 1.0),
+        multipliers = ForwardDiff.Dual.([1.0, 2.0, 0.5], 1.0)
+    )
+    ep = primal(eff)
+    @test eltype(ep.breaks) === Float64
+    @test eltype(ep.multipliers) === Float64
+
+    # A discrete base is rejected.
+    @test_throws ArgumentError modify(
+        Poisson(3.0),
+        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0]);
+        link = ModifiedDistributions.LogLink
+    )
+end
+
 @testitem "Modified invlogccdf and rand for proper laws much wider than the base" begin
     using ModifiedDistributions
     using Distributions
@@ -813,6 +1124,37 @@ end
         @test logccdf(d_id, t) ≈ lp rtol = 1.0e-6
     end
     xs = rand(MersenneTwister(1), d_id, 5_000)
+    @test all(isfinite, xs)
+end
+
+@testitem "Piecewise hazard: exact invlogccdf, quantile and hazard-inversion rand" begin
+    using ModifiedDistributions, Distributions, Random
+
+    base = Weibull(1.5, 2.0)
+    d = modify(
+        base,
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
+        link = ModifiedDistributions.LogLink
+    )
+    # invlogccdf inverts logccdf exactly, including deep in the tail.
+    for lp in (-0.01, -0.5, -2.0, -10.0, -50.0)
+        x = invlogccdf(d, lp)
+        @test isfinite(x)
+        @test logccdf(d, x) ≈ lp rtol = 1.0e-8
+    end
+    @test invlogccdf(d, 0.0) == minimum(d)
+    @test quantile(d, 0.5) ≈ invlogccdf(d, log(0.5))
+    @test cdf(d, quantile(d, 0.3)) ≈ 0.3
+
+    # A gated (defective) law inverts inside the occurrence window only.
+    g = gate(base, 1.0, 3.0)
+    x = invlogccdf(g, log(0.9))
+    @test 1.0 <= x <= 3.0
+    @test logccdf(g, x) ≈ log(0.9)
+    @test_throws DomainError invlogccdf(g, log(0.1))
+
+    # rand uses hazard inversion: the proper law's draws are finite.
+    xs = rand(MersenneTwister(1), d, 2_000)
     @test all(isfinite, xs)
 end
 
@@ -848,6 +1190,36 @@ end
     @test _thin_factor(weight(modify(thin(g, 0.5), 0.2), 2.0)) == 0.5
     @test _thin_factor(thin(affine(thin(g, 0.5); scale = 2.0), 0.4)) ≈ 0.2
     @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
+end
+
+@testitem "Piecewise hazard: gate sampling returns missing for non-occurrence" begin
+    using ModifiedDistributions, Distributions, Random
+
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    p = occurrence_probability(g)
+    @test 0 < p < 1
+    xs = rand(MersenneTwister(1), g, 5_000)
+    @test any(ismissing, xs)
+    occurred = collect(skipmissing(xs))
+    @test all(x -> 1.0 <= x <= 3.0, occurred)
+    @test length(occurred) / length(xs) ≈ p atol = 0.03
+end
+
+@testitem "Piecewise hazard: a small trailing multiplier is proper, and gate quantile at 1 throws" begin
+    using ModifiedDistributions, Distributions, Random
+
+    d = modify(
+        Weibull(1.5, 2.0),
+        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.01]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test occurrence_probability(d) == 1.0
+    @test !is_defective(d)
+    @test !any(ismissing, rand(MersenneTwister(1), d, 1_000))
+
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    @test_throws DomainError quantile(g, 1.0)
+    @test occurrence_probability(gate(Uniform(0.0, 2.0), 3.0, 4.0)) >= 0
 end
 
 @testitem "Defective law: occurred draws follow the conditional cdf" begin
