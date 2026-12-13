@@ -553,7 +553,7 @@ Compute the inverse log complementary cumulative distribution function
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
 function invlogccdf(d::Weighted, lp::Real)
-    return invlogccdf(get_dist(d), lp)
+    return _invlogccdf(get_dist(d), lp)
 end
 
 @doc "

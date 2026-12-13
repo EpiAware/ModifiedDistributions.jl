@@ -248,7 +248,7 @@ Compute the inverse log complementary cumulative distribution function.
 
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
-invlogccdf(d::Affine, lp::Real) = d.scale * invlogccdf(d.dist, lp) + d.shift
+invlogccdf(d::Affine, lp::Real) = d.scale * _invlogccdf(d.dist, lp) + d.shift
 
 @doc "
 

@@ -537,7 +537,7 @@ function invlogccdf(d::_LogModified, lp::Real)
     lp == zero(lp) && return float(minimum(d))
     isinf(lp) && return float(maximum(d))
     θ = exp(d.effect)
-    return invlogccdf(d.dist, lp / θ)
+    return _invlogccdf(d.dist, lp / θ)
 end
 
 @doc "
@@ -605,6 +605,12 @@ function _numeric_hazard(d::Modified, u::Real)
     raw = d.link.invlink(g(h) + eff)
     return max(raw, zero(raw))
 end
+
+# `invlogccdf` of an inner leaf. Distributions defines it only for
+# `UnivariateDistribution`, so a duck-typed leaf (no supertype) falls back to
+# its `quantile` via `invlogccdf(d, lp) == quantile(d, 1 - exp(lp))`.
+_invlogccdf(d::Distributions.UnivariateDistribution, lp::Real) = invlogccdf(d, lp)
+_invlogccdf(d, lp::Real) = quantile(d, -expm1(lp))
 
 function _check_invlogccdf_arg(lp::Real)
     lp <= zero(lp) ||
@@ -851,7 +857,7 @@ function invlogccdf(d::_IdentityModified, lp::Real)
     end
     lo = float(minimum(d))
     hi = _expand_upper_bracket(
-        d, lo, float(invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
+        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
         "its log-survival plateaus above $(lp), so invlogccdf is undefined",
     )
     return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
@@ -999,7 +1005,7 @@ function invlogccdf(d::_NumericModified, lp::Real)
     end
     lo = float(minimum(d))
     hi = _expand_upper_bracket(
-        d, lo, float(invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
+        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
         "its log-survival plateaus above $(lp), so invlogccdf is undefined",
     )
     return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
