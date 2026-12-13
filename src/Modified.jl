@@ -273,23 +273,35 @@ struct PiecewiseEffect{TB <: AbstractVector{<:Real}, TM <: AbstractVector{<:Real
     multiplier, in segment order."
     multipliers::TM
 
-    function PiecewiseEffect(breaks::TB,
-            multipliers::TM) where {
-            TB <: AbstractVector{<:Real}, TM <: AbstractVector{<:Real}}
+    function PiecewiseEffect(
+            breaks::TB,
+            multipliers::TM
+        ) where {
+            TB <: AbstractVector{<:Real}, TM <: AbstractVector{<:Real},
+        }
         length(multipliers) == length(breaks) + 1 ||
-            throw(ArgumentError(
+            throw(
+            ArgumentError(
                 "piecewise_effect needs one more multiplier than " *
-                "breakpoints (length(multipliers) == length(breaks) + 1); " *
-                "got $(length(breaks)) breaks and $(length(multipliers)) " *
-                "multipliers"))
+                    "breakpoints (length(multipliers) == length(breaks) + 1); " *
+                    "got $(length(breaks)) breaks and $(length(multipliers)) " *
+                    "multipliers"
+            )
+        )
         issorted(breaks; lt = <=) ||
-            throw(ArgumentError(
+            throw(
+            ArgumentError(
                 "piecewise_effect breakpoints must be strictly increasing; " *
-                "got $(breaks)"))
+                    "got $(breaks)"
+            )
+        )
         all(m -> m >= zero(m), multipliers) ||
-            throw(ArgumentError(
+            throw(
+            ArgumentError(
                 "piecewise_effect multipliers must be non-negative (a " *
-                "proportional-hazards multiplier); got $(multipliers)"))
+                    "proportional-hazards multiplier); got $(multipliers)"
+            )
+        )
         return new{TB, TM}(breaks, multipliers)
     end
 end
@@ -305,20 +317,25 @@ multiplier, for [`modify`](@ref) under the log link.
   hazard multiplier for its segment.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = modify(Weibull(1.5, 2.0),
     piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
     link = ModifiedDistributions.LogLink)
-logpdf(d, 1.5)
+round(logpdf(d, 1.5); digits = 4)
+
+# output
+
+-0.6839
 ```
 
 # See also
 - [`gate`](@ref): the finite-window special case (a defective law).
 "
 function piecewise_effect(;
-        breaks::AbstractVector{<:Real}, multipliers::AbstractVector{<:Real})
+        breaks::AbstractVector{<:Real}, multipliers::AbstractVector{<:Real}
+    )
     return PiecewiseEffect(breaks, multipliers)
 end
 
@@ -426,10 +443,13 @@ struct Modified{
             # multipliers[i]); it only pairs with the log link, where that
             # closed form holds.
             L === typeof(LogLink) ||
-                throw(ArgumentError(
+                throw(
+                ArgumentError(
                     "a PiecewiseEffect (piecewise_effect/gate) is a " *
-                    "proportional-hazards multiplier and only pairs with " *
-                    "the log link; got link = $(link)"))
+                        "proportional-hazards multiplier and only pairs with " *
+                        "the log link; got link = $(link)"
+                )
+            )
         elseif !(effect isa Real || effect isa Function)
             throw(
                 ArgumentError(
@@ -577,11 +597,15 @@ accessor any other defective wrapper reads through.
 - `closes`: the window's closing time (the event never occurs after this).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
-is_defective(g)
+(is_defective(g), round(total_mass(g); digits = 4))
+
+# output
+
+(true, 0.7732)
 ```
 
 # See also
@@ -590,11 +614,15 @@ is_defective(g)
 "
 function gate(dist::Distributions.UnivariateDistribution, opens::Real, closes::Real)
     opens < closes ||
-        throw(ArgumentError(
+        throw(
+        ArgumentError(
             "gate needs opens < closes; got opens = $(opens), " *
-            "closes = $(closes)"))
+                "closes = $(closes)"
+        )
+    )
     effect = piecewise_effect(;
-        breaks = [opens, closes], multipliers = [0.0, 1.0, 0.0])
+        breaks = [opens, closes], multipliers = [0.0, 1.0, 0.0]
+    )
     return modify(dist, effect; link = LogLink)
 end
 
@@ -606,7 +634,7 @@ end
 function params(d::Modified)
     base = params(d.dist)
     return d.effect isa Union{Function, PiecewiseEffect} ? base :
-           (base..., d.effect)
+        (base..., d.effect)
 end
 
 # Hazard modification never changes the support, so element type, support
@@ -1027,8 +1055,10 @@ function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
     # type -- and the base's own `logccdf` type), so a `Dual`/tracked
     # multiplier OR breakpoint keeps the accumulator at the widened type
     # throughout rather than narrowing back to `Float64` partway through.
-    T = promote_type(typeof(xf), typeof(m), eltype(multipliers),
-        eltype(breaks), typeof(logccdf(dist, m)))
+    T = promote_type(
+        typeof(xf), typeof(m), eltype(multipliers),
+        eltype(breaks), typeof(logccdf(dist, m))
+    )
     xf <= m && return zero(T)
     i = _piecewise_segment(breaks, xf)
     H = zero(T)
@@ -1101,11 +1131,14 @@ function quantile(d::_PiecewiseModified, p::Real)
         cdf(d, hi) >= p && break
         hi = lo + 2 * (hi - lo)
     end
-    cdf(d, hi) >= p || throw(ArgumentError(
-        "the piecewise-modified law is defective (sub-stochastic) for this " *
-        "multiplier schedule: its total probability mass is below $(p), " *
-        "so the $(p)-quantile is undefined. A trailing zero multiplier " *
-        "(e.g. `gate`) leaves residual survival that never resolves."))
+    cdf(d, hi) >= p || throw(
+        ArgumentError(
+            "the piecewise-modified law is defective (sub-stochastic) for this " *
+                "multiplier schedule: its total probability mass is below $(p), " *
+                "so the $(p)-quantile is undefined. A trailing zero multiplier " *
+                "(e.g. `gate`) leaves residual survival that never resolves."
+        )
+    )
     while true
         mid = (lo + hi) / 2
         (mid == lo || mid == hi) && break
@@ -1456,7 +1489,7 @@ function total_mass(d::_PiecewiseModified)
     effect = d.effect
     if last(effect.multipliers) == zero(eltype(effect.multipliers))
         cap = isempty(effect.breaks) ? float(minimum(d)) :
-              float(last(effect.breaks))
+            float(last(effect.breaks))
         return cdf(d, cap)
     end
     return _defective_total_mass(d)
