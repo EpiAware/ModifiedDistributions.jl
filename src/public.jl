@@ -29,6 +29,8 @@ public Transformed
 public ThinOp
 # The thin factors of a wrapped distribution, outermost first.
 public thin_factors
+# Name of the i-th of n nested thin factors in a parameter table.
+public thin_layer_key
 public CumulativeOp
 public Modified
 # The hazard-link machinery: `HazardLink` for dispatch, the named link

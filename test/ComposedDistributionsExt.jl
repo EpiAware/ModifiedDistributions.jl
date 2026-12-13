@@ -427,6 +427,32 @@ end
     @test compose(composed_to_table(atree)) == atree
     wttree = compose((cases = weight(thin(LogNormal(1.5, 0.4), 0.3), 2.0),))
     @test compose(composed_to_table(wttree)) == wttree
+
+    # Nested thin layers keep every factor: the outermost is `:thin_1`, then
+    # `:thin_2`, and so on (`ModifiedDistributions.thin_layer_key`), and they
+    # round-trip in order.
+    @test ModifiedDistributions.thin_layer_key(1, 1) === :thin
+    @test ModifiedDistributions.thin_layer_key(2, 3) === :thin_2
+    nested = thin(thin(Gamma(2.0, 1.0), 0.4), 0.7)
+    extras = ComposedDistributions.extra_leaf_params(nested)
+    @test keys(extras) == (:thin_1, :thin_2)
+    @test extras.thin_1.value == 0.7
+    @test extras.thin_2.value == 0.4
+    ntree = compose((cases = nested,))
+    @test compose(composed_to_table(ntree)) == ntree
+    triple = thin(thin(thin(Gamma(2.0, 1.0), 0.2), 0.4), 0.7)
+    @test keys(ComposedDistributions.extra_leaf_params(triple)) ==
+        (:thin_1, :thin_2, :thin_3)
+    ttree3 = compose((cases = affine(triple; scale = 2.0),))
+    @test compose(composed_to_table(ttree3)) == ttree3
+    rebuilt = ComposedDistributions.set_extra_leaf_params(
+        nested, (thin_1 = 0.5, thin_2 = 0.1)
+    )
+    @test rebuilt == thin(thin(Gamma(2.0, 1.0), 0.1), 0.5)
+
+    # Nested weights multiply into one layer or round-trip as written.
+    wtree = compose((cases = weight(weight(Gamma(2.0, 1.0), 2.0), 3.0),))
+    @test compose(composed_to_table(wtree)) == wtree
 end
 
 @testitem "Modified extension: registered with CD's generated codec (#189)" begin

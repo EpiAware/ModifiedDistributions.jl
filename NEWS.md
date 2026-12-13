@@ -27,3 +27,5 @@ Releases are documented using Github releases.
 - `rand` on the log-link and defective-capable paths now uses hazard inversion (`invlogccdf(d, -randexp(rng))`), so the same seed gives different draws than before.
 - A `SurvivalDistributions` extension adds `hazard`, `loghazard` and `cumhazard` for the modifier wrappers without the `pdf / ccdf` cancellation.
 - Inverting a proper law much wider than its base no longer throws: the upper-bracket cap is removed.
+- A ComposableRecurrences extension supplies `delay_masses` for `affine`, `weight`, `modify` and `thin` leaves, so a modified leaf can sit in a `Convolution` or a compiled composed tree.
+  A `thin` scales the masses by its factor, including through nested wrappers, and `cumulative` or any other op with no mass meaning throws.
