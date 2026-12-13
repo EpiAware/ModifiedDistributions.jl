@@ -612,7 +612,7 @@ g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
 - [`piecewise_effect`](@ref): the general piecewise-constant multiplier.
 - [`total_mass`](@ref), [`is_defective`](@ref): query the residual mass.
 "
-function gate(dist::Distributions.UnivariateDistribution, opens::Real, closes::Real)
+function gate(dist, opens::Real, closes::Real)
     opens < closes ||
         throw(
         ArgumentError(
@@ -1065,11 +1065,29 @@ function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
     lower = m
     @inbounds for j in 1:(i - 1)
         upper = breaks[j]
-        H += multipliers[j] * (logccdf(dist, lower) - logccdf(dist, upper))
+        H += _segment_cumhazard(dist, multipliers[j], lower, upper, T)
         lower = upper
     end
-    H += multipliers[i] * (logccdf(dist, lower) - logccdf(dist, xf))
+    H += _segment_cumhazard(dist, multipliers[i], lower, xf, T)
     return H
+end
+
+# Strip AD wrappers from the breakpoints and multipliers so a piecewise leaf
+# passes through `primal_distribution` (e.g. the ConvolvedDistributions
+# extension) like a scalar effect does.
+function primal(e::PiecewiseEffect)
+    return PiecewiseEffect(map(primal, e.breaks), map(primal, e.multipliers))
+end
+
+# One segment's contribution, multiplier * (logS(lower) - logS(upper)). Where
+# the base's survival reaches zero inside or past the segment the difference is
+# infinite or NaN, and a zero multiplier would turn that into `0 * Inf`; a zero
+# multiplier contributes nothing, and a NaN difference (both ends past the
+# support edge) carries no further hazard.
+function _segment_cumhazard(dist, multiplier, lower, upper, ::Type{T}) where {T}
+    iszero(multiplier) && return zero(T)
+    diff = logccdf(dist, lower) - logccdf(dist, upper)
+    return isnan(diff) ? zero(T) : multiplier * diff
 end
 
 @doc "

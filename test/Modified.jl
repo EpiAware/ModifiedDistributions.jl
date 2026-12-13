@@ -977,3 +977,44 @@ end
     @test all(isfinite, g32)
     @test g32 ≈ ForwardDiff.gradient(f_quad_ln, θ_ln) rtol = 1.0e-4
 end
+
+@testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete rejection" begin
+    using ModifiedDistributions, Distributions, EpiAwareADTools, ForwardDiff
+
+    # A zero-multiplier segment wholly past the support edge adds no hazard.
+    @test !isnan(logccdf(gate(Weibull(1.5, 2.0), 1.0, 3.0), 1.0e300))
+    @test total_mass(gate(Uniform(0.0, 2.0), 1.0, 3.0)) ≈ 1.0
+    d_bounded = modify(
+        Uniform(0.0, 2.0),
+        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test !isnan(logccdf(d_bounded, 2.0))
+
+    # Integer breaks, breakpoints at the support minimum and a Dual query.
+    g = gate(Exponential(2.0), 1, 3)
+    @test is_defective(g)
+    d_min = modify(
+        Exponential(2.0),
+        piecewise_effect(; breaks = [0.0], multipliers = [1.0, 2.0]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test isfinite(logccdf(d_min, 1.0))
+    @test isfinite(ForwardDiff.derivative(x -> logccdf(d_min, x), 1.0))
+
+    # `primal` strips AD wrappers from a piecewise effect.
+    eff = piecewise_effect(;
+        breaks = ForwardDiff.Dual.([1.0, 3.0], 1.0),
+        multipliers = ForwardDiff.Dual.([1.0, 2.0, 0.5], 1.0)
+    )
+    ep = primal(eff)
+    @test eltype(ep.breaks) === Float64
+    @test eltype(ep.multipliers) === Float64
+
+    # A discrete base is rejected.
+    @test_throws ArgumentError modify(
+        Poisson(3.0),
+        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0]);
+        link = ModifiedDistributions.LogLink
+    )
+end
