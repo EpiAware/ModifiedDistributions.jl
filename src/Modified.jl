@@ -661,11 +661,13 @@ function _bisect_monotone(less_than_target, lo::Real, hi::Real)
     return (lo + hi) / 2
 end
 
-# Quantile of a defective-capable `Modified` law by bracketing its `cdf`
-# (ConvolvedDistributions' `cdf_bracket_quantile`). A `p` above the total mass
-# has no quantile, so it is refused up front rather than bracketed.
+# Quantile of a `Modified` law by bracketing its `cdf` (ConvolvedDistributions'
+# `cdf_bracket_quantile`). A `p` above the total mass has no quantile: the
+# bracket never reaches it, so the cdf at the returned point stays below `p`
+# and the quantile is refused rather than returned.
 function _cdf_quantile(d::Modified, p::Real)
-    p <= occurrence_probability(d) || throw(
+    q = cdf_bracket_quantile(d, p)
+    (isfinite(q) && cdf(d, q) >= p - 1.0e-9) || throw(
         DomainError(
             p,
             "the modified law is defective (sub-stochastic) for this effect " *
@@ -673,7 +675,7 @@ function _cdf_quantile(d::Modified, p::Real)
                 "$(p)-quantile is undefined."
         )
     )
-    return cdf_bracket_quantile(d, p)
+    return q
 end
 
 function _expand_upper_bracket(
