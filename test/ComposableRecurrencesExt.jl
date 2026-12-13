@@ -150,8 +150,9 @@ end
     @test_throws ArgumentError event_convolutions(race; lags = 10)
     @test_throws ArgumentError delay_masses(race, 10)
 
-    # A plain race compiles. Causes that carry their own masses (affine,
-    # weight) are rejected in the same way as thin ones.
+    # A plain race compiles, and so do causes whose wrapper does not change
+    # the occurrence probability (affine, weight); only a thin cause is
+    # rejected, because the race cannot see its scaling.
     @test event_convolutions(
         compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0)); lags = 10
     ) isa NamedTuple
@@ -160,7 +161,7 @@ end
             ModifiedDistributions.weight(Gamma(2.0, 3.0), 2.0),
         )
         wrapped = compete(:death => cause, :recover => Gamma(3.0, 2.0))
-        @test_throws ArgumentError event_convolutions(wrapped; lags = 10)
+        @test event_convolutions(wrapped; lags = 10) isa NamedTuple
     end
 
     # The wrappers still expose the AD hook the race relies on.
