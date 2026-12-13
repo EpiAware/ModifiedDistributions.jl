@@ -38,9 +38,12 @@ end
     nested = thin(affine(thin(g, 0.5); scale = 2.0), 0.4)
     @test delay_masses(nested, 10) ≈ 0.2 .* delay_masses(a, 10)
 
-    # A modified leaf under a thin.
+    # A modified or weighted leaf under a thin.
     m = modify(g, 0.3)
     @test delay_masses(thin(m, 0.5), 10) ≈ 0.5 .* delay_masses(m, 10)
+
+    @test delay_masses(ModifiedDistributions.weight(thin(g, 0.5), 2.0), 10) ≈
+        0.5 .* delay_masses(g, 10)
 
     # No thin: the wrapper matches the generic path.
     @test delay_masses(a, 10) ≈ delay_masses(affine(g; scale = 2.0), 10)
@@ -97,6 +100,12 @@ end
     dm = modify(DiscreteUniform(0, 4), [0.3, -0.2, 0.1, 0.0, 0.0]; link = :logit)
     @test delay_masses(thin(dm, 0.4), 6) ≈ 0.4 .* delay_masses(dm, 6)
 
+
+    # A weight, including a missing one, does not move the masses.
+    @test delay_masses(ModifiedDistributions.weight(Gamma(2.0, 1.0), 2.0), 6) ≈
+        delay_masses(Gamma(2.0, 1.0), 6)
+    @test delay_masses(ModifiedDistributions.weight(Gamma(2.0, 1.0)), 6) ≈
+        delay_masses(Gamma(2.0, 1.0), 6)
 
     # A thin leaf in a Recurrence (lag 1 onwards).
     g = Gamma(2.0, 1.0)
