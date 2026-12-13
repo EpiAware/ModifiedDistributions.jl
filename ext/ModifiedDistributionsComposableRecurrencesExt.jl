@@ -27,7 +27,7 @@ module ModifiedDistributionsComposableRecurrencesExt
 using ComposableRecurrences: ComposableRecurrences
 using Distributions: Distributions, UnivariateDistribution, Univariate,
     Continuous, Discrete
-using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed,
+using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed, Weighted,
     ThinOp, get_dist, get_op, get_scale, get_shift, _thin_factor
 
 # Every op but `thin` lacks a meaning as masses on whole lags, and an affine
