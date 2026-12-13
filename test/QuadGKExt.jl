@@ -97,7 +97,7 @@ end
     @test total < 1
     # A quantile above the total mass is undefined and must throw, not return
     # Inf.
-    @test_throws ArgumentError quantile(d, min(total + 0.3, 0.999))
+    @test_throws DomainError quantile(d, min(total + 0.3, 0.999))
     # A quantile within the mass still resolves.
     q = quantile(d, total / 2)
     @test cdf(d, q) ≈ total / 2 rtol = 1.0e-3

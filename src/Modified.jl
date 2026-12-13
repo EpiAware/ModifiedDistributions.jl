@@ -640,11 +640,12 @@ function _check_invlogccdf_arg(lp::Real)
     return nothing
 end
 
-function _defective_law_error(d::Modified, target_desc::AbstractString)
+function _defective_law_error(d::Modified, val::Real, target_desc::AbstractString)
     kind = d.link === IdentityLink && d.effect isa Real ?
         "this negative additive effect and base" :
         "this effect and base"
-    return ArgumentError(
+    return DomainError(
+        val,
         "the modified law is defective (sub-stochastic) for $(kind): " *
             "$(target_desc). Clamping the hazard can leave a base with a " *
             "non-monotone hazard integrating to less than one."
@@ -661,7 +662,7 @@ function _bisect_monotone(less_than_target, lo::Real, hi::Real)
 end
 
 function _expand_upper_bracket(
-        d::Modified, lo::Real, hi_init::Real, less_than_target,
+        d::Modified, lo::Real, hi_init::Real, less_than_target, val::Real,
         target_desc::AbstractString; max_steps::Int = 200
     )
     maxd = float(maximum(d.dist))
@@ -670,7 +671,7 @@ function _expand_upper_bracket(
         while hi < maxd && less_than_target(hi)
             hi = min(maxd, lo + 2 * (hi - lo))
         end
-        less_than_target(hi) && throw(_defective_law_error(d, target_desc))
+        less_than_target(hi) && throw(_defective_law_error(d, val, target_desc))
         return hi
     end
     hi = max(hi_init, lo + one(lo) / 2)
@@ -683,7 +684,7 @@ function _expand_upper_bracket(
         isfinite(next) || break
         hi = next
     end
-    less_than_target(hi) && throw(_defective_law_error(d, target_desc))
+    less_than_target(hi) && throw(_defective_law_error(d, val, target_desc))
     return hi
 end
 
@@ -840,7 +841,7 @@ A non-negative additive effect only speeds events up, so the modified quantile
 sits between the support minimum and the base quantile. A negative additive
 effect widens the law and can leave it defective (its cdf converges below one);
 when the requested `p` exceeds the total mass the quantile is undefined and this
-throws an `ArgumentError` rather than returning a garbage bracket.
+throws a `DomainError` rather than returning a garbage bracket.
 
 See also: [`cdf`](@ref)
 "
@@ -851,7 +852,7 @@ function quantile(d::_IdentityModified, p::Real)
     p == one(p) && return float(maximum(d))
     lo = float(minimum(d))
     hi = _expand_upper_bracket(
-        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p,
+        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p, p,
         "its total probability mass is below $(p), so the $(p)-quantile is undefined",
     )
     return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
@@ -870,7 +871,7 @@ function invlogccdf(d::_IdentityModified, lp::Real)
     if isinf(lp)
         d.effect < zero(d.effect) && is_defective(d) && throw(
             _defective_law_error(
-                d,
+                d, lp,
                 "its total probability mass is below 1, so -Inf log-survival cannot be reached",
             )
         )
@@ -878,7 +879,7 @@ function invlogccdf(d::_IdentityModified, lp::Real)
     end
     lo = float(minimum(d))
     hi = _expand_upper_bracket(
-        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
+        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp, lp,
         "its log-survival plateaus above $(lp), so invlogccdf is undefined",
     )
     return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
@@ -999,7 +1000,7 @@ function quantile(d::_NumericModified, p::Real)
     p == one(p) && return float(maximum(d))
     lo = float(minimum(d))
     hi = _expand_upper_bracket(
-        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p,
+        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p, p,
         "its total probability mass is below $(p), so the $(p)-quantile is undefined",
     )
     return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
@@ -1018,7 +1019,7 @@ function invlogccdf(d::_NumericModified, lp::Real)
     if isinf(lp)
         is_defective(d) && throw(
             _defective_law_error(
-                d,
+                d, lp,
                 "its total probability mass is below 1, so -Inf log-survival cannot be reached",
             )
         )
@@ -1026,7 +1027,7 @@ function invlogccdf(d::_NumericModified, lp::Real)
     end
     lo = float(minimum(d))
     hi = _expand_upper_bracket(
-        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp,
+        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp, lp,
         "its log-survival plateaus above $(lp), so invlogccdf is undefined",
     )
     return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
@@ -1236,7 +1237,7 @@ end
 # exposes that limiting value as a queryable quantity and `is_defective`
 # reports whether any mass is missing, so a caller can inspect the deficit
 # before issuing a `quantile` query that would otherwise throw (see
-# their defective-law `ArgumentError`s above). The complementary `ccdf`
+# their defective-law `DomainError`s above). The complementary `ccdf`
 # already reports the residual deficit consistently (`ccdf(d, x) -> 1 -
 # occurrence_probability(d)` as `x` grows through the support), since it is the same
 # clamped survival the closed forms and the quadrature extension compute; no
@@ -1336,7 +1337,7 @@ occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(
 # clamped modified law holds. Evaluated exactly at the base's own finite
 # maximum when the support is bounded; otherwise doubled once past a deep
 # base quantile, mirroring the bracket the `quantile` methods already expand
-# to detect a defective law (see their `ArgumentError`s above). A single
+# to detect a defective law (see their `DomainError`s above). A single
 # doubling past `quantile(d.dist, 1 - 1e-12)` is always enough: the deficit
 # left there is already below Float64's resolution near one, so a further
 # doubling cannot change the returned cdf by more than `_DEFECTIVE_TOL`.
