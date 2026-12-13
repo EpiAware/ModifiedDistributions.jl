@@ -14,7 +14,8 @@ using SurvivalDistributions: SurvivalDistributions
 import SurvivalDistributions: cumhazard, hazard, loghazard
 using ModifiedDistributions: Affine, Modified, Transformed, Weighted, get_dist,
     _LogModified, _IdentityModified, _NumericModified, _affine_inv,
-    _base_hazard, _base_loghazard, _mod_hazard
+    _base_hazard, _base_loghazard, _mod_hazard,
+    _PiecewiseModified, _piecewise_segment
 
 function _out_of_support_type(d::Modified, t::Real)
     eff = d.effect
@@ -55,6 +56,24 @@ function loghazard(d::_IdentityModified, t::Real)
     β = d.effect
     hstar = _base_hazard(d.dist, t) + β
     return hstar > zero(hstar) ? log(hstar) : oftype(float(hstar), -Inf)
+end
+
+# Piecewise-constant multiplier: segment i scales the whole base hazard, so the
+# hazard is the active multiplier times the base hazard.
+function hazard(d::_PiecewiseModified, t::Real)
+    if !insupport(d, t)
+        return zero(_out_of_support_type(d, t))
+    end
+    m = d.effect.multipliers[_piecewise_segment(d.effect.breaks, t)]
+    return m * _base_hazard(d.dist, t)
+end
+
+function loghazard(d::_PiecewiseModified, t::Real)
+    if !insupport(d, t)
+        return oftype(zero(_out_of_support_type(d, t)), -Inf)
+    end
+    m = d.effect.multipliers[_piecewise_segment(d.effect.breaks, t)]
+    return m > zero(m) ? log(m) + _base_loghazard(d.dist, t) : oftype(float(m), -Inf)
 end
 
 function hazard(d::_NumericModified, t::Real)
