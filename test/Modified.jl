@@ -817,7 +817,7 @@ end
     @test occurrence_probability(g) ≈ 1 - residual atol = 1.0e-10
 
     # A quantile beyond the total mass is undefined and throws.
-    @test_throws ArgumentError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
+    @test_throws DomainError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
     # Below the total mass it round-trips against the same defective cdf.
     plo = occurrence_probability(g) / 2
     @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
@@ -1151,7 +1151,7 @@ end
     x = invlogccdf(g, log(0.9))
     @test 1.0 <= x <= 3.0
     @test logccdf(g, x) ≈ log(0.9)
-    @test_throws ArgumentError invlogccdf(g, log(0.1))
+    @test_throws DomainError invlogccdf(g, log(0.1))
 
     # rand uses hazard inversion: the proper law's draws are finite.
     xs = rand(MersenneTwister(1), d, 2_000)
@@ -1218,7 +1218,7 @@ end
     @test !any(ismissing, rand(MersenneTwister(1), d, 1_000))
 
     g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
-    @test_throws ArgumentError quantile(g, 1.0)
+    @test_throws DomainError quantile(g, 1.0)
     @test occurrence_probability(gate(Uniform(0.0, 2.0), 3.0, 4.0)) >= 0
 end
 

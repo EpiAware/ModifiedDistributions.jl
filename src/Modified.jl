@@ -1290,7 +1290,7 @@ function invlogccdf(d::_PiecewiseModified, lp::Real)
     end
     throw(
         _defective_law_error(
-            d, "its log-survival plateaus above $(lp), so invlogccdf is undefined"
+            d, lp, "its log-survival plateaus above $(lp), so invlogccdf is undefined"
         )
     )
 end
