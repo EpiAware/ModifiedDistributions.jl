@@ -238,7 +238,7 @@ end
 
 Compute the quantile function (inverse CDF).
 
-See also: [`cdf`](@ref), [`invlogccdf`](@ref)
+See also: [`cdf`](@ref), `invlogccdf`
 "
 quantile(d::Affine, p::Real) = d.scale * quantile(d.dist, p) + d.shift
 

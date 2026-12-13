@@ -565,7 +565,7 @@ end
 
 Compute the log-survival quantile (delegates to the underlying distribution).
 
-See also: [`cdf`](@ref), [`invlogccdf`](@ref)
+See also: [`cdf`](@ref), `invlogccdf`
 "
 function invlogccdf(d::Weighted, lp::Real)
     return _invlogccdf(get_dist(d), lp)
