@@ -777,13 +777,35 @@ function _base_loghazard(dist, u)
     return logpdf(dist, u) - logS
 end
 
-function _numeric_hazard(d::Modified, u::Real)
+# The hazard modification at `u`: a scalar effect broadcast over time, or a
+# callable evaluated at `u`.
+_effect_at(effect, u) = effect isa Function ? effect(u) : effect
+
+# The unclamped modified hazard g⁻¹(g(h(u)) + effect(u)), which can dip below
+# zero (an additive effect pushing the hazard negative); the clamp knots are
+# its sign changes.
+#
+# `LogitLink`'s forward link is `_logit`, which clamps to keep the discrete
+# per-bin path (a genuine probability) finite at a saturated bin. Here the
+# base hazard is a rate in [0, ∞), not a probability, so a value outside
+# (0, 1) is out of domain and must throw rather than silently pin to the
+# clamped constant; `_logit_strict` is the unclamped forward link used only
+# on this continuous numeric path.
+function _raw_mod_hazard(d::Modified, u)
+    link = d.link
     h = _base_hazard(d.dist, u)
-    g = d.link === LogitLink ? _logit_strict : d.link.g
-    eff = d.effect isa Function ? d.effect(u) : d.effect
-    raw = d.link.invlink(g(h) + eff)
+    g = link === LogitLink ? _logit_strict : link.g
+    return link.invlink(g(h) + _effect_at(d.effect, u))
+end
+
+# The modified hazard h*(u) = max(g⁻¹(g(h(u)) + effect(u)), 0), clamped at zero
+# so a rate stays non-negative under any link (an additive effect pushing the
+# hazard negative is the canonical case).
+function _mod_hazard(d::Modified, u)
+    raw = _raw_mod_hazard(d, u)
     return max(raw, zero(raw))
 end
+
 
 # `invlogccdf` of an inner leaf. Distributions defines it only for
 # `UnivariateDistribution`, so a duck-typed leaf (no supertype) falls back to
@@ -1219,8 +1241,8 @@ end
 
 @doc "
 
-Compute the quantile by monotone bisection of the piecewise-constant
-modified cdf.
+Compute the quantile by exact segment-wise inversion of the piecewise-constant
+cumulative hazard (see [`invlogccdf`](@ref)).
 
 A trailing zero multiplier (as [`gate`](@ref) builds) can leave the law
 defective (sub-stochastic); when the requested `p` exceeds the total mass
@@ -1233,8 +1255,7 @@ function quantile(d::_PiecewiseModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
-    p == one(p) && return float(maximum(d))
-    return invlogccdf(d, log1p(-p))
+    return invlogccdf(d, p == one(p) ? oftype(float(p), -Inf) : log1p(-p))
 end
 
 # Exact inversion of the piecewise cumulative hazard: walk the segments
@@ -1278,11 +1299,7 @@ end
 function Base.rand(rng::AbstractRNG, d::_PiecewiseModified)
     return _rand_occurrence(rng, d, occurrence_probability(d))
 end
-function Base.rand(rng::AbstractRNG, d::_PiecewiseModified, n::Int)
-    p_occ = occurrence_probability(d)
-    xs = [_rand_occurrence(rng, d, p_occ) for _ in 1:n]
-    return any(ismissing, xs) ? xs : identity.(xs)
-end
+Base.rand(rng::AbstractRNG, d::_PiecewiseModified, n::Int) = _rand_batch(rng, d, n)
 
 # ============================================================================
 # Shared continuous interface: derive the rest from logccdf / logpdf
@@ -1389,7 +1406,9 @@ end
 # `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
 # `missing`; collect explicitly and narrow back to `Float64` when every draw
 # occurred.
-function Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int)
+Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int) = _rand_batch(rng, d, n)
+
+function _rand_batch(rng::AbstractRNG, d, n::Int)
     p_occ = occurrence_probability(d)
     xs = [_rand_occurrence(rng, d, p_occ) for _ in 1:n]
     return any(ismissing, xs) ? xs : identity.(xs)
@@ -1674,13 +1693,13 @@ occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(
 # back to the same numeric search as any other closed-form-but-possibly-
 # defective path.
 function occurrence_probability(d::_PiecewiseModified)
-    effect = d.effect
-    if last(effect.multipliers) == zero(eltype(effect.multipliers))
-        cap = isempty(effect.breaks) ? float(minimum(d)) :
-            float(last(effect.breaks))
-        return cdf(d, cap)
-    end
-    return _defective_occurrence_probability(d)
+    (; breaks, multipliers) = d.effect
+    # A nonzero trailing multiplier keeps the base hazard running to the end of
+    # the support, so the law is proper; a zero one (as `gate` builds) stops the
+    # hazard after the last breakpoint, leaving the mass the cdf holds there.
+    iszero(last(multipliers)) || return one(float(minimum(d)))
+    cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
+    return max(zero(cap), cdf(d, cap))
 end
 
 # The limiting cdf as x grows without bound: the total probability mass a

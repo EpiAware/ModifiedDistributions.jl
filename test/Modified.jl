@@ -1202,3 +1202,31 @@ end
     @test all(x -> 1.0 <= x <= 3.0, occurred)
     @test length(occurred) / length(xs) ≈ p atol = 0.03
 end
+
+@testitem "Piecewise hazard: a small trailing multiplier is proper, and gate quantile at 1 throws" begin
+    using ModifiedDistributions, Distributions, Random
+
+    d = modify(
+        Weibull(1.5, 2.0),
+        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.01]);
+        link = ModifiedDistributions.LogLink
+    )
+    @test occurrence_probability(d) == 1.0
+    @test !is_defective(d)
+    @test !any(ismissing, rand(MersenneTwister(1), d, 1_000))
+
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    @test_throws ArgumentError quantile(g, 1.0)
+    @test occurrence_probability(gate(Uniform(0.0, 2.0), 3.0, 4.0)) >= 0
+end
+
+@testitem "Defective law: occurred draws follow the conditional cdf" begin
+    using ModifiedDistributions, Distributions, Random
+
+    d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
+    p = occurrence_probability(d)
+    xs = collect(skipmissing(rand(MersenneTwister(7), d, 20_000)))
+    for q in (3.0, 6.0, 12.0)
+        @test mean(xs .<= q) ≈ cdf(d, q) / p atol = 0.02
+    end
+end

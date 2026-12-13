@@ -7,7 +7,7 @@ Releases are documented using Github releases.
 - The `convolve_series` forwarding methods have been removed from the ConvolvedDistributions extension, with no deprecation.
   Count-series convolution with ascertainment (`gain = p`) or cumulative counts (`cumsum(Convolution(...)(x))`) now lives in ComposableRecurrences.jl.
   Modified distributions still serve as convolution components in ConvolvedDistributions.jl.
-- `occurrence_probability` is renamed `occurrence_probability`, matching ComposedDistributions, with no alias.
+- `total_mass` is renamed `occurrence_probability`, matching ComposedDistributions, with no alias.
 - Sampling a defective `Modified` law with `rand` returns `missing` for non-occurrence instead of throwing.
   A batch draw is then a `Vector{Union{Missing, Float64}}`.
 - The minimum supported Julia version is now 1.12.
@@ -18,3 +18,7 @@ Releases are documented using Github releases.
 
 - The cdf family of `affine`, `weight` and `thin` routes through the AD-safe hooks, so `cdf` gradients work as a leaf, inside a composed chain and inside a convolved sum.
 - Duck-typed leaves (no `Distribution` supertype) work in the hazard and quadrature paths.
+- `invlogccdf` is implemented for `Modified` (closed form for the log link, bracketing and bisection otherwise, a support scan for discrete bases), `Affine`, `Weighted` and `Transformed`.
+- `rand` on the log-link and defective-capable paths now uses hazard inversion (`invlogccdf(d, -randexp(rng))`), so the same seed gives different draws than before.
+- A `SurvivalDistributions` extension adds `hazard`, `loghazard` and `cumhazard` for the modifier wrappers without the `pdf / ccdf` cancellation.
+- Inverting a proper law much wider than its base no longer throws: the upper-bracket cap is removed.
