@@ -60,6 +60,7 @@ using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
     ThinOp, get_scale, get_shift, get_weight, get_effect,
     get_link, get_op, get_factor
 import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
+    branch_logdensity,
     set_extra_leaf_params, node_attributes, from_table,
     leaf_mean, leaf_var, instantiate, has_varying
 using ComposedDistributions: Sequential, Parallel, observed_distribution,
@@ -269,38 +270,21 @@ end
 
 # Nested thin layers each carry a factor, so they are keyed by position
 # (`ModifiedDistributions.thin_layer_key`): the outermost is `:thin_1`, and a
-# single layer keeps `:thin`. The inner layers' extras follow the outer one.
+# single layer keeps `:thin`. The factors come from the one accessor,
+# `ModifiedDistributions.thin_factors`, and the other extras of the inner
+# leaf follow them.
 function extra_leaf_params(d::Transformed{<:Any, <:ThinOp})
-    own = (value = get_factor(get_op(d)), support = (0.0, 1.0))
-    inner = extra_leaf_params(get_dist(d))
-    n_inner = _count_thin(inner)
-    n_inner == 0 && return (thin = own,)
-    n = n_inner + 1
-    others = _drop_thin(inner)
-    thins = [
-        ModifiedDistributions.thin_layer_key(i + 1, n) => _thin_entry(inner, i, n_inner)
-            for i in 1:n_inner
-    ]
-    return merge(
-        NamedTuple{(ModifiedDistributions.thin_layer_key(1, n),)}((own,)),
-        NamedTuple(thins), others
-    )
+    factors = ModifiedDistributions.thin_factors(d)
+    n = length(factors)
+    names = ntuple(i -> ModifiedDistributions.thin_layer_key(i, n), n)
+    own = NamedTuple{names}(map(f -> (value = f, support = (0.0, 1.0)), factors))
+    return merge(own, _drop_thin(extra_leaf_params(get_dist(d))))
 end
 
 _is_thin_key(k::Symbol) = k === :thin || startswith(String(k), "thin_")
-_count_thin(extras::NamedTuple) = count(_is_thin_key, keys(extras))
 function _drop_thin(extras::NamedTuple)
     ks = filter(!_is_thin_key, collect(keys(extras)))
     return NamedTuple{Tuple(ks)}(Tuple(extras[k] for k in ks))
-end
-function _thin_entry(extras::NamedTuple, i::Integer, n::Integer)
-    return extras[ModifiedDistributions.thin_layer_key(i, n)]
-end
-
-# The thin entries of `vals` in layer order, outermost first.
-function _thin_values(vals::NamedTuple)
-    n = _count_thin(vals)
-    return [vals[ModifiedDistributions.thin_layer_key(i, n)] for i in 1:n]
 end
 
 # The setter has no peel, so each layer rebuilds itself around the updated
@@ -329,15 +313,34 @@ end
 function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
     op = get_op(d)
     op isa ThinOp || return Transformed(set_extra_leaf_params(get_dist(d), vals), op)
-    thins = _thin_values(vals)
+    n = length(ModifiedDistributions.thin_factors(d))
+    thins = [vals[ModifiedDistributions.thin_layer_key(i, n)] for i in 1:n]
     rest = _drop_thin(vals)
-    m = length(thins) - 1
+    m = n - 1
     inner_keys = ntuple(i -> ModifiedDistributions.thin_layer_key(i, m), m)
     inner_vals = merge(NamedTuple{inner_keys}(Tuple(thins[2:end])), rest)
     inner = m == 0 && isempty(rest) ? get_dist(d) :
         set_extra_leaf_params(get_dist(d), inner_vals)
     return Transformed(inner, ThinOp(first(thins)))
 end
+
+# --- branch_logdensity: the model density, without the likelihood weight ----
+#
+# A `Weighted` law's `logpdf` is `w * logpdf` (a likelihood weight on the
+# record), but its `cdf` and `pdf` are the base's. The one_of nodes (`Compete`,
+# `Resolve`) read a branch's model density through `branch_logdensity`, so the
+# weight is peeled here and the race and mixture quantities ignore it, while the
+# per-record likelihood keeps it. The other wrappers pass the peel through to
+# their inner law on the same change of variables as their `logpdf`.
+branch_logdensity(d::Weighted, t::Real) = branch_logdensity(get_dist(d), t)
+function branch_logdensity(d::Affine{<:Any, <:Real, Continuous}, t::Real)
+    return branch_logdensity(get_dist(d), (t - get_shift(d)) / get_scale(d)) -
+        log(get_scale(d))
+end
+function branch_logdensity(d::Affine{<:Any, <:Real, Discrete}, t::Real)
+    return branch_logdensity(get_dist(d), (t - get_shift(d)) / get_scale(d))
+end
+branch_logdensity(d::Transformed, t::Real) = branch_logdensity(get_dist(d), t)
 
 # --- instantiate / has_varying: resolve a Varying leaf through a modifier ---
 #

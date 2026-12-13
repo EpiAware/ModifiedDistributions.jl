@@ -150,19 +150,15 @@ end
     @test_throws ArgumentError event_convolutions(race; lags = 10)
     @test_throws ArgumentError delay_masses(race, 10)
 
-    # A plain race compiles, and so do causes whose wrapper does not change
-    # the occurrence probability (affine, weight); only a thin cause is
+    # A plain race compiles, and so does an affine cause; only a thin cause is
     # rejected, because the race cannot see its scaling.
     @test event_convolutions(
         compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0)); lags = 10
     ) isa NamedTuple
-    for cause in (
-            affine(Gamma(2.0, 3.0); scale = 2.0),
-            ModifiedDistributions.weight(Gamma(2.0, 3.0), 2.0),
-        )
-        wrapped = compete(:death => cause, :recover => Gamma(3.0, 2.0))
-        @test event_convolutions(wrapped; lags = 10) isa NamedTuple
-    end
+    wrapped = compete(
+        :death => affine(Gamma(2.0, 3.0); scale = 2.0), :recover => Gamma(3.0, 2.0)
+    )
+    @test event_convolutions(wrapped; lags = 10) isa NamedTuple
 
     # The wrappers still expose the AD hook the race relies on.
     for cause in (
@@ -233,4 +229,49 @@ end
 
     # Other wrappers over such a law have no generic masses and say so.
     @test_throws ArgumentError delay_masses(affine(ic; scale = 2.0), 6)
+end
+
+@testitem "A likelihood weight does not change a race or a mixture (branch_logdensity)" begin
+    using ModifiedDistributions, Distributions, Random
+    using ComposedDistributions, CensoredDistributions
+    using ComposedDistributions: branch_logdensity
+
+    # The weight lives in the record likelihood only. A weighted cause races
+    # on its model density, so the race matches a Monte Carlo of the unweighted
+    # laws and the weighted and unweighted races agree.
+    base = Gamma(2.0, 3.0)
+    rec = Gamma(3.0, 2.0)
+    race = compete(:death => weight(base, 2.0), :recover => rec)
+    plain = compete(:death => base, :recover => rec)
+
+    rng = Xoshiro(20261214)
+    n = 400_000
+    td = rand(rng, base, n)
+    tr = rand(rng, rec, n)
+    p_death = count(td .< tr) / n
+    @test probs(race)[1] ≈ p_death atol = 0.004
+    @test collect(probs(race)) ≈ collect(probs(plain))
+    for t in (2.0, 5.0, 10.0)
+        mc = count(min.(td, tr) .<= t) / n
+        @test cdf(race, t) ≈ mc atol = 0.004
+        @test cdf(race, t) ≈ cdf(plain, t)
+    end
+
+    # The model density ignores the weight, through the other wrappers too.
+    @test branch_logdensity(weight(base, 2.0), 4.0) == logpdf(base, 4.0)
+    @test logpdf(weight(base, 2.0), 4.0) != logpdf(base, 4.0)
+    wa = affine(weight(base, 2.0); scale = 2.0, shift = 1.0)
+    @test branch_logdensity(wa, 5.0) ≈ logpdf(affine(base; scale = 2.0, shift = 1.0), 5.0)
+    @test branch_logdensity(thin(weight(base, 2.0), 0.5), 4.0) == logpdf(base, 4.0)
+
+    # A weighted Resolve branch: the marginal density is the branch-probability
+    # mixture of the model densities, and matches the derivative of its cdf.
+    other = Gamma(2.0, 1.5)
+    r = resolve(:a => (weight(base, 2.0), 0.3), :b => other)
+    for t in (1.0, 3.0, 6.0)
+        mixture = 0.3 * pdf(base, t) + 0.7 * pdf(other, t)
+        @test pdf(r, t) ≈ mixture rtol = 1.0e-8
+        h = 1.0e-5
+        @test pdf(r, t) ≈ (cdf(r, t + h) - cdf(r, t - h)) / (2h) rtol = 1.0e-4
+    end
 end
