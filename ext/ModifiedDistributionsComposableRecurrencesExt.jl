@@ -9,14 +9,13 @@
 # `AbstractModifiedDistribution`. ComposableRecurrences already turns any
 # continuous distribution into masses by double interval censoring it, and any
 # discrete one by summing its pmf, reading only `pdf` and the cdf family. A
-# `thin` and a `weight` pass those straight through to the inner distribution,
+# `thin` passes those straight through to the inner distribution,
 # so that generic path never sees a thin factor. Each wrapper therefore takes
 # the generic masses of itself and scales them by the product of every `thin`
 # factor in the nest (`_thin_factor`), whatever sits between the factors.
 #
 # - `thin(d, p)`: the masses of `d`, scaled by `p`; nested wrappers recurse.
-# - `affine`, `modify`, `weight`: the generic path handles them (a `weight` is
-#   a likelihood weight and does not move the masses).
+# - `affine`, `modify`: the generic path handles them.
 # - `cumulative` and other ops: a cumulative sum or an arbitrary function of a
 #   series has no mass meaning, so these throw an informative error.
 #
@@ -27,7 +26,7 @@ module ModifiedDistributionsComposableRecurrencesExt
 using ComposableRecurrences: ComposableRecurrences
 using Distributions: UnivariateDistribution, Univariate, Continuous, Discrete
 using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed,
-    Weighted, ThinOp, get_dist, get_op, get_scale, get_shift, _thin_factor
+    ThinOp, get_dist, get_op, get_scale, get_shift, _thin_factor
 
 # Every op but `thin` lacks a meaning as masses on whole lags, and an affine
 # map of a discrete delay by a non-integer scale or shift moves its mass off the
@@ -56,12 +55,12 @@ end
 _check_ops(d::AbstractModifiedDistribution) = _check_ops(get_dist(d))
 _check_ops(_) = nothing
 
-# The masses before any thin factor. `thin` and `weight` pass `pdf` and the
+# The masses before any thin factor. `thin` passes `pdf` and the
 # cdf family straight through, so recurse into the inner distribution, which
 # honours a leaf's own `delay_masses`; the other wrappers change the density,
 # so they take ComposableRecurrences' generic path (`invoke` avoids recursing
 # back into the method below).
-function _generic_masses(d::Union{Transformed, Weighted}, lags, width)
+function _generic_masses(d::Transformed, lags, width)
     return _generic_masses(get_dist(d), lags, width)
 end
 function _generic_masses(
