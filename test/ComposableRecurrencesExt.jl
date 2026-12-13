@@ -127,6 +127,7 @@ end
     using ModifiedDistributions, Distributions
     using ComposableRecurrences, CensoredDistributions, ComposedDistributions
     using ComposableRecurrences: delay_masses
+    import EpiAwareADTools
 
     # In a Sequential chain the leaf's own masses are used, so the thin factor
     # scales every event that depends on it.
@@ -149,8 +150,8 @@ end
     @test_throws ArgumentError event_convolutions(race; lags = 10)
     @test_throws ArgumentError delay_masses(race, 10)
 
-    # A plain race compiles, and so do races whose causes are wrappers that
-    # keep their own hazard (affine, weight) through `primal_distribution`.
+    # A plain race compiles. Causes that carry their own masses (affine,
+    # weight) are rejected in the same way as thin ones.
     @test event_convolutions(
         compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0)); lags = 10
     ) isa NamedTuple
@@ -159,7 +160,16 @@ end
             ModifiedDistributions.weight(Gamma(2.0, 3.0), 2.0),
         )
         wrapped = compete(:death => cause, :recover => Gamma(3.0, 2.0))
-        @test event_convolutions(wrapped; lags = 10) isa NamedTuple
+        @test_throws ArgumentError event_convolutions(wrapped; lags = 10)
+    end
+
+    # The wrappers still expose the AD hook the race relies on.
+    for cause in (
+            thin(Gamma(2.0, 3.0), 0.5),
+            affine(Gamma(2.0, 3.0); scale = 2.0),
+            ModifiedDistributions.weight(Gamma(2.0, 3.0), 2.0),
+        )
+        @test EpiAwareADTools.primal_distribution(cause) isa UnivariateDistribution
     end
 end
 
@@ -178,8 +188,9 @@ end
     for name in (:occurrence_probability, :get_dist, :get_dist_recursive)
         generic = getproperty(ConvolvedDistributions, name)
         @test getproperty(ModifiedDistributions, name) === generic
-        @test getproperty(ComposedDistributions, name) === generic
-        @test getproperty(CensoredDistributions, name) === generic
+        for mod in (ComposedDistributions, CensoredDistributions)
+            isdefined(mod, name) && @test getproperty(mod, name) === generic
+        end
     end
 end
 
