@@ -371,8 +371,8 @@ end
     d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
     total = cdf(d, 500.0)
     @test 0.0 < total < 1.0
-    @test_throws ArgumentError quantile(d, 0.99)
-    @test_throws ArgumentError quantile(d, min(total + 0.2, 0.999))
+    @test_throws DomainError quantile(d, 0.99)
+    @test_throws DomainError quantile(d, min(total + 0.2, 0.999))
 
     # Below the total mass the quantile is well defined and round-trips against
     # the same clamped cdf.
@@ -817,7 +817,7 @@ end
     @test occurrence_probability(g) ≈ 1 - residual atol = 1.0e-10
 
     # A quantile beyond the total mass is undefined and throws.
-    @test_throws ArgumentError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
+    @test_throws DomainError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
     # Below the total mass it round-trips against the same defective cdf.
     plo = occurrence_probability(g) / 2
     @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
@@ -952,8 +952,8 @@ end
     # Defective laws throw ArgumentError when -lp exceeds limiting total hazard.
     ddef = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
     lim_lp = log(1 - occurrence_probability(ddef))
-    @test_throws ArgumentError invlogccdf(ddef, lim_lp - 0.5)
-    @test_throws ArgumentError invlogccdf(ddef, -Inf)
+    @test_throws DomainError invlogccdf(ddef, lim_lp - 0.5)
+    @test_throws DomainError invlogccdf(ddef, -Inf)
     @test logccdf(ddef, invlogccdf(ddef, lim_lp / 2)) ≈ lim_lp / 2 atol = 1.0e-6
 
     # Numeric path (callable effect) invlogccdf + bounded/defective check.
@@ -963,7 +963,7 @@ end
         @test logccdf(dnum, x) ≈ lp atol = 1.0e-5
     end
     dnum_def = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
-    @test_throws ArgumentError invlogccdf(dnum_def, -2.0)
+    @test_throws DomainError invlogccdf(dnum_def, -2.0)
 
     # Discrete per-bin reporting hazard invlogccdf matches DiscreteNonParametric.
     disc = DiscreteNonParametric(collect(0:4), [0.1, 0.2, 0.3, 0.25, 0.15])
@@ -1151,7 +1151,7 @@ end
     x = invlogccdf(g, log(0.9))
     @test 1.0 <= x <= 3.0
     @test logccdf(g, x) ≈ log(0.9)
-    @test_throws ArgumentError invlogccdf(g, log(0.1))
+    @test_throws DomainError invlogccdf(g, log(0.1))
 
     # rand uses hazard inversion: the proper law's draws are finite.
     xs = rand(MersenneTwister(1), d, 2_000)
@@ -1218,7 +1218,7 @@ end
     @test !any(ismissing, rand(MersenneTwister(1), d, 1_000))
 
     g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
-    @test_throws ArgumentError quantile(g, 1.0)
+    @test_throws DomainError quantile(g, 1.0)
     @test occurrence_probability(gate(Uniform(0.0, 2.0), 3.0, 4.0)) >= 0
 end
 

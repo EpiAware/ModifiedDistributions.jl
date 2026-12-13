@@ -4,6 +4,8 @@ Releases are documented using Github releases.
 
 ### Breaking changes
 
+- `quantile` of a defective `Modified` law at a probability above its total mass now throws a `DomainError` (was an `ArgumentError`).
+  This is the error type ConvolvedDistributions treats as an undefined quantile, so a defective modified law can be a component of a convolution or a competing-risks race.
 - The `convolve_series` forwarding methods have been removed from the ConvolvedDistributions extension, with no deprecation.
   Count-series convolution with ascertainment (`gain = p`) or cumulative counts (`cumsum(Convolution(...)(x))`) now lives in ComposableRecurrences.jl.
   Modified distributions still serve as convolution components in ConvolvedDistributions.jl.
