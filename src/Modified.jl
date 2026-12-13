@@ -733,7 +733,7 @@ A non-negative additive effect only speeds events up, so the modified quantile
 sits between the support minimum and the base quantile. A negative additive
 effect widens the law and can leave it defective (its cdf converges below one);
 when the requested `p` exceeds the total mass the quantile is undefined and this
-throws an `ArgumentError` rather than returning a garbage bracket.
+throws a `DomainError` rather than returning a garbage bracket.
 
 See also: [`cdf`](@ref)
 "
@@ -755,7 +755,8 @@ function quantile(d::_IdentityModified, p::Real)
         hi = min(hicap, lo + 2 * (hi - lo))
     end
     cdf(d, hi) >= p || throw(
-        ArgumentError(
+        DomainError(
+            p,
             "the modified law is defective (sub-stochastic) for this negative " *
                 "additive effect and base: its total probability mass is below " *
                 "$(p), so the $(p)-quantile is undefined. Clamping the early hazard " *
@@ -897,7 +898,8 @@ function quantile(d::_NumericModified, p::Real)
     # A clamped hazard can leave the law defective; a cdf still below `p` after
     # the expansion means `p` exceeds the total mass, so there is no quantile.
     cdf(d, hi) >= p || throw(
-        ArgumentError(
+        DomainError(
+            p,
             "the modified law is defective (sub-stochastic) for this effect " *
                 "and base: its total probability mass is below $(p), so the " *
                 "$(p)-quantile is undefined. A clamped time-varying hazard can " *
@@ -1085,7 +1087,7 @@ end
 # exposes that limiting value as a queryable quantity and `is_defective`
 # reports whether any mass is missing, so a caller can inspect the deficit
 # before issuing a `quantile` query that would otherwise throw (see
-# their defective-law `ArgumentError`s above). The complementary `ccdf`
+# their defective-law `DomainError`s above). The complementary `ccdf`
 # already reports the residual deficit consistently (`ccdf(d, x) -> 1 -
 # occurrence_probability(d)` as `x` grows through the support), since it is the same
 # clamped survival the closed forms and the quadrature extension compute; no
@@ -1185,7 +1187,7 @@ occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(
 # clamped modified law holds. Evaluated exactly at the base's own finite
 # maximum when the support is bounded; otherwise doubled once past a deep
 # base quantile, mirroring the bracket the `quantile` methods already expand
-# to detect a defective law (see their `ArgumentError`s above). A single
+# to detect a defective law (see their `DomainError`s above). A single
 # doubling past `quantile(d.dist, 1 - 1e-12)` is always enough: the deficit
 # left there is already below Float64's resolution near one, so a further
 # doubling cannot change the returned cdf by more than `_DEFECTIVE_TOL`.

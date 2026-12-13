@@ -371,8 +371,8 @@ end
     d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
     total = cdf(d, 500.0)
     @test 0.0 < total < 1.0
-    @test_throws ArgumentError quantile(d, 0.99)
-    @test_throws ArgumentError quantile(d, min(total + 0.2, 0.999))
+    @test_throws DomainError quantile(d, 0.99)
+    @test_throws DomainError quantile(d, min(total + 0.2, 0.999))
 
     # Below the total mass the quantile is well defined and round-trips against
     # the same clamped cdf.
