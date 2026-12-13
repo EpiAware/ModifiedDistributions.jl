@@ -63,5 +63,10 @@ const QA_CONFIG = (
             triggers = ("QuadGK",),
             prefixes = ("ModifiedDistributions", "QuadGK"),
         ),
+        (;
+            name = :ModifiedDistributionsSurvivalDistributionsExt,
+            triggers = ("SurvivalDistributions",),
+            prefixes = ("ModifiedDistributions", "SurvivalDistributions"),
+        ),
     ),
 )

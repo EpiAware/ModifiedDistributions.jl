@@ -563,6 +563,16 @@ end
 
 @doc "
 
+Compute the log-survival quantile (delegates to the underlying distribution).
+
+See also: [`cdf`](@ref), [`invlogccdf`](@ref)
+"
+function invlogccdf(d::Weighted, lp::Real)
+    return _invlogccdf(get_dist(d), lp)
+end
+
+@doc "
+
 Generate a random sample (delegates to underlying distribution).
 
 See also: [`quantile`](@ref)

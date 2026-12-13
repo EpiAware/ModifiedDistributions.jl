@@ -52,6 +52,7 @@ pages = [
             "Enzyme" => "extensions/enzyme.md",
             "Mooncake" => "extensions/mooncake.md",
             "QuadGK" => "extensions/quad-gk.md",
+            "SurvivalDistributions" => "extensions/survival-distributions.md",
         ],
     ],
     "Benchmarks" => [

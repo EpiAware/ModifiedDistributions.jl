@@ -27,7 +27,7 @@ true
 """
 module ModifiedDistributions
 
-using Random: AbstractRNG
+using Random: AbstractRNG, randexp
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
@@ -37,7 +37,7 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
 # `kurtosis`/`entropy` are extended by qualified name in Affine.jl, Weighted.jl
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
-    ccdf, logccdf, quantile, mean, var, sampler,
+    ccdf, logccdf, quantile, invlogccdf, mean, var, sampler,
     loglikelihood
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
@@ -50,7 +50,7 @@ import EpiAwareADTools: primal_distribution
 # `occurrence_probability`) are owned by ConvolvedDistributions; this package
 # adds methods for its wrappers and re-exports the names.
 import ConvolvedDistributions: get_dist, get_dist_recursive, occurrence_probability
-using ConvolvedDistributions: Convolved
+using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe
 

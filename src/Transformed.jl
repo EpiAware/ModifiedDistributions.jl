@@ -190,6 +190,7 @@ end
 for f in (:pdf, :logpdf, :quantile)
     @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
 end
+Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
 # The cdf family goes through the AD-safe hooks so a wrapped Gamma (or any base
 # with AD-safe methods) differentiates under every AD backend.
 for f in (:cdf, :logcdf, :ccdf, :logccdf)
