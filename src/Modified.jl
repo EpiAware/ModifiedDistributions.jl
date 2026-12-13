@@ -652,15 +652,14 @@ function _expand_upper_bracket(
         return hi
     end
     hi = max(hi_init, lo + one(lo) / 2)
-    cap = max(
-        float(quantile(d.dist, 1 - 1.0e-12)),
-        lo + 4 * (hi - lo),
-    )
-    isfinite(cap) || (cap = lo + (hi - lo) * 2.0^20)
+    # No cap: a proper law may be far wider than its base (a strongly negative
+    # effect), so keep doubling until the target is bracketed or the width
+    # overflows; only an exhausted search is reported as defective.
     for _ in 1:max_steps
         less_than_target(hi) || return hi
-        hi >= cap && break
-        hi = min(cap, lo + 2 * (hi - lo))
+        next = lo + 2 * (hi - lo)
+        isfinite(next) || break
+        hi = next
     end
     less_than_target(hi) && throw(_defective_law_error(d, target_desc))
     return hi

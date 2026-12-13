@@ -790,3 +790,28 @@ end
     @test all(isfinite, g32)
     @test g32 ≈ ForwardDiff.gradient(f_quad_ln, θ_ln) rtol = 1.0e-4
 end
+
+@testitem "Modified invlogccdf and rand for proper laws much wider than the base" begin
+    using ModifiedDistributions
+    using Distributions
+    using Random
+
+    # A strongly negative log-link effect and a negative additive effect each
+    # give a proper law with a far heavier tail than the base.
+    d_log = modify(Exponential(2.0), t -> -1.5; link = log)
+    for lp in (-1.0, -10.0, -50.0)
+        t = invlogccdf(d_log, lp)
+        @test isfinite(t)
+        @test logccdf(d_log, t) ≈ lp rtol = 1.0e-6
+    end
+    @test isfinite(quantile(d_log, 1 - 1.0e-6))
+
+    d_id = modify(Exponential(2.0), -0.4; link = identity)
+    for lp in (-1.0, -7.0, -20.0)
+        t = invlogccdf(d_id, lp)
+        @test isfinite(t)
+        @test logccdf(d_id, t) ≈ lp rtol = 1.0e-6
+    end
+    xs = rand(MersenneTwister(1), d_id, 5_000)
+    @test all(isfinite, xs)
+end
