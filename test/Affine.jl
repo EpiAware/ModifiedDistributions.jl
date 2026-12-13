@@ -220,7 +220,8 @@ end
     ys = [2.0, 3.5, 5.0, 8.0]
 
     # Per-point results equal the scalar map, with a stable eltype. A vector
-    # observation on a modifier is per-point (vector result).
+    # observation on a modifier is per-point (vector result), unlike the
+    # Product{Weighted} joint-scalar convention.
     for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
         batched = f(d, ys)
         @test batched ≈ map(y -> f(d, y), ys)

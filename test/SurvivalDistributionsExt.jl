@@ -52,7 +52,7 @@ end
     @test loghazard(dexp, -1.0) == -Inf
     @test cumhazard(dexp, -1.0) == 0.0
 
-    # Affine and Transformed forwarding (continuous includes 1 / scale
+    # Affine, Weighted, and Transformed forwarding (continuous includes 1 / scale
     # Jacobian; discrete does not).
     a = affine(dexp; scale = 2.0, shift = 1.0)
     @test hazard(a, 5.0) ≈ hazard(dexp, 2.0) / 2.0 rtol = 1.0e-12
@@ -63,6 +63,11 @@ end
     @test hazard(adisc, 5.0) ≈ pdf(adisc, 5.0) / ccdf(adisc, 5.0) rtol = 1.0e-12
     @test loghazard(adisc, 5.0) ≈ log(hazard(adisc, 5.0)) rtol = 1.0e-12
     @test cumhazard(adisc, 5.0) ≈ -logccdf(adisc, 5.0) rtol = 1.0e-12
+
+    w = weight(dexp, 3.0)
+    @test hazard(w, 2.0) == hazard(dexp, 2.0)
+    @test loghazard(w, 2.0) == loghazard(dexp, 2.0)
+    @test cumhazard(w, 2.0) == cumhazard(dexp, 2.0)
 
     tr = thin(dexp, 0.4)
     @test hazard(tr, 2.0) == hazard(dexp, 2.0)

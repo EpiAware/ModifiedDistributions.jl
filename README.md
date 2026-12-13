@@ -10,11 +10,11 @@
 | [![cov ForwardDiff](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-reversediff) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-mooncake-forward) |
 <!-- badges:end -->
 
-Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
+Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, likelihood weighting, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
 
 ## Why ModifiedDistributions?
 
-- A model routinely needs "the same delay, but rescaled, thinned, or
+- A model routinely needs "the same delay, but weighted, rescaled, or
   hazard-shifted"; ModifiedDistributions wraps each change as one small,
   composable piece instead of hand-deriving the change-of-variables maths
   each time.
@@ -24,6 +24,8 @@ Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) 
 - Wrappers nest and unwrap cleanly, so a pipeline built from several small
   changes stays inspectable and reversible rather than collapsing into one
   opaque function.
+- Weighting a likelihood is a one-line wrapper instead of an ad hoc
+  `n * logpdf(...)` term scattered through model code.
 - Hazard-scale changes, such as an intervention that shifts risk, have no
   Distributions.jl counterpart and are given here in closed form.
 - The same wrappers apply across ComposedDistributions.jl chains and
@@ -75,16 +77,16 @@ and how modifiers apply across a composed chain.
 
 Distributions.jl already supports affine arithmetic on some distributions (`2.0 * X + 1.0`) by returning a new parameterisation where one exists.
 `affine` instead wraps any univariate distribution with the exact change-of-variables maths, so it works uniformly and keeps the inner distribution recoverable via `get_dist`.
-Likewise `modify` gives hazard-scale transforms that have no Distributions.jl counterpart.
+Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a distribution object that carries its weight, and `modify` gives hazard-scale transforms that have no Distributions.jl counterpart.
 
 ## Related packages
 
 - [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) composes distributions into event-tree chains; a package extension here lets the modifier verbs apply across a chain's observed total, and hosts the leaf protocol that lets a modified leaf compose inside a chain.
 - [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/) sums independent delays; a package extension lets modified distributions serve as convolution components (for count-series convolutions with ascertainment `gain = p` or cumulative counts `cumsum(Convolution(...)(x))`, use [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)).
 - [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
-  Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift or a forward transform) rather than approximating them.
-- [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package, and owns likelihood weighting (`weight`).
-- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified distribution plugs into.
+  Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
+- [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
+- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified or weighted distribution plugs into.
 
 ## Where to learn more
 

@@ -19,6 +19,12 @@
     for d in (conv, diff)
         @test get_dist(d) === d
 
+        wd = weight(d, 4.0)
+        @test wd isa ModifiedDistributions.Weighted
+        @test get_dist(wd) === d
+        @test logpdf(wd, x) ≈ 4.0 * logpdf(d, x)
+        @test pdf(wd, x) ≈ pdf(d, x)
+
         th = thin(d, 0.5)
         @test th isa ModifiedDistributions.Transformed
         @test get_dist(th) === d
@@ -79,10 +85,11 @@ end
     @test pa.scale == 2.0
     @test pa.shift == 1.0
 
-    # Transformed recurses to the inner distribution: the forward op never
-    # moves a quantile, so the primal
+    # Transformed and Weighted recurse to the inner distribution: the
+    # forward op / likelihood weight never moves a quantile, so the primal
     # window component is the wrapped distribution itself.
     @test primal_distribution(thin(g, 0.3)) isa Gamma
+    @test primal_distribution(weight(g, 2.0)) isa Gamma
 
     # Modified rebuilds with the primal base and effect, keeping the link.
     m = modify(g, 0.5)
@@ -199,6 +206,7 @@ end
     conv = convolved(Gamma(2.0, 1.0), LogNormal(0.3, 0.4))
     # The traits route whole-batch evaluation of a wrapped Convolved
     # through its single-solve quadrature methods.
+    @test ModifiedDistributions._has_batched_logpdf(conv)
     @test ModifiedDistributions._has_batched_method(
         Distributions.logpdf, conv
     )
@@ -216,7 +224,7 @@ end
     @test logpdf(d, xs) ≈ map(x -> logpdf(d, x), xs) rtol = 1.0e-3
 end
 
-@testitem "AD-safe forwarding: cdf gradients for affine and thin" begin
+@testitem "AD-safe forwarding: cdf gradients for affine, weight and thin" begin
     using ModifiedDistributions
     using Distributions
     using ConvolvedDistributions
@@ -231,6 +239,7 @@ end
 
     wrappers = (
         "affine" => (g -> affine(g; scale = 1.5, shift = 0.5)),
+        "weight" => (g -> weight(g, 2.0)),
         "thin" => (g -> thin(g, 0.7)),
     )
     θ0 = [2.0, 1.0]
