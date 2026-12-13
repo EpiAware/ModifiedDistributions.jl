@@ -28,7 +28,7 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 # yet registered. Remove this pin once it is.
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "fe6bb14ccb66ef9952381cf93ef035228dd9f2d4"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "00b6168c6beaa70790e46bdd8c9639a8c4f381fa"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b14dc088700b0df3a009defdfd06656b84fa03c7"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "3f655ad56adce15c43d64288c28725676dc8746c"}
 ModifiedDistributions = {path = ".."}
 
