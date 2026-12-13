@@ -102,3 +102,22 @@ end
     @test unwrapped isa AbstractVector
     @test all(c -> c isa Normal, unwrapped)
 end
+
+@testitem "Shared generics: no export clash with ComposedDistributions and CensoredDistributions" begin
+    using Distributions
+    using ModifiedDistributions
+    using ComposedDistributions
+    using CensoredDistributions
+    using EpiAwareADTools
+
+    # With two packages exporting different functions of the same name, using
+    # the name after `using` both raises an ambiguity error. They share the
+    # EpiAwareADTools generics, so each name resolves to one function.
+    @test occurrence_probability(Normal(0, 1)) == 1.0
+    @test get_dist(Normal(0, 1)) isa Normal
+    @test get_dist_recursive(affine(Normal(0, 1); scale = 2.0)) isa Normal
+    @test ModifiedDistributions.occurrence_probability ===
+        EpiAwareADTools.occurrence_probability
+    @test ComposedDistributions.occurrence_probability ===
+        EpiAwareADTools.occurrence_probability
+end
