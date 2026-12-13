@@ -118,28 +118,35 @@ end
     using ComposableRecurrences, CensoredDistributions, ComposedDistributions
     using ComposableRecurrences: delay_masses
 
-    # In a Sequential chain the leaf's own masses are used, so the thin factor
-    # scales every event that depends on it.
-    series = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0, 1.0, 0.0, 0.0]
-    chain = sequential(
-        :onset_admit => thin(Gamma(2.0, 1.0), 0.5), :admit_death => LogNormal(0.5, 0.4)
-    )
-    plain = sequential(
-        :onset_admit => Gamma(2.0, 1.0), :admit_death => LogNormal(0.5, 0.4)
-    )
-    ops = event_convolutions(chain; lags = 10)
-    ops_plain = event_convolutions(plain; lags = 10)
-    for ev in keys(ops)
-        @test ops[ev](series) ≈ 0.5 .* ops_plain[ev](series)
+    # `event_convolutions` is the ComposedDistributions tree -> ComposableRecurrences
+    # seam (ComposedDistributions#412). Run the checks once the installed
+    # ComposedDistributions provides it; the other tests here do not need it.
+    if !isdefined(ComposedDistributions, :event_convolutions)
+        @info "ComposedDistributions has no event_convolutions yet; skipping the tree checks"
+    else
+        # In a Sequential chain the leaf's own masses are used, so the thin factor
+        # scales every event that depends on it.
+        series = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0, 1.0, 0.0, 0.0]
+        chain = sequential(
+            :onset_admit => thin(Gamma(2.0, 1.0), 0.5), :admit_death => LogNormal(0.5, 0.4)
+        )
+        plain = sequential(
+            :onset_admit => Gamma(2.0, 1.0), :admit_death => LogNormal(0.5, 0.4)
+        )
+        ops = event_convolutions(chain; lags = 10)
+        ops_plain = event_convolutions(plain; lags = 10)
+        for ev in keys(ops)
+            @test ops[ev](series) ≈ 0.5 .* ops_plain[ev](series)
+        end
+
+        # A Compete cause whose type has its own masses (thin) carries a scaling
+        # the race cannot see, so it is rejected rather than silently unscaled.
+        race = compete(:death => thin(Gamma(2.0, 3.0), 0.5), :recover => Gamma(3.0, 2.0))
+        @test_throws ArgumentError event_convolutions(race; lags = 10)
+        @test_throws ArgumentError delay_masses(race, 10)
+
+        # The same race without the thin cause compiles.
+        ok = compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0))
+        @test event_convolutions(ok; lags = 10) isa NamedTuple
     end
-
-    # A Compete cause whose type has its own masses (thin) carries a scaling
-    # the race cannot see, so it is rejected rather than silently unscaled.
-    race = compete(:death => thin(Gamma(2.0, 3.0), 0.5), :recover => Gamma(3.0, 2.0))
-    @test_throws ArgumentError event_convolutions(race; lags = 10)
-    @test_throws ArgumentError delay_masses(race, 10)
-
-    # The same race without the thin cause compiles.
-    ok = compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0))
-    @test event_convolutions(ok; lags = 10) isa NamedTuple
 end

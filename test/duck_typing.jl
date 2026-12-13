@@ -94,7 +94,7 @@
     Distributions.entropy(d::_DuckDiscreteUnif) = log(d.n + 1)
 end
 
-@testitem "Duck continuous leaf: Affine, Weighted, Transformed, Modified" setup = [
+@testitem "Duck continuous leaf: Affine, Transformed, Modified" setup = [
     DuckDistFixtures,
 ] begin
     using ModifiedDistributions, Distributions, Random, Test
@@ -121,27 +121,6 @@ end
     @test var(ad) ≈ var(ar)
     @test entropy(ad) ≈ entropy(ar)
     @test rand(MersenneTwister(1), ad, 5) isa Vector{Float64}
-
-    # Weighted (scalar, zero, missing, nothing, vector, heterogeneity)
-    wd = @inferred weight(duck, 2.5)
-    wr = weight(ref, 2.5)
-    @test logpdf(wd, 2.0) ≈ logpdf(wr, 2.0)
-    @test logpdf(wd, [1.5, 2.0, 2.5]) ≈ logpdf(wr, [1.5, 2.0, 2.5])
-    @test logpdf(weight(duck, 0.0), 2.0) == -Inf
-    @test logpdf(weight(duck), (value = 2.0, weight = 3.0)) ≈ 3.0 * logpdf(ref, 2.0)
-    @test logpdf(weight(duck), 2.0) == -Inf
-    @test weight(duck, nothing) === duck
-    @test eltype(wd) === Float64
-    @test rand(MersenneTwister(2), wd, 4) isa Vector{Float64}
-
-    wvec = weight(duck, [1.0, 2.0])
-    @test logpdf(wvec, [1.5, 2.5]) ≈ logpdf(weight(ref, [1.0, 2.0]), [1.5, 2.5])
-    wmix = weight([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0])
-    @test logpdf(wmix, [1.5, 3.0]) ≈
-        logpdf(ref, 1.5) + 3.0 * logpdf(Uniform(2.0, 5.0), 3.0)
-    wmiss = weight([duck, _DuckUniform(2.0, 5.0)])
-    @test logpdf(wmiss, (values = [1.5, 3.0], weights = [2.0, 0.5])) ≈
-        2.0 * logpdf(ref, 1.5) + 0.5 * logpdf(Uniform(2.0, 5.0), 3.0)
 
     # Transformed (thin, cumulative, series_transform)
     td = @inferred thin(duck, 0.4)
@@ -178,15 +157,15 @@ end
 
     # TestUtils conformance on duck-wrapped leaves
     for (label, m) in (
-            ("duck affine", ad), ("duck weight", wd),
+            ("duck affine", ad),
             ("duck thin", td), ("duck cumulative", cd), ("duck modify", md_log),
         )
         ts = test_modified_interface(m; name = label, x = 2.5)
         @test ts isa Test.AbstractTestSet
     end
     ts_rt = test_modified_interface(
-        wd; name = "duck roundtrip", x = 2.0,
-        roundtrip = (get_dist, (w, inner) -> weight(inner, w.weight))
+        td; name = "duck roundtrip", x = 2.0,
+        roundtrip = (get_dist, (t, inner) -> thin(inner, 0.4))
     )
     @test ts_rt isa Test.AbstractTestSet
 end
@@ -218,8 +197,8 @@ end
 ] begin
     using ModifiedDistributions, Distributions, ForwardDiff
 
-    # Scalar and parametric duck leaves differentiate cleanly through affine,
-    # weight, and modify.
+    # Scalar and parametric duck leaves differentiate cleanly through affine
+    # and modify.
     g_affine = ForwardDiff.gradient(
         θ -> logpdf(
             affine(_DuckUniform(θ[1], θ[2]); scale = θ[3], shift = 0.5),
@@ -235,11 +214,6 @@ end
         [1.0, 3.0, 2.0]
     )
     @test g_affine ≈ g_affine_ref
-
-    g_weight = ForwardDiff.gradient(
-        w -> logpdf(weight(_DuckUniform(1.0, 3.0), w[1]), 2.0), [2.5]
-    )
-    @test g_weight ≈ [logpdf(Uniform(1.0, 3.0), 2.0)]
 
     g_mod = ForwardDiff.gradient(
         β -> logpdf(modify(_DuckExp(0.5), β[1]), 2.0), [0.3]
@@ -268,13 +242,6 @@ end
     @test logpdf(ad, 3.0) ≈ logpdf(affine(ref; scale = 2.0, shift = 1.0), 3.0)
     @test logpdf(ad, 2.0) == -Inf
     @test entropy(ad) ≈ entropy(duck)
-
-    wd = @inferred weight(duck, 2.0)
-    @test Distributions.value_support(typeof(wd)) === Discrete
-    @test eltype(wd) === Int
-    @test rand(MersenneTwister(5), wd, 5) isa Vector{Int}
-    @test !insupport(wd, 1.5)
-    @test insupport(wd, 2)
 
     td = @inferred thin(duck, 0.5)
     @test Distributions.value_support(typeof(td)) === Discrete
@@ -305,15 +272,11 @@ end
 
     for bad in (2.0, 3, [1.0, 2.0])
         @test_throws ArgumentError affine(bad; scale = 2.0)
-        @test_throws ArgumentError weight(bad, 2.0)
-        @test_throws ArgumentError weight(bad)
         @test_throws ArgumentError thin(bad, 0.5)
         @test_throws ArgumentError cumulative(bad)
         @test_throws ArgumentError series_transform(bad, identity)
         @test_throws ArgumentError modify(bad, 0.5)
     end
-    @test_throws ArgumentError weight([1.0, 2.0], [1.0, 1.0])
-    @test_throws ArgumentError weight([1.0, 2.0])
 end
 
 @testitem "modify rejects base distributions with abstract ValueSupport" begin

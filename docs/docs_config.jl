@@ -17,7 +17,6 @@
 # registration. Re-add it here and in `pages.jl` once LoweredDistributions
 # registers.
 const LIGHT_TUTORIALS = [
-    "weighted-likelihoods.jl",
     "modifier-pipeline.jl",
     "composed-chains.jl",
     "convolved-modifiers.jl",
@@ -33,7 +32,6 @@ const TUTORIALS_SUBDIR = "tutorials"
 
 # Managed `docs/pages.jl` Diátaxis navigation entries.
 const TUTORIALS = [
-    "Weighted likelihoods" => "weighted-likelihoods.md",
     "A modifier pipeline" => "modifier-pipeline.md",
     "Modifiers across composed chains" => "composed-chains.md",
     "Convolving modified distributions" => "convolved-modifiers.md",

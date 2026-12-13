@@ -2,12 +2,12 @@
 #
 # `get_dist` (get_dist.jl) exposes the inner distribution every modifier
 # wraps; these expose the modification data each leaf carries — the affine
-# pair, the likelihood weight, the hazard effect/link, and the forward op. A
+# pair, the hazard effect/link, and the forward op. A
 # downstream package (notably ComposedDistributions' modifier extension, which
 # peels and rebuilds leaves) reads these instead of reaching struct fields, so
 # a field rename here does not silently break it (#61). The `get_` prefix
 # mirrors `get_dist`; the names avoid the constructor verbs (`affine`,
-# `weight`, `thin`, `cumulative`, `modify`). Public but not exported, matching
+# `thin`, `cumulative`, `modify`). Public but not exported, matching
 # the wrapper types (see public.jl).
 
 @doc "
@@ -61,30 +61,6 @@ ModifiedDistributions.get_shift(d)
 - [`get_scale`](@ref): the multiplicative scale.
 "
 get_shift(d::Affine) = d.shift
-
-@doc "
-
-Return the likelihood weight of a [`Weighted`](@ref) distribution.
-
-The weight the wrapper applies to `logpdf`. It is a real value, or `missing`
-when the weight is supplied at observation time (see [`weight`](@ref)).
-
-# Arguments
-- `d`: a [`Weighted`](@ref) distribution.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = weight(Normal(2.0, 1.0), 10.0)
-ModifiedDistributions.get_weight(d)
-
-# output
-
-10.0
-```
-"
-get_weight(d::Weighted) = d.weight
 
 @doc "
 
