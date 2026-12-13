@@ -498,7 +498,7 @@ See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_LogModified, x::Real)
     θ = exp(d.effect)
-    return θ * logccdf(d.dist, x)
+    return θ * logccdf_ad_safe(d.dist, x)
 end
 
 @doc "
@@ -568,7 +568,7 @@ end
 # since ∫ h du = ΔH = -Δ logccdf. The clamp knots (where h(u) = -β) partition
 # [m, t] into clamped (contribution 0) and active panels. Clamping away early
 # hazard can leave a base with a non-monotone hazard sub-stochastic (the law is
-# defective), which `quantile`/`rand` guard.
+# defective), which `quantile` guards.
 
 const _IdentityModified = Modified{
     <:Any, <:Real, typeof(IdentityLink), Continuous,
@@ -1010,11 +1010,31 @@ function invlogccdf(d::_NumericModified, lp::Real)
     return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
 end
 
-function Base.rand(rng::AbstractRNG, d::_IdentityModified)
-    return invlogccdf(d, -randexp(rng))
+# Sampling a defective law: with probability `1 - occurrence_probability(d)` the
+# event never occurs, which is reported as `missing` (aligned with
+# ComposedDistributions) rather than an error. A proper law always returns a
+# number.
+const _DefectiveCapable = Union{_IdentityModified, _NumericModified}
+
+function Base.rand(rng::AbstractRNG, d::_DefectiveCapable)
+    return _rand_occurrence(rng, d, occurrence_probability(d))
 end
-function Base.rand(rng::AbstractRNG, d::_NumericModified)
-    return invlogccdf(d, -randexp(rng))
+
+# Hazard inversion: draw a log-survival level `-Exp(1)` and invert it; a level
+# below the residual survival `1 - p_occ` is never reached, so the event does
+# not occur.
+function _rand_occurrence(rng::AbstractRNG, d, p_occ)
+    lp = -randexp(rng)
+    return lp > log1p(-p_occ) ? invlogccdf(d, lp) : missing
+end
+
+# `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
+# `missing`; collect explicitly and narrow back to `Float64` when every draw
+# occurred.
+function Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int)
+    p_occ = occurrence_probability(d)
+    xs = [_rand_occurrence(rng, d, p_occ) for _ in 1:n]
+    return any(ismissing, xs) ? xs : identity.(xs)
 end
 
 # ============================================================================
@@ -1182,26 +1202,26 @@ for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
 end
 
 # ============================================================================
-# Sub-stochastic laws: total_mass and is_defective (#107)
+# Sub-stochastic laws: occurrence_probability and is_defective (#107)
 # ============================================================================
 #
 # A negative additive-hazard effect (the identity-link clamped closed form)
 # or a clamped numeric cumulative-hazard modification can leave part of the
 # base's probability mass escaping past the support: the modified law is
-# sub-stochastic, its `cdf` converging to a value below one. `total_mass`
+# sub-stochastic, its `cdf` converging to a value below one. `occurrence_probability`
 # exposes that limiting value as a queryable quantity and `is_defective`
 # reports whether any mass is missing, so a caller can inspect the deficit
-# before issuing a `quantile`/`rand` query that would otherwise throw (see
+# before issuing a `quantile` query that would otherwise throw (see
 # their defective-law `ArgumentError`s above). The complementary `ccdf`
 # already reports the residual deficit consistently (`ccdf(d, x) -> 1 -
-# total_mass(d)` as `x` grows through the support), since it is the same
+# occurrence_probability(d)` as `x` grows through the support), since it is the same
 # clamped survival the closed forms and the quadrature extension compute; no
 # separate bookkeeping is needed.
 #
 # Scope: defined for `Modified` only. The other modifier leaves (`Affine`,
 # `Weighted`, `Transformed`) are either a reparameterisation or logpdf-
 # transparent and never introduce a deficit of their own; peeling
-# `total_mass` through a modifier stack (e.g. a `weight`-wrapped `Modified`)
+# `occurrence_probability` through a modifier stack (e.g. a `weight`-wrapped `Modified`)
 # is left to the cross-org defective-law epic (ComposedDistributions#252)
 # alongside its general accessor surface, rather than guessed here.
 
@@ -1215,7 +1235,12 @@ Return the total probability mass a [`Modified`](@ref) law holds.
 negative additive-hazard effect (or a clamped numeric hazard modification) has
 left part of the base's mass escaping past the support. The complementary
 `ccdf` reports the residual deficit consistently: `ccdf(d, x)` converges to
-`1 - total_mass(d)` as `x` grows through the support.
+`1 - occurrence_probability(d)` as `x` grows through the support.
+Sampling a defective law with `rand(rng, d)` returns `missing` with that
+probability, and a batch `rand(rng, d, n)` is then a
+`Vector{Union{Missing, Float64}}`.
+The in-place `rand!` and the `dims` forms of `rand` keep Distributions'
+`Vector{eltype}` path and do not accept `missing`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
@@ -1225,7 +1250,7 @@ left part of the base's mass escaping past the support. The complementary
 using ModifiedDistributions, Distributions
 
 d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
-total_mass(d) < 1
+occurrence_probability(d) < 1
 
 # output
 
@@ -1235,13 +1260,13 @@ true
 # See also
 - [`is_defective`](@ref): whether any mass is missing.
 "
-function total_mass end
+function occurrence_probability end
 
 @doc "
 
 Report whether a [`Modified`](@ref) law is sub-stochastic (defective).
 
-`true` when [`total_mass`](@ref)`(d) < 1`.
+`true` when [`occurrence_probability`](@ref)`(d) < 1`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
@@ -1259,29 +1284,29 @@ false
 ```
 
 # See also
-- [`total_mass`](@ref): the mass the law actually holds.
+- [`occurrence_probability`](@ref): the mass the law actually holds.
 "
-is_defective(d::Modified) = total_mass(d) < 1 - _DEFECTIVE_TOL
+is_defective(d::Modified) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
 
 # Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so S*(∞) = 0
 # whenever the base survival vanishes. Never defective.
-total_mass(::_LogModified) = 1.0
+occurrence_probability(::_LogModified) = 1.0
 
 # Additive hazards (identity link): a non-negative effect only adds hazard, so
 # S*(∞) = 0 as for the base. Never defective. A negative effect clamps the
-# hazard and can leave mass beyond the support (see `_defective_total_mass`).
-function total_mass(d::_IdentityModified)
+# hazard and can leave mass beyond the support (see `_defective_occurrence_probability`).
+function occurrence_probability(d::_IdentityModified)
     β = d.effect
-    return β >= zero(β) ? 1.0 : _defective_total_mass(d)
+    return β >= zero(β) ? 1.0 : _defective_occurrence_probability(d)
 end
 
 # Discrete per-bin reporting hazard: the final-bin hazard is pinned to one,
 # so the reconstructed PMF always sums to one. Never defective.
-total_mass(::_DiscreteModified) = 1.0
+occurrence_probability(::_DiscreteModified) = 1.0
 
 # Numeric cumulative-hazard path (callable/general-link effect): a clamped
 # hazard can likewise leave escaping mass, so it is searched the same way.
-total_mass(d::_NumericModified) = _defective_total_mass(d)
+occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(d)
 
 # The limiting cdf as x grows without bound: the total probability mass a
 # clamped modified law holds. Evaluated exactly at the base's own finite
@@ -1291,10 +1316,14 @@ total_mass(d::_NumericModified) = _defective_total_mass(d)
 # doubling past `quantile(d.dist, 1 - 1e-12)` is always enough: the deficit
 # left there is already below Float64's resolution near one, so a further
 # doubling cannot change the returned cdf by more than `_DEFECTIVE_TOL`.
-function _defective_total_mass(d)
+function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     lo = float(minimum(d))
     hi = max(float(quantile(d.dist, 1 - 1.0e-12)), lo + one(lo))
     return cdf(d, lo + 2 * (hi - lo))
 end
+
+# `Modified` wraps its base, so a `thin` beneath it is peeled too (see
+# `_thin_factor` in Transformed.jl).
+_thin_factor(d::Modified) = _thin_factor(get_dist(d))

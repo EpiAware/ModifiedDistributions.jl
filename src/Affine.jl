@@ -121,7 +121,7 @@ Compute the cumulative distribution function.
 
 See also: [`logcdf`](@ref), [`quantile`](@ref)
 "
-cdf(d::Affine, y::Real) = cdf(d.dist, _affine_inv(d, y))
+cdf(d::Affine, y::Real) = cdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -129,7 +129,7 @@ Compute the log cumulative distribution function.
 
 See also: [`cdf`](@ref)
 "
-logcdf(d::Affine, y::Real) = logcdf(d.dist, _affine_inv(d, y))
+logcdf(d::Affine, y::Real) = logcdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -138,7 +138,7 @@ variables (avoids the `1 - cdf` fallback, keeping precision in the upper tail).
 
 See also: [`cdf`](@ref), [`logccdf`](@ref)
 "
-ccdf(d::Affine, y::Real) = ccdf(d.dist, _affine_inv(d, y))
+ccdf(d::Affine, y::Real) = ccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -146,7 +146,7 @@ Compute the log complementary cumulative distribution function.
 
 See also: [`ccdf`](@ref)
 "
-logccdf(d::Affine, y::Real) = logccdf(d.dist, _affine_inv(d, y))
+logccdf(d::Affine, y::Real) = logccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 # Batched observations. A vector observation on a modifier is per-point (the
 # result is a vector), unlike the Product{Weighted} joint-scalar convention.

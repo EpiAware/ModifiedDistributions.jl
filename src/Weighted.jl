@@ -490,7 +490,7 @@ distribution).
 See also: [`logcdf`](@ref)
 "
 function cdf(d::Weighted, x::Real)
-    return cdf(get_dist(d), x)
+    return cdf_ad_safe(get_dist(d), x)
 end
 
 @doc "
@@ -501,7 +501,7 @@ distribution).
 See also: [`cdf`](@ref)
 "
 function logcdf(d::Weighted, x::Real)
-    return logcdf(get_dist(d), x)
+    return logcdf_ad_safe(get_dist(d), x)
 end
 
 @doc "
@@ -512,7 +512,7 @@ underlying distribution).
 See also: [`cdf`](@ref)
 "
 function ccdf(d::Weighted, x::Real)
-    return ccdf(get_dist(d), x)
+    return ccdf_ad_safe(get_dist(d), x)
 end
 
 @doc "
@@ -523,7 +523,7 @@ underlying distribution).
 See also: [`logcdf`](@ref)
 "
 function logccdf(d::Weighted, x::Real)
-    return logccdf(get_dist(d), x)
+    return logccdf_ad_safe(get_dist(d), x)
 end
 
 # Vector observations delegate the whole batch to the base distribution
