@@ -1,24 +1,15 @@
-@testitem "Convolved extension: loads and verbs need no new methods" begin
+@testitem "Convolved distributions: modifier verbs need no new methods" begin
     using Distributions
     using ConvolvedDistributions
 
-    # The extension loads once ConvolvedDistributions is present.
-    @test Base.get_extension(
-        ModifiedDistributions,
-        :ModifiedDistributionsConvolvedDistributionsExt
-    ) !== nothing
-
     # Convolved / Difference are combined distributions, not modifiers, so
-    # the modifier verbs need no new methods: both are univariate, the
-    # constructors accept them directly, and `get_dist`'s default identity
-    # is correct (there is nothing to unwrap).
+    # the modifier verbs need no new methods: both are univariate and the
+    # constructors accept them directly.
     conv = convolved(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     diff = difference(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     x = 3.0
 
     for d in (conv, diff)
-        @test get_dist(d) === d
-
         wd = weight(d, 4.0)
         @test wd isa ModifiedDistributions.Weighted
         @test get_dist(wd) === d
