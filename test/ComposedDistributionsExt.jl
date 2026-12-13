@@ -338,9 +338,14 @@ end
     # CD's table reader passes to the innermost leaf's constructor
     # (`LogNormal(mu, sigma, thin)`), so `compose(table)` cannot rebuild a
     # thinned leaf yet. The value itself round-trips through `update` (tested
-    # below); this marks the ComposedDistributions gap.
+    # below); this marks the ComposedDistributions gap. The fix belongs in
+    # CD's `_build_leaf_from_table` / `_leaf_values`, which should strip the
+    # `extra_leaf_params` keys before calling the inner leaf's `from_table`.
+    # `affine(thin(...))` fails the same way.
     ttree = compose((cases = thin(LogNormal(1.5, 0.4), 0.3),))
     @test_broken compose(composed_to_table(ttree)) == ttree
+    atree = compose((cases = affine(thin(LogNormal(1.5, 0.4), 0.3); scale = 2.0),))
+    @test_broken compose(composed_to_table(atree)) == atree
 end
 
 @testitem "Modified extension: registered with CD's generated codec (#189)" begin
