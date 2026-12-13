@@ -318,10 +318,9 @@ end
         uncertain, update, event, compose, free_leaf
     using ModifiedDistributions: affine, weight, thin, modify
 
-    # The type-level codec hooks (#189, ComposedDistributions#178 PR 4) are
-    # only reachable through `register_leaf_wrapper!`'s registry, populated by
-    # this extension's `__init__` -- confirmed here loaded and correctly
-    # peeling every modifier family through the GENERATED codec
+    # ComposedDistributions 0.2 resolves leaf names at runtime from the
+    # instance-level hooks; confirm every modifier family peels correctly
+    # through the GENERATED codec
     # (`flat_dimension`/`unflatten`/`flatten`/`reconstruct`), not just the
     # runtime `params_table` walk the tests above exercise.
 

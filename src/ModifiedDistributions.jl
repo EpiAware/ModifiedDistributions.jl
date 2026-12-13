@@ -44,7 +44,9 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
-using EpiAwareADTools: primal, primal_distribution, logccdf_ad_safe
+import EpiAwareADTools: primal_distribution, pdf_ad_safe, cdf_ad_safe,
+    logcdf_ad_safe, ccdf_ad_safe, logccdf_ad_safe
+using EpiAwareADTools: primal
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
@@ -85,6 +87,8 @@ include("Modified.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
 include("reporting_hazard.jl")
+# AD-safe hook family for the wrappers (after every wrapper type exists).
+include("ad_safe.jl")
 include("get_dist.jl")
 
 # Public field accessors for the modifier payloads (get_scale/get_shift,

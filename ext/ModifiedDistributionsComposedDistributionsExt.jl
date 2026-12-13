@@ -40,21 +40,7 @@
 # `leaf_var`/`instantiate`/`has_varying`), and `get_dist` is ours. Either way
 # the extension depends on both packages' types, so there is no piracy.
 #
-# 3. The generated flat-vector codec's type-level companion (#189): the
-# instance-level hooks above (`free_leaf`, `extra_leaf_params`, ...) are not
-# enough for CD's `@generated` `unflatten`/`flat_dimension`/`flatten` -- those
-# work from a leaf's TYPE alone, before any instance exists. This extension's
-# `__init__` (bottom of this file) registers the four modifier types with
-# `ComposedDistributions.register_leaf_wrapper!` rather than adding a direct
-# dispatch method to CD's `_leaf_free_type`/`_extra_names_of`: a `@generated`
-# function's generator cannot reliably see such a method if it is added after
-# the generator has already compiled (confirmed Julia semantics gap,
-# ComposedDistributions#188/#189), so CD's registry takes plain data (a
-# type-parameter index, a fixed extra-names tuple) instead, populated at
-# `__init__` time -- before any code outside this package could construct one
-# of these leaf types.
-#
-# 4. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
+# 3. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
 # (read by ModifiedDistributions' own `intensity`) scaled by the reach
 # probability of the tree path leading to it. Function owner is
 # ModifiedDistributions (`effective_intensity`'s base case lives in
@@ -379,43 +365,6 @@ function effective_intensity(tree::AbstractOneOf, path::Tuple)
     child = event(tree, name)
     branch_reach = probs(tree)[name]
     return branch_reach * effective_intensity(child, Base.tail(path))
-end
-
-# --- register with CD's generated-codec type-level registry (#189) ---------
-#
-# `free_index = 1` for all four: each wrapper's inner distribution is its
-# FIRST type parameter (`Affine{D,T,S}`, `Weighted{D,T,S}`, `Transformed{D,
-# Op,S}`, `Modified{D,E,L,S}}` all name it `D` first).
-#
-# `Transformed` needs TWO entries, since whether it owns an extra depends on
-# its `Op` type parameter, mirroring `extra_leaf_params`'s own instance-level
-# short-circuit exactly (a `ThinOp` owns the `:thin` factor and does not
-# forward to the inner delay's own extras; every other op -- `CumulativeOp`,
-# a bare callable -- owns none and peels through). The general case is
-# registered FIRST and the `ThinOp` case LAST, so the more specific pattern is
-# checked first (`register_leaf_wrapper!`'s "later registration wins"
-# contract).
-#
-# Called from `__init__`, not at module top level: `__init__` runs once this
-# extension is actually activated (both packages loaded), which is exactly
-# when CD's registry needs to be populated -- strictly before any code
-# outside this package could construct one of these leaf types (see
-# `register_leaf_wrapper!`'s docstring in ComposedDistributions for why that
-# ordering rules out the world-age hazard #189 describes).
-function __init__()
-    # ComposedDistributions 0.2 resolves leaf names at runtime from the
-    # instance-level hooks and no longer has a type-level registry.
-    isdefined(ComposedDistributions, :register_leaf_wrapper!) || return nothing
-    register_leaf_wrapper! = ComposedDistributions.register_leaf_wrapper!
-    register_leaf_wrapper!(Affine; free_index = 1)
-    register_leaf_wrapper!(Weighted; free_index = 1)
-    register_leaf_wrapper!(Modified; free_index = 1)
-    register_leaf_wrapper!(Transformed; free_index = 1)
-    register_leaf_wrapper!(
-        Transformed{D, <:ThinOp, S} where {D, S};
-        free_index = 1, extra_names = (:thin,)
-    )
-    return nothing
 end
 
 end # module
