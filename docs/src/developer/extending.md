@@ -7,14 +7,16 @@ This page describes the pattern the built-in modifiers follow, using them as wor
 
 1. **A wrapper struct** subtyping `UnivariateDistribution`, holding the inner distribution plus the modifier's parameters.
    Validate parameters in an inner constructor — see `Affine`'s positive-scale check in [`src/Affine.jl`](https://github.com/EpiAware/ModifiedDistributions.jl/blob/main/src/Affine.jl).
-2. **A lowercase constructor verb** (`affine`, `weight`, `thin`, `modify`) as the user-facing entry point.
-   If an "absent" parameter is meaningful, add a `::Nothing` passthrough method returning the distribution unchanged, as `weight(d, nothing)` and `thin(d, nothing)` do.
+2. **A lowercase constructor verb** (`affine`, `thin`, `modify`) as the user-facing entry point.
+   If an "absent" parameter is meaningful, add a `::Nothing` passthrough method returning the distribution unchanged, as `thin(d, nothing)` and `modify(d, nothing)` do.
 3. **A `get_dist` method** exposing the inner distribution, one line:
 
    ```julia
+   import ModifiedDistributions: get_dist  # the EpiAwareADTools generic, re-exported here
    get_dist(d::MyWrapper) = d.dist
    ```
 
+   Import the function before adding the method; a bare definition in your own module would create a new function instead.
    This joins your wrapper to the unwrap protocol, so `get_dist_recursive` and downstream tooling work without knowing your type.
 
 ## Delegation
@@ -29,7 +31,7 @@ for f in (:minimum, :maximum, :mean, :var, :std, :mode, :median,
 end
 ```
 
-Then override only the methods your modifier actually changes (`logpdf` for a weight, the full change-of-variables set for an affine map).
+Then override only the methods your modifier actually changes (`logpdf`, `cdf` and `ccdf` for a hazard modification, the full change-of-variables set for an affine map).
 Remember `Base.eltype` — without it, batch sampling `rand(rng, d, n)` falls back to `Vector{Any}` and errors.
 
 ## Forward-transform ops

@@ -24,7 +24,6 @@ const TEST_PS = collect(range(0.05, 0.95, length = 20))
 # Include benchmark definitions.
 include("src/baseline.jl")
 include("src/affine.jl")
-include("src/weighted.jl")
 include("src/transformed.jl")
 include("src/modified.jl")
 include("src/ad_gradients.jl")

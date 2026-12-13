@@ -16,8 +16,8 @@
 #    modifier wraps each endpoint and the result is a `Parallel` of the
 #    modified branches with the branch names preserved.
 #
-# 2. A modified leaf (`Affine` / `Weighted` / `Transformed` / `Modified`)
-#    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
+# 2. A modified leaf (`Affine` / `Transformed` / `Modified`)
+#    INSIDE a composed tree. Its modification (scale/shift,
 #    forward transform, hazard effect) is fixed structure, not a free
 #    parameter, so inside a composed tree it must peel like any other leaf
 #    wrapper — `free_leaf` reaches the inner free delay, `rewrap_leaf` rebuilds
@@ -28,16 +28,16 @@
 #    `extra_leaf_params`/`set_extra_leaf_params` hooks as a `:thin` entry,
 #    surfacing as a `:thin` row in `params_table` and round-tripping through
 #    `update`. The modifier payloads are read through our own public accessors
-#    (`get_dist`/`get_scale`/`get_shift`/`get_weight`/`get_effect`/`get_link`/
+#    (`get_dist`/`get_scale`/`get_shift`/`get_effect`/`get_link`/
 #    `get_op`/`get_factor`, #61) rather than struct fields, so a field rename
 #    here cannot silently break this seam.
 #
-# Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
+# Function owner: for direction 1, ModifiedDistributions (`affine` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is
 # ComposedDistributions (`Sequential` / `Parallel`). For direction 2, function
 # owner is ComposedDistributions (`free_leaf`/`rewrap_leaf`/`shared_tag`/
 # `uncertain_specs`/`extra_leaf_params`/`set_extra_leaf_params`/`leaf_mean`/
-# `leaf_var`/`instantiate`/`has_varying`), and `get_dist` is ours. Either way
+# `leaf_var`/`instantiate`/`has_varying`), and `get_dist` is EpiAwareADTools'. Either way
 # the extension depends on both packages' types, so there is no piracy.
 #
 # 3. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
@@ -50,18 +50,18 @@
 # than a new parallel probability concept.
 module ModifiedDistributionsComposedDistributionsExt
 
-import ModifiedDistributions: affine, weight, thin, cumulative,
-    series_transform, modify, get_dist,
+import ModifiedDistributions: affine, thin, cumulative,
+    series_transform, modify,
     effective_intensity, intensity
-using ModifiedDistributions: Affine, Weighted, Transformed, Modified, ThinOp,
-    get_scale, get_shift, get_weight, get_effect,
+using ModifiedDistributions: get_dist, Affine, Transformed, Modified, ThinOp,
+    get_scale, get_shift, get_effect,
     get_link, get_op, get_factor
 import ComposedDistributions: free_leaf, rewrap_leaf, shared_tag,
     uncertain_specs, extra_leaf_params,
     set_extra_leaf_params, leaf_mean, leaf_var,
     instantiate, has_varying
 using ComposedDistributions: Sequential, Parallel, observed_distribution,
-    Shared, AbstractContext
+    AbstractContext
 # Public composer interface for rebuilding a `Parallel` over modified branches:
 # `component_names` reads the ordered branch names, `event` fetches a named
 # branch, and the `parallel` constructor reassembles a `Parallel` from
@@ -78,15 +78,6 @@ using Distributions: mean, var, probs
 # An affine transform of the chain's observed total.
 function affine(d::Sequential; scale::Real = 1, shift::Real = 0)
     return affine(observed_distribution(d); scale, shift)
-end
-
-# A likelihood weight on the chain's observed total. The `nothing` and
-# missing-weight forms mirror the univariate constructors.
-weight(d::Sequential, w::Real) = weight(observed_distribution(d), w)
-weight(d::Sequential) = weight(observed_distribution(d))
-weight(d::Sequential, ::Nothing) = d
-function weight(d::Sequential, weights::AbstractVector{<:Real})
-    return weight(observed_distribution(d), weights)
 end
 
 # Forward-series transforms on the chain's observed total.
@@ -126,27 +117,6 @@ function affine(d::Parallel; scale::Real = 1, shift::Real = 0)
     return _map_branches(b -> affine(b; scale, shift), d)
 end
 
-# A likelihood weight on each branch endpoint. The `nothing` and missing-weight
-# forms mirror the univariate/Sequential constructors.
-weight(d::Parallel, w::Real) = _map_branches(b -> weight(b, w), d)
-weight(d::Parallel) = _map_branches(weight, d)
-weight(d::Parallel, ::Nothing) = d
-# Per-observation weights build a `Product` per branch, which is multivariate
-# and so not a valid `Parallel` branch; the form vectorises a single observed
-# scalar across observations, which a multi-endpoint `Parallel` does not have.
-# Weight the branches individually or collapse to a single endpoint first.
-function weight(d::Parallel, ::AbstractVector{<:Real})
-    throw(
-        ArgumentError(
-            "per-observation weights (a weight vector) are not defined for a " *
-                "Parallel: each branch is an independent endpoint and vector " *
-                "weighting builds a multivariate Product per branch. Weight the " *
-                "branches individually, or collapse to a single observed endpoint " *
-                "first."
-        )
-    )
-end
-
 # Forward-series transforms on each branch endpoint.
 thin(d::Parallel, p::Real) = _map_branches(b -> thin(b, p), d)
 thin(d::Parallel, ::Nothing) = d
@@ -165,7 +135,6 @@ modify(d::Parallel, ::Nothing) = d
 # --- free_leaf: reach the inner free delay through a modifier ---------------
 
 free_leaf(d::Affine) = free_leaf(get_dist(d))
-free_leaf(d::Weighted) = free_leaf(get_dist(d))
 free_leaf(d::Transformed) = free_leaf(get_dist(d))
 free_leaf(d::Modified) = free_leaf(get_dist(d))
 
@@ -176,9 +145,6 @@ function rewrap_leaf(d::Affine, inner)
         rewrap_leaf(get_dist(d), inner);
         scale = get_scale(d), shift = get_shift(d)
     )
-end
-function rewrap_leaf(d::Weighted, inner)
-    return Weighted(rewrap_leaf(get_dist(d), inner), get_weight(d))
 end
 function rewrap_leaf(d::Transformed, inner)
     return Transformed(rewrap_leaf(get_dist(d), inner), get_op(d))
@@ -193,7 +159,6 @@ end
 # --- shared_tag: see a shared tag through a modifier -----------------------
 
 shared_tag(d::Affine) = shared_tag(get_dist(d))
-shared_tag(d::Weighted) = shared_tag(get_dist(d))
 shared_tag(d::Transformed) = shared_tag(get_dist(d))
 shared_tag(d::Modified) = shared_tag(get_dist(d))
 
@@ -204,7 +169,6 @@ shared_tag(d::Modified) = shared_tag(get_dist(d))
 # see through the modifier exactly like the tag protocol does.
 
 uncertain_specs(d::Affine) = uncertain_specs(get_dist(d))
-uncertain_specs(d::Weighted) = uncertain_specs(get_dist(d))
 uncertain_specs(d::Transformed) = uncertain_specs(get_dist(d))
 uncertain_specs(d::Modified) = uncertain_specs(get_dist(d))
 
@@ -214,8 +178,8 @@ uncertain_specs(d::Modified) = uncertain_specs(get_dist(d))
 # delay's — right for the parameter surface, but wrong for a moment when the
 # modifier itself changes the distribution. `Affine` has correct analytic
 # moments (`scale*mean + shift`, `scale^2*var`) and its `rand` honours the
-# transform, so its overall moment must too. `Weighted` / `Transformed`
-# delegate their moments straight to the inner delay, so their free-leaf
+# transform, so its overall moment must too. `Transformed`
+# delegates its moments straight to the inner delay, so their free-leaf
 # moment already agrees — no method needed.
 
 leaf_mean(d::Affine) = mean(d)
@@ -258,11 +222,10 @@ end
 # docstring, and CensoredDistributions' `forward_transform.jl` for the
 # precedent this mirrors). It plugs into the generic extra-parameter protocol
 # as a `:thin` entry on `[0, 1]`. The peel-through modifiers
-# (`Affine`/`Weighted`/`Modified`) forward to their inner delay so a thinned
+# (`Affine`/`Modified`) forward to their inner delay so a thinned
 # leaf still reports its factor underneath any of them.
 
 extra_leaf_params(d::Affine) = extra_leaf_params(get_dist(d))
-extra_leaf_params(d::Weighted) = extra_leaf_params(get_dist(d))
 extra_leaf_params(d::Modified) = extra_leaf_params(get_dist(d))
 function extra_leaf_params(d::Transformed)
     op = get_op(d)
@@ -275,7 +238,6 @@ end
 # from the core's generic `set_extra_leaf_params(leaf, ::NamedTuple{()})` (both
 # would match a modifier with no extras); setting no extras is the identity.
 set_extra_leaf_params(d::Affine, ::NamedTuple{()}) = d
-set_extra_leaf_params(d::Weighted, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Modified, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Transformed, ::NamedTuple{()}) = d
 
@@ -284,9 +246,6 @@ function set_extra_leaf_params(d::Affine, vals::NamedTuple)
         set_extra_leaf_params(get_dist(d), vals);
         scale = get_scale(d), shift = get_shift(d)
     )
-end
-function set_extra_leaf_params(d::Weighted, vals::NamedTuple)
-    return Weighted(set_extra_leaf_params(get_dist(d), vals), get_weight(d))
 end
 function set_extra_leaf_params(d::Modified, vals::NamedTuple)
     return modify(
@@ -300,26 +259,19 @@ function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
         Transformed(set_extra_leaf_params(get_dist(d), vals), op)
 end
 
-# --- get_dist: the composed `Shared` tag is transparent to the unwrap protocol
-
-get_dist(d::Shared) = d.dist
-
 # --- instantiate / has_varying: resolve a Varying leaf through a modifier ---
 #
 # A modifier wrapping a `Varying` leaf must peel through so the inner Varying
 # resolves at a `Context`; without these methods `instantiate` falls to the
 # identity `instantiate(::UnivariateDistribution, ctx) = d`, silently scoring
 # against the reference, and `has_varying` falls to `false`, so the guard
-# never fires. Mirrors the `Shared` descent.
+# never fires. Mirrors the other leaf peels.
 
 function instantiate(d::Affine, ctx::AbstractContext)
     return affine(
         instantiate(get_dist(d), ctx);
         scale = get_scale(d), shift = get_shift(d)
     )
-end
-function instantiate(d::Weighted, ctx::AbstractContext)
-    return Weighted(instantiate(get_dist(d), ctx), get_weight(d))
 end
 function instantiate(d::Transformed, ctx::AbstractContext)
     return Transformed(instantiate(get_dist(d), ctx), get_op(d))
@@ -329,7 +281,6 @@ function instantiate(d::Modified, ctx::AbstractContext)
 end
 
 has_varying(d::Affine) = has_varying(get_dist(d))
-has_varying(d::Weighted) = has_varying(get_dist(d))
 has_varying(d::Transformed) = has_varying(get_dist(d))
 has_varying(d::Modified) = has_varying(get_dist(d))
 

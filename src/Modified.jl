@@ -433,7 +433,7 @@ Return the distribution unmodified when the effect is `nothing`.
 
 This lets callers thread an optional hazard effect through
 `modify(dist, effect)` and pass `nothing` to mean \"no modification\": the
-distribution is returned unchanged, mirroring `weight(dist, nothing)`.
+distribution is returned unchanged.
 
 # Examples
 ```jldoctest
@@ -1217,7 +1217,7 @@ end
 # ============================================================================
 #
 # A vector observation on a modifier is per-point (the result is a vector),
-# unlike the Product{Weighted} joint-scalar convention. The hazard paths
+# unlike a product distribution's joint-scalar convention. The hazard paths
 # evaluate pointwise, so a vector maps the scalar methods.
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     @eval function Distributions.$f(d::Modified, x::AbstractVector{<:Real})
@@ -1243,9 +1243,9 @@ end
 # separate bookkeeping is needed.
 #
 # Scope: defined for `Modified` only. The other modifier leaves (`Affine`,
-# `Weighted`, `Transformed`) are either a reparameterisation or logpdf-
-# transparent and never introduce a deficit of their own; peeling
-# `occurrence_probability` through a modifier stack (e.g. a `weight`-wrapped `Modified`)
+# `Transformed`) are either a reparameterisation or transparent and never
+# introduce a deficit of their own; peeling `occurrence_probability` through a
+# modifier stack (e.g. an `affine`-wrapped `Modified`)
 # is left to the cross-org defective-law epic (ComposedDistributions#252)
 # alongside its general accessor surface, rather than guessed here.
 
@@ -1284,7 +1284,7 @@ true
 # See also
 - [`is_defective`](@ref): whether any mass is missing.
 "
-function occurrence_probability end
+occurrence_probability(::Modified)
 
 @doc "
 
