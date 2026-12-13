@@ -161,7 +161,9 @@ Create a product distribution of weighted distributions, where each
 distribution has its own weight.
 
 A `Product` distribution of `Weighted` distributions suitable for vectorised
-observations with different distributions.
+observations with different distributions. When the distributions have mixed
+value supports (e.g. continuous and discrete) the result is a
+`ProductDistribution` instead; both forms accept the same observations.
 
 # Examples
 ```jldoctest
@@ -230,6 +232,9 @@ weights.
 Useful for creating distributions where weights will be provided at observation
 time. Each distribution uses `missing` as constructor weight, enabling
 observation weight to be used directly.
+Mixed value supports (e.g. `weight([Normal(), Poisson(2.0)])`) give a
+`ProductDistribution` rather than a `Product`; both accept the same
+observations.
 
 # Examples
 ```jldoctest
@@ -341,19 +346,31 @@ end
 
 # Product distribution logpdf methods.
 
-# Product logpdf computation over a vector of `Weighted` components.
-function _logpdf_product(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        values, obs_weights
-    )
-    logpdfs = _weighted_base_logpdfs(d.v, values)
-    constructor_weights = [wd.weight for wd in d.v]
+# A product of `Weighted` components. `product_distribution` returns a
+# `Product` when every component shares one value support and a
+# `ProductDistribution` when the supports are mixed (e.g. a continuous and a
+# discrete law, `weight([Normal(), Poisson(2.0)])`). `ProductDistribution` is
+# not public in Distributions, so it is qualified rather than imported.
+const _WeightedProduct = Union{
+    Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
+    Distributions.ProductDistribution{1, 0, <:AbstractVector{<:Weighted}},
+}
+_weighted_components(d::Product) = d.v
+_weighted_components(d::Distributions.ProductDistribution) = d.dists
+
+# Product logpdf computation over a vector of `Weighted` components. Missing
+# or zero weights give the `-Inf` sentinel, seeded from the base logpdfs so
+# ForwardDiff Duals survive the branch (it is unreachable for an empty
+# product, where `any` is `false`).
+function _logpdf_product(d::_WeightedProduct, values, obs_weights)
+    components = _weighted_components(d)
+    logpdfs = _weighted_base_logpdfs(components, values)
+    constructor_weights = [wd.weight for wd in components]
 
     # Combine weights and compute final result.
     final_weights = combine_weights(constructor_weights, obs_weights)
-    # Missing or zero weights return -Inf.
     if any(ismissing, final_weights) || any(w -> w == 0, final_weights)
-        return -Inf
+        return oftype(float(first(logpdfs)), -Inf)
     end
     return sum(final_weights .* logpdfs)
 end
@@ -395,32 +412,30 @@ end
 
 @doc "
 
-Efficient vectorised log-probability computation for
-Product{<:ValueSupport, <:Weighted} with joint observations.
+Efficient vectorised log-probability computation for a product of
+[`Weighted`](@ref) components with joint observations.
+
+The product may be a `Product` (all components share one value support) or a
+`ProductDistribution` (mixed supports, e.g. `weight([Normal(), Poisson(2.0)])`).
 
 Handles joint observations and weight stacking.
 Expected format: `(values = [...], weights = [...])`.
 
 See also: [`logpdf`](@ref)
 "
-function logpdf(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        obs::NamedTuple{(:values, :weights)}
-    )
+function logpdf(d::_WeightedProduct, obs::NamedTuple{(:values, :weights)})
     return _logpdf_product(d, obs.values, obs.weights)
 end
 
 @doc "
 
-Efficient vectorised log-probability computation for
-Product{<:ValueSupport, <:Weighted} with vector observations.
+Efficient vectorised log-probability computation for a product of
+[`Weighted`](@ref) components (a `Product`, or a `ProductDistribution` when
+the supports are mixed) with vector observations.
 
 See also: [`logpdf`](@ref)
 "
-function logpdf(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        x::AbstractVector{<:Real}
-    )
+function logpdf(d::_WeightedProduct, x::AbstractVector{<:Real})
     return _logpdf_product(d, x, missing)  # No observation weights
 end
 
@@ -459,7 +474,8 @@ end
 
 @doc "
 
-Compute log-likelihood for Product{<:ValueSupport, <:Weighted} with joint
+Compute log-likelihood for a product of [`Weighted`](@ref) components (a
+`Product`, or a `ProductDistribution` when the supports are mixed) with joint
 observations.
 
 Handles joint observations as NamedTuple: `(values = [...], weights = [...])`.
@@ -467,7 +483,7 @@ Handles joint observations as NamedTuple: `(values = [...], weights = [...])`.
 See also: [`logpdf`](@ref)
 "
 function loglikelihood(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
+        d::_WeightedProduct,
         obs::NamedTuple{(:values, :weights)}
     )
     return logpdf(d, obs)
@@ -598,6 +614,26 @@ combinations:
 - `Vector, scalar → [combine_weights(w, scalar) for w in Vector]` (broadcast
   scalar)
 
+# Arguments
+- `constructor_weights`: the weight (or vector of weights) given to
+  [`weight`](@ref), or `missing`.
+- `obs_weight`: the weight supplied with the observation, or `missing`.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+(
+    ModifiedDistributions.combine_weights(2.0, 3.0),
+    ModifiedDistributions.combine_weights(2.0, missing),
+    ModifiedDistributions.combine_weights(missing, missing),
+    ModifiedDistributions.combine_weights([1.0, 2.0], 3.0),
+)
+
+# output
+
+(6.0, 2.0, missing, [3.0, 6.0])
+```
 "
 function combine_weights(::Missing, ::Missing)
     return missing
