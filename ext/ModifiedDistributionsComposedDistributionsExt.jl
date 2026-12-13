@@ -55,6 +55,7 @@ module ModifiedDistributionsComposedDistributionsExt
 import ModifiedDistributions: affine, weight, thin, cumulative,
     series_transform, modify,
     effective_intensity, intensity
+using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
     ThinOp, get_scale, get_shift, get_weight, get_effect,
     get_link, get_op, get_factor
@@ -266,8 +267,40 @@ end
 # parameter, as a `:thin` entry on `[0, 1]`. Every other modifier layer
 # forwards its inner leaf's extras through the `inner_dist` peel above.
 
+# Nested thin layers each carry a factor, so they are keyed by position
+# (`ModifiedDistributions.thin_layer_key`): the outermost is `:thin_1`, and a
+# single layer keeps `:thin`. The inner layers' extras follow the outer one.
 function extra_leaf_params(d::Transformed{<:Any, <:ThinOp})
-    return (thin = (value = get_factor(get_op(d)), support = (0.0, 1.0)),)
+    own = (value = get_factor(get_op(d)), support = (0.0, 1.0))
+    inner = extra_leaf_params(get_dist(d))
+    n_inner = _count_thin(inner)
+    n_inner == 0 && return (thin = own,)
+    n = n_inner + 1
+    others = _drop_thin(inner)
+    thins = [
+        ModifiedDistributions.thin_layer_key(i + 1, n) => _thin_entry(inner, i, n_inner)
+            for i in 1:n_inner
+    ]
+    return merge(
+        NamedTuple{(ModifiedDistributions.thin_layer_key(1, n),)}((own,)),
+        NamedTuple(thins), others
+    )
+end
+
+_is_thin_key(k::Symbol) = k === :thin || startswith(String(k), "thin_")
+_count_thin(extras::NamedTuple) = count(_is_thin_key, keys(extras))
+function _drop_thin(extras::NamedTuple)
+    ks = filter(!_is_thin_key, collect(keys(extras)))
+    return NamedTuple{Tuple(ks)}(Tuple(extras[k] for k in ks))
+end
+function _thin_entry(extras::NamedTuple, i::Integer, n::Integer)
+    return extras[ModifiedDistributions.thin_layer_key(i, n)]
+end
+
+# The thin entries of `vals` in layer order, outermost first.
+function _thin_values(vals::NamedTuple)
+    n = _count_thin(vals)
+    return [vals[ModifiedDistributions.thin_layer_key(i, n)] for i in 1:n]
 end
 
 # The setter has no peel, so each layer rebuilds itself around the updated
@@ -295,8 +328,15 @@ function set_extra_leaf_params(d::Modified, vals::NamedTuple)
 end
 function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
     op = get_op(d)
-    return op isa ThinOp ? Transformed(get_dist(d), ThinOp(vals.thin)) :
-        Transformed(set_extra_leaf_params(get_dist(d), vals), op)
+    op isa ThinOp || return Transformed(set_extra_leaf_params(get_dist(d), vals), op)
+    thins = _thin_values(vals)
+    rest = _drop_thin(vals)
+    m = length(thins) - 1
+    inner_keys = ntuple(i -> ModifiedDistributions.thin_layer_key(i, m), m)
+    inner_vals = merge(NamedTuple{inner_keys}(Tuple(thins[2:end])), rest)
+    inner = m == 0 && isempty(rest) ? get_dist(d) :
+        set_extra_leaf_params(get_dist(d), inner_vals)
+    return Transformed(inner, ThinOp(first(thins)))
 end
 
 # --- instantiate / has_varying: resolve a Varying leaf through a modifier ---

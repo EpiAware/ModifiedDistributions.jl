@@ -149,6 +149,33 @@ thin(dist, ::Nothing) = dist
 
 @doc "
 
+Name of the `i`-th thin factor among `n` nested `thin` layers.
+
+Layers are numbered from the outermost (`i = 1`) inwards.
+A single layer keeps the plain name `:thin`.
+Two or more layers are named `:thin_1`, `:thin_2`, and so on, so that none of
+the factors is dropped or overwritten when the leaf is written to a table.
+
+# Arguments
+- `i`: the layer index, `1` for the outermost.
+- `n`: the number of nested thin layers.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+(ModifiedDistributions.thin_layer_key(1, 1),
+    ModifiedDistributions.thin_layer_key(2, 3))
+
+# output
+
+(:thin, :thin_2)
+```
+"
+thin_layer_key(i::Integer, n::Integer) = n == 1 ? :thin : Symbol(:thin_, i)
+
+@doc "
+
 Accumulate a distribution's forward count series.
 
 `cumulative(d)` is [`series_transform`](@ref) with a running-sum op intended

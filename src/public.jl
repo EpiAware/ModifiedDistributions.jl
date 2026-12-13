@@ -27,6 +27,8 @@ public Transformed
 # dispatch on Transformed{D, <:ThinOp} and read ThinOp's factor field
 # without reaching into internals (#43).
 public ThinOp
+# Name of the i-th of n nested thin factors in a parameter table.
+public thin_layer_key
 public CumulativeOp
 public Modified
 # The hazard-link machinery: `HazardLink` for dispatch, the named link
