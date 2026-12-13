@@ -346,8 +346,8 @@ applies per record, so a caller summing over them double-counts.
 
 # Arguments
 - `tree`: the composed tree (or a bare node) to read.
-- `path`: a tuple of edge names, the same form [`update`](@ref)/
-  [`prune`](@ref)/[`splice`](@ref) accept, from `tree` down to the node whose
+- `path`: a tuple of edge names, the same form `update`/
+  `prune`/`splice` accept, from `tree` down to the node whose
   factor to read.
 
 # Examples

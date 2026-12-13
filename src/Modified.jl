@@ -697,7 +697,7 @@ end
 
 Compute the quantile by closed-form inversion of the modified survival.
 
-See also: [`cdf`](@ref), [`invlogccdf`](@ref)
+See also: [`cdf`](@ref), `invlogccdf`
 "
 function quantile(d::_LogModified, p::Real)
     θ = exp(d.effect)
@@ -723,7 +723,7 @@ end
 
 Generate a random sample by hazard inversion of the modified survival.
 
-See also: [`invlogccdf`](@ref), [`quantile`](@ref)
+See also: `invlogccdf`, [`quantile`](@ref)
 "
 function Base.rand(rng::AbstractRNG, d::_LogModified)
     return invlogccdf(d, -randexp(rng))
@@ -1255,7 +1255,7 @@ end
 @doc "
 
 Compute the quantile by exact segment-wise inversion of the piecewise-constant
-cumulative hazard (see [`invlogccdf`](@ref)).
+cumulative hazard (see `invlogccdf`).
 
 A trailing zero multiplier (as [`gate`](@ref) builds) can leave the law
 defective (sub-stochastic); when the requested `p` exceeds the total mass
@@ -1559,7 +1559,7 @@ end
 
 Generate a random sample by inversion of the reconstructed PMF.
 
-See also: [`pdf`](@ref), [`invlogccdf`](@ref)
+See also: [`pdf`](@ref), `invlogccdf`
 "
 function Base.rand(rng::AbstractRNG, d::_DiscreteModified)
     p = _modified_pmf(d)
