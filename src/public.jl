@@ -18,6 +18,9 @@ public AbstractModifiedDistribution
 # (e.g. `get_dist(d::ModifiedDistributions.Affine)` extensions).
 public Affine
 public Weighted
+# `combine_weights` merges constructor and observation weights; part of the
+# weighting API CensoredDistributions' tests call.
+public combine_weights
 public Transformed
 # The forward-op types carried by thin/cumulative: public so downstream
 # packages (CensoredDistributions' convolution and reporting layers) can
