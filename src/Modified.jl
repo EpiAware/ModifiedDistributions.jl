@@ -588,7 +588,7 @@ is_defective(g)
 - [`piecewise_effect`](@ref): the general piecewise-constant multiplier.
 - [`total_mass`](@ref), [`is_defective`](@ref): query the residual mass.
 "
-function gate(dist::UnivariateDistribution, opens::Real, closes::Real)
+function gate(dist::Distributions.UnivariateDistribution, opens::Real, closes::Real)
     opens < closes ||
         throw(ArgumentError(
             "gate needs opens < closes; got opens = $(opens), " *
@@ -997,7 +997,8 @@ end
 # form, no quadrature.
 
 const _PiecewiseModified = Modified{
-    <:UnivariateDistribution{Continuous}, <:PiecewiseEffect, typeof(LogLink)}
+    <:Any, <:PiecewiseEffect, typeof(LogLink), Continuous,
+}
 
 # The segment index (1-based, 1..length(multipliers)) containing `x`, under
 # the half-open `[breaks[i-1], breaks[i])` convention: a breakpoint value
