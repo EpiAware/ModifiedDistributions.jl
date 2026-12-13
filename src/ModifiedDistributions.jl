@@ -45,8 +45,12 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
-import EpiAwareADTools: primal_distribution, get_dist, get_dist_recursive,
-    occurrence_probability
+import EpiAwareADTools: primal_distribution
+# The shared generics (`get_dist`, `get_dist_recursive`,
+# `occurrence_probability`) are owned by ConvolvedDistributions; this package
+# adds methods for its wrappers and re-exports the names.
+import ConvolvedDistributions: get_dist, get_dist_recursive, occurrence_probability
+using ConvolvedDistributions: Convolved
 using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe
 
@@ -75,7 +79,7 @@ export occurrence_probability, is_defective
 # composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
 export intensity, effective_intensity
-# The generic unwrap protocol (owned by EpiAwareADTools, re-exported here).
+# The shared generics (owned by ConvolvedDistributions, re-exported here).
 export get_dist, get_dist_recursive
 
 # Abstract type hierarchy for the modifier leaves. Included first so every

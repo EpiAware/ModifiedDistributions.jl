@@ -4,6 +4,7 @@ authors = ["Sam Abbott", "EpiAware contributors"]
 version = "0.2.0"
 
 [deps]
+ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
@@ -12,7 +13,6 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [weakdeps]
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
-ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
@@ -20,7 +20,6 @@ SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
 
 [extensions]
 ModifiedDistributionsComposedDistributionsExt = "ComposedDistributions"
-ModifiedDistributionsConvolvedDistributionsExt = "ConvolvedDistributions"
 ModifiedDistributionsEnzymeExt = "Enzyme"
 ModifiedDistributionsMooncakeExt = "Mooncake"
 ModifiedDistributionsQuadGKExt = "QuadGK"
@@ -28,11 +27,11 @@ ModifiedDistributionsSurvivalDistributionsExt = "SurvivalDistributions"
 
 [compat]
 ComposedDistributions = "0.2"
-ConvolvedDistributions = "0.4.2, 0.5"
+ConvolvedDistributions = "0.5"
 Distributions = "0.25"
 DocStringExtensions = "0.9, 0.10"
 Enzyme = "0.13"
-EpiAwareADTools = "0.2.6"
+EpiAwareADTools = "0.2.4"
 Mooncake = "0.5"
 QuadGK = "2"
 Random = "1"
@@ -42,6 +41,7 @@ julia = "1.12"
 
 [sources]
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "3b513740a74001a66cead9d62863bb1148445159"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e63df6807c66517a582602d2bd1946946ec10701"}
 
 [workspace]
 projects = ["test", "docs"]
