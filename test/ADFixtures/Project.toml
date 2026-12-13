@@ -21,7 +21,7 @@ ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bb4057d3c81873279cda4ce32fcc37d3fce0ff13"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e63df6807c66517a582602d2bd1946946ec10701"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "ff77d5d615f6832ecc08d5d670910ed517c0d35b"}
 ModifiedDistributions = {path = "../.."}
 
 [compat]
