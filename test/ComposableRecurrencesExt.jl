@@ -1,0 +1,83 @@
+@testitem "ComposableRecurrences extension: loads" begin
+    using ModifiedDistributions, ComposableRecurrences, CensoredDistributions
+    @test Base.get_extension(
+        ModifiedDistributions, :ModifiedDistributionsComposableRecurrencesExt
+    ) !== nothing
+end
+
+@testitem "ComposableRecurrences: thin scales the inner masses" begin
+    using ModifiedDistributions, Distributions
+    using ComposableRecurrences, CensoredDistributions
+    using ComposableRecurrences: delay_masses
+
+    g = Gamma(2.0, 1.0)
+    base = delay_masses(g, 8)
+    @test delay_masses(thin(g, 0.3), 8) ≈ 0.3 .* base
+    @test sum(delay_masses(thin(g, 0.3), 8)) ≈ 0.3 * sum(base)
+
+    # `width` passes through.
+    @test delay_masses(thin(g, 0.5), 4; width = 2) ≈ 0.5 .* delay_masses(g, 4; width = 2)
+
+    # A discrete delay: the pmf summed per lag, scaled by the factor.
+    p = Poisson(3.0)
+    @test delay_masses(thin(p, 0.4), 6) ≈ 0.4 .* delay_masses(p, 6)
+end
+
+@testitem "ComposableRecurrences: nested wrappers keep the thin factor" begin
+    using ModifiedDistributions, Distributions
+    using ComposableRecurrences, CensoredDistributions
+    using ComposableRecurrences: delay_masses
+
+    g = Gamma(2.0, 1.0)
+    # An affine shift moves the masses; a thin beneath it still scales them.
+    a = affine(g; scale = 2.0)
+    @test delay_masses(affine(thin(g, 0.3); scale = 2.0), 10) ≈
+        0.3 .* delay_masses(a, 10)
+
+    # Factors multiply through several layers.
+    nested = thin(affine(thin(g, 0.5); scale = 2.0), 0.4)
+    @test delay_masses(nested, 10) ≈ 0.2 .* delay_masses(a, 10)
+
+    # A modified or weighted leaf under a thin.
+    m = modify(g, 0.3)
+    @test delay_masses(thin(m, 0.5), 10) ≈ 0.5 .* delay_masses(m, 10)
+    @test delay_masses(ModifiedDistributions.weight(thin(g, 0.5), 2.0), 10) ≈ 0.5 .* delay_masses(g, 10)
+
+    # No thin: the wrapper matches the generic path.
+    @test delay_masses(a, 10) ≈ delay_masses(affine(g; scale = 2.0), 10)
+end
+
+@testitem "ComposableRecurrences: ops without a mass meaning throw" begin
+    using ModifiedDistributions, Distributions
+    using ComposableRecurrences, CensoredDistributions
+    using ComposableRecurrences: delay_masses
+
+    g = Gamma(2.0, 1.0)
+    @test_throws ArgumentError delay_masses(cumulative(g), 5)
+    @test_throws ArgumentError delay_masses(thin(cumulative(g), 0.5), 5)
+    @test_throws ArgumentError delay_masses(affine(cumulative(g); scale = 2.0), 5)
+end
+
+@testitem "ComposableRecurrences: a thin leaf inside Convolution, with ForwardDiff" begin
+    using ModifiedDistributions, Distributions
+    using ComposableRecurrences, CensoredDistributions
+    import ForwardDiff
+    using ComposableRecurrences: Convolution
+
+    x = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0, 1.0]
+    c = Convolution(thin(Gamma(2.0, 1.0), 0.5); lags = 5)
+    c_full = Convolution(Gamma(2.0, 1.0); lags = 5)
+    @test c(x) ≈ 0.5 .* c_full(x)
+
+    f = θ -> sum(Convolution(thin(Gamma(θ[1], θ[2]), θ[3]); lags = 5)(x))
+    θ0 = [2.0, 1.0, 0.5]
+    g = ForwardDiff.gradient(f, θ0)
+    @test all(isfinite, g)
+    h = 1.0e-6
+    fd = map(eachindex(θ0)) do i
+        e = zeros(length(θ0))
+        e[i] = h
+        (f(θ0 .+ e) - f(θ0 .- e)) / (2h)
+    end
+    @test g ≈ fd rtol = 1.0e-4
+end

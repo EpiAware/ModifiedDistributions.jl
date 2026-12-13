@@ -1,4 +1,6 @@
 [deps]
+CensoredDistributions = "b2eeebe4-5992-4301-9193-7ebc9f62c855"
+ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
@@ -28,6 +30,8 @@ ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistribution
 ModifiedDistributions = {path = ".."}
 
 [compat]
+CensoredDistributions = "0.2.22"
+ComposableRecurrences = "0.2"
 ADTypes = "1"
 Aqua = "0.8"
 BenchmarkTools = "1"
