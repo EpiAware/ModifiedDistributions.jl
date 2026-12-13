@@ -47,6 +47,10 @@ end
     base = Normal(0, 1)
     @test get_dist(base) === base
     @test get_dist_recursive(base) === base
+
+    # The unwrap hands off from a wrapper here to a wrapper owned elsewhere.
+    mixed = thin(truncated(base, -2, 2), 0.5)
+    @test get_dist_recursive(mixed) == base
 end
 
 @testitem "get_dist_recursive with nested modifier wrappers" begin

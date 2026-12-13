@@ -1,8 +1,9 @@
 # The unwrap protocol. `get_dist`, `get_dist_recursive` and
-# `occurrence_probability` are generic functions owned by EpiAwareADTools, whose
-# fallbacks return the distribution unchanged (or `1.0`); this package adds a
-# method for each wrapper it owns, so the same names work across the EpiAware
-# packages (and are re-exported from here).
+# `occurrence_probability` are generic functions owned by EpiAwareADTools; this
+# package adds a `get_dist` method for each wrapper it owns, so the same names
+# work across the EpiAware packages (and are re-exported from here).
+# `get_dist_recursive` is ADTools' fixed-point unwrap over `get_dist` and needs
+# no method here.
 
 @doc "
 
@@ -48,31 +49,4 @@ Returns the base distribution before the modification was applied.
 "
 function get_dist(d::Modified)
     return d.dist
-end
-
-@doc "
-
-Recursively extract the underlying distribution from nested wrapper types.
-
-For a modifier wrapper this unwraps one layer with [`get_dist`](@ref) and
-recurses; for anything else the generic fallback returns the distribution
-unchanged.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-nested = thin(affine(Normal(0, 1); scale = 2.0), 0.5)
-get_dist_recursive(nested)
-
-# output
-
-Normal distribution
-Parameters:
-  μ = 0.0
-  σ = 1.0
-```
-"
-function get_dist_recursive(d::AbstractModifiedDistribution)
-    return get_dist_recursive(get_dist(d))
 end

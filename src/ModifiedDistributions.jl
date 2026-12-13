@@ -44,8 +44,7 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport
-import EpiAwareADTools: primal_distribution, get_dist, get_dist_recursive,
-    occurrence_probability
+import EpiAwareADTools: primal_distribution, get_dist, occurrence_probability
 using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe
 

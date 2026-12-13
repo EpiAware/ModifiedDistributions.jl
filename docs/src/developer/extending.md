@@ -12,9 +12,11 @@ This page describes the pattern the built-in modifiers follow, using them as wor
 3. **A `get_dist` method** exposing the inner distribution, one line:
 
    ```julia
+   import ModifiedDistributions: get_dist  # the EpiAwareADTools generic, re-exported here
    get_dist(d::MyWrapper) = d.dist
    ```
 
+   Import the function before adding the method; a bare definition in your own module would create a new function instead.
    This joins your wrapper to the unwrap protocol, so `get_dist_recursive` and downstream tooling work without knowing your type.
 
 ## Delegation
