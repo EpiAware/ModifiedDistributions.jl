@@ -1061,7 +1061,8 @@ end
 end
 
 @testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete rejection" begin
-    using ModifiedDistributions, Distributions, EpiAwareADTools, ForwardDiff
+    using ModifiedDistributions, Distributions, ForwardDiff
+    using EpiAwareADTools: primal
 
     # A zero-multiplier segment wholly past the support edge adds no hazard.
     @test !isnan(logccdf(gate(Weibull(1.5, 2.0), 1.0, 3.0), 1.0e300))
