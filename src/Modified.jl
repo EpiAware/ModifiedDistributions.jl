@@ -572,7 +572,8 @@ function _base_hazard(dist, u)
     logS = logccdf_ad_safe(dist, u)
     if !isfinite(logS) && _safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
         # Guard deep-tail underflow when `logccdf_ad_safe` hits -Inf before
-        # `Distributions.logccdf` does (e.g. Gamma x > 37 in EpiAwareADTools 0.1).
+        # `Distributions.logccdf` does (a general fallback for leaves whose
+        # AD-safe survival underflows early).
         logS = logccdf(dist, u)
     end
     isfinite(logS) || return oftype(logS, Inf)

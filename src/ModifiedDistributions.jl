@@ -96,10 +96,6 @@ include("accessors.jl")
 include("TestUtils.jl")
 
 # Public API - types that are part of the public interface but not exported.
-@static if VERSION >= v"1.11"
-    include("public.jl")
-else
-    # Julia 1.10 compatibility - no public keyword, but structs are accessible.
-end
+include("public.jl")
 
 end # module ModifiedDistributions
