@@ -1,9 +1,9 @@
 # The unwrap protocol. `get_dist`, `get_dist_recursive` and
-# `occurrence_probability` are generic functions owned by EpiAwareADTools; this
-# package adds a `get_dist` method for each wrapper it owns, so the same names
-# work across the EpiAware packages (and are re-exported from here).
-# `get_dist_recursive` is ADTools' fixed-point unwrap over `get_dist` and needs
-# no method here.
+# `occurrence_probability` are generic functions owned by
+# ConvolvedDistributions; this package adds a `get_dist` method for each
+# wrapper it owns, so the same names work across the EpiAware packages (and
+# are re-exported from here). `get_dist_recursive` is ConvolvedDistributions'
+# fixed-point unwrap over `get_dist` and needs no method here.
 
 @doc "
 
