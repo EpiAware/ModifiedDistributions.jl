@@ -848,3 +848,14 @@ end
     @test _thin_factor(thin(affine(thin(g, 0.5); scale = 2.0), 0.4)) ≈ 0.2
     @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
 end
+
+@testitem "Defective law: occurred draws follow the conditional cdf" begin
+    using ModifiedDistributions, Distributions, Random
+
+    d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
+    p = occurrence_probability(d)
+    xs = collect(skipmissing(rand(MersenneTwister(7), d, 20_000)))
+    for q in (3.0, 6.0, 12.0)
+        @test mean(xs .<= q) ≈ cdf(d, q) / p atol = 0.02
+    end
+end

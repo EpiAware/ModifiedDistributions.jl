@@ -14,7 +14,7 @@ using SurvivalDistributions: SurvivalDistributions
 import SurvivalDistributions: cumhazard, hazard, loghazard
 using ModifiedDistributions: Affine, Modified, Transformed, Weighted, get_dist,
     _LogModified, _IdentityModified, _NumericModified, _affine_inv,
-    _base_hazard, _base_loghazard, _numeric_hazard
+    _base_hazard, _base_loghazard, _mod_hazard
 
 function _out_of_support_type(d::Modified, t::Real)
     eff = d.effect
@@ -61,14 +61,14 @@ function hazard(d::_NumericModified, t::Real)
     if !insupport(d, t)
         return zero(_out_of_support_type(d, t))
     end
-    return _numeric_hazard(d, t)
+    return _mod_hazard(d, t)
 end
 
 function loghazard(d::_NumericModified, t::Real)
     if !insupport(d, t)
         return oftype(zero(_out_of_support_type(d, t)), -Inf)
     end
-    hstar = _numeric_hazard(d, t)
+    hstar = _mod_hazard(d, t)
     return hstar > zero(hstar) ? log(hstar) : oftype(float(hstar), -Inf)
 end
 

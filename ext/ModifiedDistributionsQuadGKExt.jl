@@ -30,37 +30,8 @@ using Distributions: minimum, maximum
 using EpiAwareADTools: primal
 import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf, _quadgk_plan
 using ModifiedDistributions: Modified, _NumericModified, get_dist, get_effect,
-    get_link, LogitLink, _logit_strict, _base_hazard,
+    get_link, _raw_mod_hazard, _mod_hazard,
     _scan_crossings, _scan_upper, _primal_dist
-
-# The hazard modification at `u`: a scalar effect broadcast over time, or a
-# callable evaluated at `u`.
-_effect_at(effect, u) = effect isa Function ? effect(u) : effect
-
-# The unclamped modified hazard g⁻¹(g(h(u)) + effect(u)), which can dip below
-# zero (an additive effect pushing the hazard negative); the clamp knots are
-# its sign changes.
-#
-# `LogitLink`'s forward link is `_logit`, which clamps to keep the discrete
-# per-bin path (a genuine probability) finite at a saturated bin. Here the
-# base hazard is a rate in [0, ∞), not a probability, so a value outside
-# (0, 1) is out of domain and must throw rather than silently pin to the
-# clamped constant; `_logit_strict` is the unclamped forward link used only
-# on this continuous numeric path.
-function _raw_mod_hazard(d::Modified, u)
-    link = get_link(d)
-    h = _base_hazard(get_dist(d), u)
-    g = link === LogitLink ? _logit_strict : link.g
-    return link.invlink(g(h) + _effect_at(get_effect(d), u))
-end
-
-# The modified hazard h*(u) = max(g⁻¹(g(h(u)) + effect(u)), 0), clamped at zero
-# so a rate stays non-negative under any link (an additive effect pushing the
-# hazard negative is the canonical case).
-function _mod_hazard(d::Modified, u)
-    raw = _raw_mod_hazard(d, u)
-    return max(raw, zero(raw))
-end
 
 # Locate the clamp knots in `(lo, hi)`: the points where the unclamped modified
 # hazard crosses zero, so the clamped integrand switches between active and
