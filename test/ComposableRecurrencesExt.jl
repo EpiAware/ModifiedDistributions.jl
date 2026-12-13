@@ -144,3 +144,18 @@ end
     ok = compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0))
     @test event_convolutions(ok; lags = 10) isa NamedTuple
 end
+
+@testitem "ComposableRecurrences: thin over a CensoredDistributions law" begin
+    using ModifiedDistributions, Distributions
+    using ComposableRecurrences, CensoredDistributions
+    using ComposableRecurrences: delay_masses
+
+    # An interval-censored law has its own `delay_masses` and a value support
+    # that is neither continuous nor discrete; a thin over it scales those.
+    ic = interval_censored(Gamma(2.0, 1.0), 1.0)
+    @test delay_masses(thin(ic, 0.5), 6) ≈ 0.5 .* delay_masses(ic, 6)
+    @test delay_masses(thin(thin(ic, 0.5), 0.4), 6) ≈ 0.2 .* delay_masses(ic, 6)
+
+    # Other wrappers over such a law have no generic masses and say so.
+    @test_throws ArgumentError delay_masses(affine(ic; scale = 2.0), 6)
+end

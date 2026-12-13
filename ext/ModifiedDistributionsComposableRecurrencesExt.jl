@@ -24,7 +24,8 @@
 module ModifiedDistributionsComposableRecurrencesExt
 
 using ComposableRecurrences: ComposableRecurrences
-using Distributions: UnivariateDistribution, Univariate, Continuous, Discrete
+using Distributions: Distributions, UnivariateDistribution, Univariate,
+    Continuous, Discrete
 using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed,
     ThinOp, get_dist, get_op, get_scale, get_shift, _thin_factor
 
@@ -65,10 +66,22 @@ function _generic_masses(d::Transformed, lags, width)
 end
 function _generic_masses(
         d::AbstractModifiedDistribution{Univariate, S}, lags, width
-    ) where {S}
+    ) where {S <: Union{Continuous, Discrete}}
     return invoke(
         ComposableRecurrences.delay_masses,
         Tuple{UnivariateDistribution{S}, Any}, d, lags; width
+    )
+end
+# A wrapper that changes the density over a law with another value support
+# (such as a CensoredDistributions interval-censored law) has no generic path.
+function _generic_masses(d::AbstractModifiedDistribution, lags, width)
+    throw(
+        ArgumentError(
+            "delay_masses of a $(nameof(typeof(d))) over a law with value " *
+                "support $(Distributions.value_support(typeof(d))) is only defined " *
+                "through `thin`, which passes the inner law's own masses on; " *
+                "wrap a continuous or discrete delay instead"
+        )
     )
 end
 function _generic_masses(d, lags, width)
@@ -84,6 +97,16 @@ for S in (Continuous, Discrete)
         _check_ops(d)
         return _thin_factor(d) .* _generic_masses(d, lags, width)
     end
+end
+
+# Any other value support (a law with its own `delay_masses`, e.g. from
+# CensoredDistributions): scale the inner masses by the thin factors. The
+# continuous and discrete methods above are more specific, so they win there.
+function ComposableRecurrences.delay_masses(
+        d::AbstractModifiedDistribution{Univariate}, lags; width = 1
+    )
+    _check_ops(d)
+    return _thin_factor(d) .* _generic_masses(d, lags, width)
 end
 
 end # module
