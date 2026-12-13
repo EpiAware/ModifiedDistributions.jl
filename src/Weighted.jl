@@ -604,6 +604,26 @@ combinations:
 - `Vector, scalar → [combine_weights(w, scalar) for w in Vector]` (broadcast
   scalar)
 
+# Arguments
+- `constructor_weights`: the weight (or vector of weights) given to
+  [`weight`](@ref), or `missing`.
+- `obs_weight`: the weight supplied with the observation, or `missing`.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+(
+    ModifiedDistributions.combine_weights(2.0, 3.0),
+    ModifiedDistributions.combine_weights(2.0, missing),
+    ModifiedDistributions.combine_weights(missing, missing),
+    ModifiedDistributions.combine_weights([1.0, 2.0], 3.0),
+)
+
+# output
+
+(6.0, 2.0, missing, [3.0, 6.0])
+```
 "
 function combine_weights(::Missing, ::Missing)
     return missing
