@@ -74,7 +74,7 @@ using ComposedDistributions: parallel, component_names, event
 # `effective_intensity`'s tree walk (#106).
 using ComposedDistributions: AbstractOneOf, Choose
 using ComposedDistributions: ComposedDistributions
-using Distributions: mean, var, probs
+using Distributions: mean, var, probs, Continuous, Discrete
 
 # === Direction 1: a modifier applied to a composed tree =====================
 
