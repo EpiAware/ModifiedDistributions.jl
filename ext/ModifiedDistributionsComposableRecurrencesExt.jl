@@ -26,10 +26,12 @@ module ModifiedDistributionsComposableRecurrencesExt
 
 using ComposableRecurrences: ComposableRecurrences
 using Distributions: UnivariateDistribution, Univariate, Continuous, Discrete
-using ModifiedDistributions: AbstractModifiedDistribution, Transformed, ThinOp,
-    get_dist, get_op, _thin_factor
+using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed,
+    Weighted, ThinOp, get_dist, get_op, get_scale, get_shift, _thin_factor
 
-# Every op but `thin` lacks a meaning as masses on whole lags.
+# Every op but `thin` lacks a meaning as masses on whole lags, and an affine
+# map of a discrete delay by a non-integer scale or shift moves its mass off the
+# whole lags, where the pmf sum would silently drop it.
 function _check_ops(d::Transformed)
     get_op(d) isa ThinOp || throw(
         ArgumentError(
@@ -41,22 +43,47 @@ function _check_ops(d::Transformed)
     )
     return _check_ops(get_dist(d))
 end
+function _check_ops(d::Affine{<:Any, <:Any, Discrete})
+    isinteger(get_scale(d)) && isinteger(get_shift(d)) || throw(
+        ArgumentError(
+            "delay_masses of an affine discrete delay needs an integer scale " *
+                "and shift, so its mass stays on whole lags; got scale = " *
+                "$(get_scale(d)), shift = $(get_shift(d))"
+        )
+    )
+    return _check_ops(get_dist(d))
+end
 _check_ops(d::AbstractModifiedDistribution) = _check_ops(get_dist(d))
 _check_ops(_) = nothing
 
+# The masses before any thin factor. `thin` and `weight` pass `pdf` and the
+# cdf family straight through, so recurse into the inner distribution, which
+# honours a leaf's own `delay_masses`; the other wrappers change the density,
+# so they take ComposableRecurrences' generic path (`invoke` avoids recursing
+# back into the method below).
+function _generic_masses(d::Union{Transformed, Weighted}, lags, width)
+    return _generic_masses(get_dist(d), lags, width)
+end
+function _generic_masses(
+        d::AbstractModifiedDistribution{Univariate, S}, lags, width
+    ) where {S}
+    return invoke(
+        ComposableRecurrences.delay_masses,
+        Tuple{UnivariateDistribution{S}, Any}, d, lags; width
+    )
+end
+function _generic_masses(d, lags, width)
+    return ComposableRecurrences.delay_masses(d, lags; width)
+end
+
 # One method per support, each more specific than ComposableRecurrences'
-# continuous / discrete methods (no ambiguity). `invoke` reaches those generic
-# methods without recursing back into this one.
+# continuous / discrete methods (no ambiguity).
 for S in (Continuous, Discrete)
     @eval function ComposableRecurrences.delay_masses(
             d::AbstractModifiedDistribution{Univariate, $S}, lags; width = 1
         )
         _check_ops(d)
-        generic = invoke(
-            ComposableRecurrences.delay_masses,
-            Tuple{UnivariateDistribution{$S}, Any}, d, lags; width
-        )
-        return _thin_factor(d) .* generic
+        return _thin_factor(d) .* _generic_masses(d, lags, width)
     end
 end
 

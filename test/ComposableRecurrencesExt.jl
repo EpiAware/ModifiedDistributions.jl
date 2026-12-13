@@ -81,3 +81,38 @@ end
     end
     @test g ≈ fd rtol = 1.0e-4
 end
+
+@testitem "ComposableRecurrences: discrete wrappers, Recurrence and ambiguity" begin
+    using ModifiedDistributions, Distributions, Test
+    using ComposableRecurrences, CensoredDistributions
+    using ComposableRecurrences: delay_masses, Recurrence
+
+    p = Poisson(3.0)
+    # An integer affine of a discrete delay moves the mass on whole lags.
+    a = affine(p; scale = 2.0, shift = 1.0)
+    @test delay_masses(thin(a, 0.5), 8) ≈ 0.5 .* delay_masses(a, 8)
+    # A non-integer scale would drop mass off the lags, so it errors.
+    @test_throws ArgumentError delay_masses(affine(p; scale = 1.5), 6)
+
+    # A per-bin modified discrete delay under a thin.
+    dm = modify(DiscreteUniform(0, 4), [0.3, -0.2, 0.1, 0.0, 0.0]; link = :logit)
+    @test delay_masses(thin(dm, 0.4), 6) ≈ 0.4 .* delay_masses(dm, 6)
+
+    # A weight, including a missing one, does not move the masses.
+    g = Gamma(2.0, 1.0)
+    @test delay_masses(ModifiedDistributions.weight(g, 2.0), 6) ≈ delay_masses(g, 6)
+
+    # A thin leaf in a Recurrence (lag 1 onwards).
+    r = Recurrence(thin(g, 0.5); lags = 5)
+    r_full = Recurrence(g; lags = 5)
+    @test r.kernel ≈ 0.5 .* r_full.kernel
+
+    # No `delay_masses` method ambiguities between the two packages (other
+    # ambiguities in the test environment come from unrelated packages).
+    ambiguous = Test.detect_ambiguities(
+        ModifiedDistributions, ComposableRecurrences; recursive = true
+    )
+    @test isempty(
+        filter(pair -> any(m -> m.name === :delay_masses, pair), ambiguous)
+    )
+end
