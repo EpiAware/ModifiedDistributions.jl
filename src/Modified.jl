@@ -1061,26 +1061,26 @@ for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
 end
 
 # ============================================================================
-# Sub-stochastic laws: total_mass and is_defective (#107)
+# Sub-stochastic laws: occurrence_probability and is_defective (#107)
 # ============================================================================
 #
 # A negative additive-hazard effect (the identity-link clamped closed form)
 # or a clamped numeric cumulative-hazard modification can leave part of the
 # base's probability mass escaping past the support: the modified law is
-# sub-stochastic, its `cdf` converging to a value below one. `total_mass`
+# sub-stochastic, its `cdf` converging to a value below one. `occurrence_probability`
 # exposes that limiting value as a queryable quantity and `is_defective`
 # reports whether any mass is missing, so a caller can inspect the deficit
 # before issuing a `quantile`/`rand` query that would otherwise throw (see
 # their defective-law `ArgumentError`s above). The complementary `ccdf`
 # already reports the residual deficit consistently (`ccdf(d, x) -> 1 -
-# total_mass(d)` as `x` grows through the support), since it is the same
+# occurrence_probability(d)` as `x` grows through the support), since it is the same
 # clamped survival the closed forms and the quadrature extension compute; no
 # separate bookkeeping is needed.
 #
 # Scope: defined for `Modified` only. The other modifier leaves (`Affine`,
 # `Weighted`, `Transformed`) are either a reparameterisation or logpdf-
 # transparent and never introduce a deficit of their own; peeling
-# `total_mass` through a modifier stack (e.g. a `weight`-wrapped `Modified`)
+# `occurrence_probability` through a modifier stack (e.g. a `weight`-wrapped `Modified`)
 # is left to the cross-org defective-law epic (ComposedDistributions#252)
 # alongside its general accessor surface, rather than guessed here.
 
@@ -1094,7 +1094,7 @@ Return the total probability mass a [`Modified`](@ref) law holds.
 negative additive-hazard effect (or a clamped numeric hazard modification) has
 left part of the base's mass escaping past the support. The complementary
 `ccdf` reports the residual deficit consistently: `ccdf(d, x)` converges to
-`1 - total_mass(d)` as `x` grows through the support.
+`1 - occurrence_probability(d)` as `x` grows through the support.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
@@ -1104,7 +1104,7 @@ left part of the base's mass escaping past the support. The complementary
 using ModifiedDistributions, Distributions
 
 d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
-total_mass(d) < 1
+occurrence_probability(d) < 1
 
 # output
 
@@ -1114,13 +1114,13 @@ true
 # See also
 - [`is_defective`](@ref): whether any mass is missing.
 "
-function total_mass end
+function occurrence_probability end
 
 @doc "
 
 Report whether a [`Modified`](@ref) law is sub-stochastic (defective).
 
-`true` when [`total_mass`](@ref)`(d) < 1`.
+`true` when [`occurrence_probability`](@ref)`(d) < 1`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
@@ -1138,29 +1138,29 @@ false
 ```
 
 # See also
-- [`total_mass`](@ref): the mass the law actually holds.
+- [`occurrence_probability`](@ref): the mass the law actually holds.
 "
-is_defective(d::Modified) = total_mass(d) < 1 - _DEFECTIVE_TOL
+is_defective(d::Modified) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
 
 # Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so S*(∞) = 0
 # whenever the base survival vanishes. Never defective.
-total_mass(::_LogModified) = 1.0
+occurrence_probability(::_LogModified) = 1.0
 
 # Additive hazards (identity link): a non-negative effect only adds hazard, so
 # S*(∞) = 0 as for the base. Never defective. A negative effect clamps the
-# hazard and can leave mass beyond the support (see `_defective_total_mass`).
-function total_mass(d::_IdentityModified)
+# hazard and can leave mass beyond the support (see `_defective_occurrence_probability`).
+function occurrence_probability(d::_IdentityModified)
     β = d.effect
-    return β >= zero(β) ? 1.0 : _defective_total_mass(d)
+    return β >= zero(β) ? 1.0 : _defective_occurrence_probability(d)
 end
 
 # Discrete per-bin reporting hazard: the final-bin hazard is pinned to one,
 # so the reconstructed PMF always sums to one. Never defective.
-total_mass(::_DiscreteModified) = 1.0
+occurrence_probability(::_DiscreteModified) = 1.0
 
 # Numeric cumulative-hazard path (callable/general-link effect): a clamped
 # hazard can likewise leave escaping mass, so it is searched the same way.
-total_mass(d::_NumericModified) = _defective_total_mass(d)
+occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(d)
 
 # The limiting cdf as x grows without bound: the total probability mass a
 # clamped modified law holds. Evaluated exactly at the base's own finite
@@ -1170,7 +1170,7 @@ total_mass(d::_NumericModified) = _defective_total_mass(d)
 # doubling past `quantile(d.dist, 1 - 1e-12)` is always enough: the deficit
 # left there is already below Float64's resolution near one, so a further
 # doubling cannot change the returned cdf by more than `_DEFECTIVE_TOL`.
-function _defective_total_mass(d)
+function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     lo = float(minimum(d))
