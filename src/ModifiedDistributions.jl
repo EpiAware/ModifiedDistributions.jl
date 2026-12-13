@@ -6,7 +6,7 @@ Unary modifiers that wrap one univariate distribution (either a
 univariate interface): an affine transform ([`affine`](@ref)), a likelihood
 weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), and
 forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)). Adds methods for the generic [`get_dist`](@ref) unwrap
-protocol owned by EpiAwareADTools.
+protocol owned by ConvolvedDistributions.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
 the modifier verbs apply across a composed `Sequential` chain by modifying the

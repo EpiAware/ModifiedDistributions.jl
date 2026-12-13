@@ -1355,5 +1355,5 @@ function _defective_occurrence_probability(d)
 end
 
 # `Modified` wraps its base, so a `thin` beneath it is peeled too (see
-# `_thin_factor` in Transformed.jl).
-_thin_factor(d::Modified) = _thin_factor(get_dist(d))
+# `thin_factors` in Transformed.jl).
+thin_factors(d::Modified) = thin_factors(get_dist(d))
