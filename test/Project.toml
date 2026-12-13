@@ -27,9 +27,11 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 
 [sources]
 ComposableRecurrences = {url = "https://github.com/EpiAware/ComposableRecurrences.jl", rev = "5a06955d83242f53967c6a3c8e0712bd9902979e"}
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "3b513740a74001a66cead9d62863bb1148445159"}
+# TEMPORARY: ConvolvedDistributions needs EpiAwareADTools 0.2.5, which is not
+# yet registered. Remove this pin once it is.
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "fe6bb14ccb66ef9952381cf93ef035228dd9f2d4"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bb4057d3c81873279cda4ce32fcc37d3fce0ff13"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "00b6168c6beaa70790e46bdd8c9639a8c4f381fa"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "ff77d5d615f6832ecc08d5d670910ed517c0d35b"}
 ModifiedDistributions = {path = ".."}
 
