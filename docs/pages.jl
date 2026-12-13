@@ -48,6 +48,7 @@ pages = [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
         "Extensions" => [
+            "ComposableRecurrences" => "extensions/composable-recurrences.md",
             "ComposedDistributions" => "extensions/composed-distributions.md",
             "ConvolvedDistributions" => "extensions/convolved-distributions.md",
             "Enzyme" => "extensions/enzyme.md",
