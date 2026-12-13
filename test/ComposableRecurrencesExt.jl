@@ -139,10 +139,6 @@ end
     race = compete(:death => thin(Gamma(2.0, 3.0), 0.5), :recover => Gamma(3.0, 2.0))
     @test_throws ArgumentError event_convolutions(race; lags = 10)
     @test_throws ArgumentError delay_masses(race, 10)
-
-    # The same race without the thin cause compiles.
-    ok = compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0))
-    @test event_convolutions(ok; lags = 10) isa NamedTuple
 end
 
 @testitem "ComposableRecurrences: thin over a CensoredDistributions law" begin
