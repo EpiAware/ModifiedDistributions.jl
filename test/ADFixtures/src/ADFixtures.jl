@@ -18,9 +18,9 @@ using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
 using ComposedDistributions: sequential
-# Loading ConvolvedDistributions activates
-# ModifiedDistributionsConvolvedDistributionsExt, whose AD-safe Modified
-# survival and primal window reconstruction are exercised below.
+# ConvolvedDistributions is a dependency of ModifiedDistributions; its
+# AD-safe Modified survival and primal window reconstruction are exercised
+# below.
 using ConvolvedDistributions: convolved
 # Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
