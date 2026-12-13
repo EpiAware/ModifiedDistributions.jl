@@ -190,6 +190,7 @@ end
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
     @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
 end
+Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
 
 # Batched observations delegate the whole vector to the inner distribution
 # in one call when it declares a specialised batched method (e.g. a

@@ -16,6 +16,7 @@ ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
+SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
 
 [extensions]
 ModifiedDistributionsComposedDistributionsExt = "ComposedDistributions"
@@ -23,6 +24,7 @@ ModifiedDistributionsConvolvedDistributionsExt = "ConvolvedDistributions"
 ModifiedDistributionsEnzymeExt = "Enzyme"
 ModifiedDistributionsMooncakeExt = "Mooncake"
 ModifiedDistributionsQuadGKExt = "QuadGK"
+ModifiedDistributionsSurvivalDistributionsExt = "SurvivalDistributions"
 
 [compat]
 ComposedDistributions = "0.1, 0.2"
@@ -34,6 +36,7 @@ EpiAwareADTools = "0.2.4"
 Mooncake = "0.5"
 QuadGK = "2"
 Random = "1"
+SurvivalDistributions = "0.1"
 Test = "1"
 julia = "1.12"
 

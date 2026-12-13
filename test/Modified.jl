@@ -919,6 +919,88 @@ end
     end
 end
 
+@testitem "Modified invlogccdf across analytic, numeric, discrete, and wrapped forms" begin
+    using Distributions
+    using ForwardDiff
+    using QuadGK
+
+    bases = (Exponential(2.0), LogNormal(1.0, 0.5), Weibull(2.0, 3.0))
+    for b in bases
+        for (link, beta) in ((log, 0.6), (log, -0.5), (identity, 0.4))
+            d = modify(b, beta; link = link)
+            @test invlogccdf(d, 0.0) == float(minimum(d))
+            @test invlogccdf(d, -Inf) == float(maximum(d))
+            @test_throws DomainError invlogccdf(d, 0.1)
+            @test_throws DomainError invlogccdf(d, NaN)
+            # Include deep upper tails (-100, -1000) where 1 - exp(lp) underflows.
+            for lp in (-0.2, -1.5, -10.0, -100.0, -1000.0)
+                x = invlogccdf(d, lp)
+                @test isfinite(x)
+                @test logccdf(d, x) ≈ lp atol = 1.0e-6 rtol = 1.0e-6
+            end
+        end
+    end
+
+    # Bounded-support additive & numeric invlogccdf stays <= maximum(d).
+    db = modify(Uniform(1.0, 3.0), 0.3; link = identity)
+    for lp in (-0.2, -2.0, -20.0)
+        x = invlogccdf(db, lp)
+        @test 1.0 <= x <= 3.0
+        @test logccdf(db, x) ≈ lp atol = 1.0e-6
+    end
+
+    # Defective laws throw ArgumentError when -lp exceeds limiting total hazard.
+    ddef = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
+    lim_lp = log(1 - total_mass(ddef))
+    @test_throws ArgumentError invlogccdf(ddef, lim_lp - 0.5)
+    @test_throws ArgumentError invlogccdf(ddef, -Inf)
+    @test logccdf(ddef, invlogccdf(ddef, lim_lp / 2)) ≈ lim_lp / 2 atol = 1.0e-6
+
+    # Numeric path (callable effect) invlogccdf + bounded/defective check.
+    dnum = modify(Gamma(2.0, 1.5), t -> 0.15 * t; link = log)
+    for lp in (-0.5, -3.0, -10.0)
+        x = invlogccdf(dnum, lp)
+        @test logccdf(dnum, x) ≈ lp atol = 1.0e-5
+    end
+    dnum_def = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
+    @test_throws ArgumentError invlogccdf(dnum_def, -2.0)
+
+    # Discrete per-bin reporting hazard invlogccdf matches DiscreteNonParametric.
+    disc = DiscreteNonParametric(collect(0:4), [0.1, 0.2, 0.3, 0.25, 0.15])
+    dm = modify(disc, [0.3, -0.2, 0.1, 0.0, 0.0]; link = :logit)
+    pmf = [pdf(dm, Float64(b)) for b in 0:4]
+    ref_disc = DiscreteNonParametric(collect(0:4), pmf ./ sum(pmf))
+    for lp in (0.0, -0.1, -0.5, -1.5, -5.0, -Inf)
+        @test invlogccdf(dm, lp) == float(invlogccdf(ref_disc, lp))
+    end
+    @test_throws DomainError invlogccdf(dm, 0.05)
+
+    # Forwarding across Affine, Weighted, and Transformed.
+    m = modify(LogNormal(1.0, 0.5), 0.3; link = log)
+    @test logccdf(affine(m; scale = 2.0, shift = 1.0), invlogccdf(affine(m; scale = 2.0, shift = 1.0), -100.0)) ≈ -100.0 atol = 1.0e-6
+    @test invlogccdf(weight(m, 3.0), -50.0) ≈ invlogccdf(m, -50.0)
+    @test invlogccdf(thin(m, 0.4), -50.0) ≈ invlogccdf(m, -50.0)
+
+    # ForwardDiff derivative through invlogccdf on LogLink matches implicit identity.
+    lp0 = -2.0
+    g = ForwardDiff.derivative(β -> invlogccdf(modify(Exponential(2.0), β; link = log), lp0), 0.3)
+    @test g ≈ 2.0 * lp0 * exp(-0.3) rtol = 1.0e-6
+end
+
+@testitem "Modified rand hazard inversion covers numeric and closed-form tails" begin
+    using Distributions
+    using QuadGK
+    using Random
+    using Statistics
+
+    rng = MersenneTwister(123)
+    d = modify(Gamma(2.0, 1.5), t -> 0.1 * t; link = log)
+    xs = rand(rng, d, 2_000)
+    for q in (1.0, 2.0, 3.0)
+        @test isapprox(mean(xs .<= q), cdf(d, q); atol = 0.03)
+    end
+end
+
 @testitem "Modified ForwardDiff gradients through base parameters under clamping" begin
     using Distributions
     using ForwardDiff
@@ -1017,4 +1099,60 @@ end
         piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0]);
         link = ModifiedDistributions.LogLink
     )
+end
+
+@testitem "Modified invlogccdf and rand for proper laws much wider than the base" begin
+    using ModifiedDistributions
+    using Distributions
+    using Random
+
+    # A strongly negative log-link effect and a negative additive effect each
+    # give a proper law with a far heavier tail than the base.
+    d_log = modify(Exponential(2.0), t -> -1.5; link = log)
+    for lp in (-1.0, -10.0, -50.0)
+        t = invlogccdf(d_log, lp)
+        @test isfinite(t)
+        @test logccdf(d_log, t) ≈ lp rtol = 1.0e-6
+    end
+    @test isfinite(quantile(d_log, 1 - 1.0e-6))
+
+    d_id = modify(Exponential(2.0), -0.4; link = identity)
+    for lp in (-1.0, -7.0, -20.0)
+        t = invlogccdf(d_id, lp)
+        @test isfinite(t)
+        @test logccdf(d_id, t) ≈ lp rtol = 1.0e-6
+    end
+    xs = rand(MersenneTwister(1), d_id, 5_000)
+    @test all(isfinite, xs)
+end
+
+@testitem "Piecewise hazard: exact invlogccdf, quantile and hazard-inversion rand" begin
+    using ModifiedDistributions, Distributions, Random
+
+    base = Weibull(1.5, 2.0)
+    d = modify(
+        base,
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
+        link = ModifiedDistributions.LogLink
+    )
+    # invlogccdf inverts logccdf exactly, including deep in the tail.
+    for lp in (-0.01, -0.5, -2.0, -10.0, -50.0)
+        x = invlogccdf(d, lp)
+        @test isfinite(x)
+        @test logccdf(d, x) ≈ lp rtol = 1.0e-8
+    end
+    @test invlogccdf(d, 0.0) == minimum(d)
+    @test quantile(d, 0.5) ≈ invlogccdf(d, log(0.5))
+    @test cdf(d, quantile(d, 0.3)) ≈ 0.3
+
+    # A gated (defective) law inverts inside the occurrence window only.
+    g = gate(base, 1.0, 3.0)
+    x = invlogccdf(g, log(0.9))
+    @test 1.0 <= x <= 3.0
+    @test logccdf(g, x) ≈ log(0.9)
+    @test_throws ArgumentError invlogccdf(g, log(0.1))
+
+    # rand uses hazard inversion: the proper law's draws are finite.
+    xs = rand(MersenneTwister(1), d, 2_000)
+    @test all(isfinite, xs)
 end
