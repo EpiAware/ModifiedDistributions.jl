@@ -44,9 +44,9 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
-import EpiAwareADTools: primal_distribution, pdf_ad_safe, cdf_ad_safe,
-    logcdf_ad_safe, ccdf_ad_safe, logccdf_ad_safe
-using EpiAwareADTools: primal
+import EpiAwareADTools: primal_distribution
+using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
+    logccdf_ad_safe
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).

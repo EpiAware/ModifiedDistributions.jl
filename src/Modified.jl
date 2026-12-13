@@ -498,7 +498,7 @@ See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_LogModified, x::Real)
     θ = exp(d.effect)
-    return θ * logccdf(d.dist, x)
+    return θ * logccdf_ad_safe(d.dist, x)
 end
 
 @doc "
@@ -556,7 +556,7 @@ end
 # since ∫ h du = ΔH = -Δ logccdf. The clamp knots (where h(u) = -β) partition
 # [m, t] into clamped (contribution 0) and active panels. Clamping away early
 # hazard can leave a base with a non-monotone hazard sub-stochastic (the law is
-# defective), which `quantile`/`rand` guard.
+# defective), which `quantile` guards.
 
 const _IdentityModified = Modified{
     <:Any, <:Real, typeof(IdentityLink), Continuous,
@@ -930,7 +930,7 @@ end
 function Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int)
     p_occ = occurrence_probability(d)
     xs = [(u = rand(rng); u < p_occ ? quantile(d, u) : missing) for _ in 1:n]
-    return any(ismissing, xs) ? xs : Vector{Float64}(xs)
+    return any(ismissing, xs) ? xs : identity.(xs)
 end
 
 # ============================================================================
@@ -1084,7 +1084,7 @@ end
 # sub-stochastic, its `cdf` converging to a value below one. `occurrence_probability`
 # exposes that limiting value as a queryable quantity and `is_defective`
 # reports whether any mass is missing, so a caller can inspect the deficit
-# before issuing a `quantile`/`rand` query that would otherwise throw (see
+# before issuing a `quantile` query that would otherwise throw (see
 # their defective-law `ArgumentError`s above). The complementary `ccdf`
 # already reports the residual deficit consistently (`ccdf(d, x) -> 1 -
 # occurrence_probability(d)` as `x` grows through the support), since it is the same
@@ -1109,6 +1109,11 @@ negative additive-hazard effect (or a clamped numeric hazard modification) has
 left part of the base's mass escaping past the support. The complementary
 `ccdf` reports the residual deficit consistently: `ccdf(d, x)` converges to
 `1 - occurrence_probability(d)` as `x` grows through the support.
+Sampling a defective law with `rand(rng, d)` returns `missing` with that
+probability, and a batch `rand(rng, d, n)` is then a
+`Vector{Union{Missing, Float64}}`.
+The in-place `rand!` and the `dims` forms of `rand` keep Distributions'
+`Vector{eltype}` path and do not accept `missing`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
