@@ -24,7 +24,7 @@ ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 # TEMPORARY: ConvolvedDistributions needs EpiAwareADTools 0.2.5, which is not
 # yet registered. Remove this pin once it is.
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b0d1d5baddb28cf334eb1f090438dc85ac951780"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "efd09ae5e82297a88c9230deaa1060b44d191e3d"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}
 ADFixtures = {path = "../ADFixtures"}
 ModifiedDistributions = {path = "../.."}
