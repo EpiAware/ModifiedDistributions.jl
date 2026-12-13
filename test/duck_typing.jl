@@ -167,7 +167,7 @@ end
         @test logpdf(md_log, x) ≈ logpdf(mr_log, x)
         @test cdf(md_log, x) ≈ cdf(mr_log, x)
     end
-    @test total_mass(md_log) == 1.0
+    @test occurrence_probability(md_log) == 1.0
     @test !is_defective(md_log)
     @test rand(MersenneTwister(4), md_log, 4) isa Vector{Float64}
 
@@ -210,7 +210,7 @@ end
     logit_duck = modify(_DuckExp(0.5), 0.4; link = :logit)
     logit_ref = modify(Exponential(2.0), 0.4; link = :logit)
     @test logpdf(logit_duck, 2.0) ≈ logpdf(logit_ref, 2.0) rtol = 1.0e-6
-    @test total_mass(logit_duck) ≈ total_mass(logit_ref) rtol = 1.0e-6
+    @test occurrence_probability(logit_duck) ≈ occurrence_probability(logit_ref) rtol = 1.0e-6
 end
 
 @testitem "Duck leaf: ForwardDiff gradient through modifiers" setup = [
@@ -290,7 +290,7 @@ end
         @test logpdf(md, k) ≈ logpdf(mr, k)
         @test cdf(md, k) ≈ cdf(mr, k)
     end
-    @test total_mass(md) == 1.0
+    @test occurrence_probability(md) == 1.0
     @test !is_defective(md)
 
     # Scalar hazard effect on discrete duck is rejected at construction.

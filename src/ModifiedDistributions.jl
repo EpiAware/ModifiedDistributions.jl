@@ -44,8 +44,9 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
-import EpiAwareADTools: primal
-using EpiAwareADTools: primal_distribution, logccdf_ad_safe
+import EpiAwareADTools: primal, primal_distribution
+using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
+    logccdf_ad_safe
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
@@ -70,7 +71,7 @@ export modify
 export piecewise_effect, gate
 # The queryable sub-stochastic-law surface: the mass a `modify`d law holds,
 # and whether any is missing (#107).
-export total_mass, is_defective
+export occurrence_probability, is_defective
 # The declared/effective intensity readers over a `thin` node's factor
 # (#106): `intensity` reads it plain; `effective_intensity` scales it by a
 # composed tree's reach and surviving-competitor mass (needs
@@ -90,6 +91,8 @@ include("Modified.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
 include("reporting_hazard.jl")
+# AD-safe hook family for the wrappers (after every wrapper type exists).
+include("ad_safe.jl")
 include("get_dist.jl")
 
 # Public field accessors for the modifier payloads (get_scale/get_shift,

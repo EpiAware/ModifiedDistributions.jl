@@ -570,14 +570,14 @@ end
     @test g ≈ g_fdv atol = 1.0e-4
 end
 
-@testitem "Modified total_mass and is_defective: proper laws are never defective" begin
+@testitem "Modified occurrence_probability and is_defective: proper laws are never defective" begin
     using Distributions
 
     # Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, always decays
     # to zero. Never defective regardless of the sign of β.
     for beta in (-0.5, 0.0, 0.7)
         d = modify(LogNormal(1.5, 0.5), beta; link = log)
-        @test total_mass(d) == 1.0
+        @test occurrence_probability(d) == 1.0
         @test !is_defective(d)
     end
 
@@ -585,7 +585,7 @@ end
     # hazard. Never defective.
     for beta in (0.0, 0.3, 1.2)
         d = modify(Weibull(2.0, 3.0), beta; link = identity)
-        @test total_mass(d) == 1.0
+        @test occurrence_probability(d) == 1.0
         @test !is_defective(d)
     end
 
@@ -595,58 +595,58 @@ end
     base = DiscreteNonParametric(grid, fill(0.2, 5))
     for beta in (fill(0.3, 5), fill(-0.9, 5))
         d = modify(base, beta; link = :logit)
-        @test total_mass(d) == 1.0
+        @test occurrence_probability(d) == 1.0
         @test !is_defective(d)
     end
 end
 
-@testitem "Modified total_mass and is_defective: negative additive clamp" begin
+@testitem "Modified occurrence_probability and is_defective: negative additive clamp" begin
     using Distributions
 
     # A strong negative additive effect on a LogNormal (peaked, then decaying
     # hazard) clamps most of the hazard away and leaves the law sub-stochastic:
     # matches the plateaued cdf already exercised by the quantile-throws test.
     d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    @test total_mass(d) ≈ 0.042346 atol = 1.0e-5
+    @test occurrence_probability(d) ≈ 0.042346 atol = 1.0e-5
     @test is_defective(d)
 
     # The complementary ccdf reports the same deficit consistently: as x grows
-    # the residual survival converges to 1 - total_mass(d).
-    @test ccdf(d, 1.0e6) ≈ 1 - total_mass(d) atol = 1.0e-8
-    @test cdf(d, 1.0e6) ≈ total_mass(d) atol = 1.0e-8
+    # the residual survival converges to 1 - occurrence_probability(d).
+    @test ccdf(d, 1.0e6) ≈ 1 - occurrence_probability(d) atol = 1.0e-8
+    @test cdf(d, 1.0e6) ≈ occurrence_probability(d) atol = 1.0e-8
 
     # A mild negative effect on a monotone-decreasing (Exponential) hazard
     # never clamps away all the mass permanently: still proper.
     dp = modify(Weibull(2.0, 3.0), -0.1; link = identity)
-    @test total_mass(dp) ≈ 1.0 atol = 1.0e-6
+    @test occurrence_probability(dp) ≈ 1.0 atol = 1.0e-6
     @test !is_defective(dp)
 
     # A base with a finite upper support bound is evaluated exactly at that
     # bound rather than by numeric cap search.
     trunc_base = truncated(LogNormal(1.5, 0.5); upper = 10.0)
     dt = modify(trunc_base, -0.4; link = identity)
-    @test total_mass(dt) ≈ cdf(dt, 10.0)
+    @test occurrence_probability(dt) ≈ cdf(dt, 10.0)
 end
 
-@testitem "Modified total_mass and is_defective: numeric cumulative-hazard path" begin
+@testitem "Modified occurrence_probability and is_defective: numeric cumulative-hazard path" begin
     using Distributions
     using QuadGK
 
     # A callable effect takes the numeric path (_NumericModified) rather than
     # the identity-link closed form, even for a constant callable, since the
     # dispatch is on the effect's type (#77b). A constant negative callable
-    # therefore exercises total_mass/is_defective through _defective_total_mass
+    # therefore exercises occurrence_probability/is_defective through _defective_occurrence_probability
     # the same way the closed-form identity path does, and must agree with it.
     base = LogNormal(1.5, 0.5)
     d_numeric = modify(base, t -> -0.4; link = identity)
     d_closed = modify(base, -0.4; link = identity)
-    @test total_mass(d_numeric) ≈ total_mass(d_closed) atol = 1.0e-6
+    @test occurrence_probability(d_numeric) ≈ occurrence_probability(d_closed) atol = 1.0e-6
     @test is_defective(d_numeric)
-    @test ccdf(d_numeric, 1.0e6) ≈ 1 - total_mass(d_numeric) atol = 1.0e-8
+    @test ccdf(d_numeric, 1.0e6) ≈ 1 - occurrence_probability(d_numeric) atol = 1.0e-8
 
     # A callable effect that never drives the hazard negative stays proper.
     d_proper = modify(base, t -> 0.1 * t; link = identity)
-    @test total_mass(d_proper) ≈ 1.0 atol = 1.0e-6
+    @test occurrence_probability(d_proper) ≈ 1.0 atol = 1.0e-6
     @test !is_defective(d_proper)
 end
 
@@ -773,7 +773,7 @@ end
 
     # A nonzero trailing multiplier keeps the law proper (the base's own
     # hazard integral still diverges past the last break).
-    @test total_mass(d) ≈ 1.0 atol = 1.0e-6
+    @test occurrence_probability(d) ≈ 1.0 atol = 1.0e-6
     @test !is_defective(d)
 end
 
@@ -794,7 +794,7 @@ end
     @test all(isfinite, draws)
 end
 
-@testitem "gate produces a defective law reading through total_mass/is_defective" begin
+@testitem "gate produces a defective law reading through occurrence_probability/is_defective" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -814,12 +814,12 @@ end
     residual = ccdf(g, 3.0)
     @test ccdf(g, 10.0) ≈ residual atol = 1.0e-10
     @test ccdf(g, 1.0e6) ≈ residual atol = 1.0e-8
-    @test total_mass(g) ≈ 1 - residual atol = 1.0e-10
+    @test occurrence_probability(g) ≈ 1 - residual atol = 1.0e-10
 
     # A quantile beyond the total mass is undefined and throws.
-    @test_throws ArgumentError quantile(g, min(total_mass(g) + 0.05, 0.999))
+    @test_throws ArgumentError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
     # Below the total mass it round-trips against the same defective cdf.
-    plo = total_mass(g) / 2
+    plo = occurrence_probability(g) / 2
     @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
 
     @test_throws ArgumentError gate(base, 3.0, 1.0)
@@ -860,7 +860,7 @@ end
 
     # gate's residual mass differentiates through the window bounds too.
     g_gate = ForwardDiff.derivative(
-        opens -> total_mass(gate(base, opens, 3.0)), 1.0
+        opens -> occurrence_probability(gate(base, opens, 3.0)), 1.0
     )
     @test isfinite(g_gate)
 end
@@ -905,7 +905,7 @@ end
         base, piecewise_effect(; breaks = Float64[], multipliers = [0.0]);
         link = ModifiedDistributions.LogLink
     )
-    @test total_mass(d_zero) == 0.0
+    @test occurrence_probability(d_zero) == 0.0
     @test is_defective(d_zero)
 
     d_const = modify(
@@ -951,7 +951,7 @@ end
 
     # Defective laws throw ArgumentError when -lp exceeds limiting total hazard.
     ddef = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    lim_lp = log(1 - total_mass(ddef))
+    lim_lp = log(1 - occurrence_probability(ddef))
     @test_throws ArgumentError invlogccdf(ddef, lim_lp - 0.5)
     @test_throws ArgumentError invlogccdf(ddef, -Inf)
     @test logccdf(ddef, invlogccdf(ddef, lim_lp / 2)) ≈ lim_lp / 2 atol = 1.0e-6
@@ -1065,7 +1065,7 @@ end
 
     # A zero-multiplier segment wholly past the support edge adds no hazard.
     @test !isnan(logccdf(gate(Weibull(1.5, 2.0), 1.0, 3.0), 1.0e300))
-    @test total_mass(gate(Uniform(0.0, 2.0), 1.0, 3.0)) ≈ 1.0
+    @test occurrence_probability(gate(Uniform(0.0, 2.0), 1.0, 3.0)) ≈ 1.0
     d_bounded = modify(
         Uniform(0.0, 2.0),
         piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.0]);
@@ -1155,4 +1155,50 @@ end
     # rand uses hazard inversion: the proper law's draws are finite.
     xs = rand(MersenneTwister(1), d, 2_000)
     @test all(isfinite, xs)
+end
+
+@testitem "Sampling a defective law returns missing for non-occurrence" begin
+    using ModifiedDistributions, Distributions, Random
+
+    base = LogNormal(1.5, 0.5)
+    for d in (modify(base, -0.4; link = identity), modify(base, t -> -0.4; link = identity))
+        p = occurrence_probability(d)
+        @test p < 1
+        xs = rand(MersenneTwister(1), d, 5_000)
+        @test any(ismissing, xs)
+        occurred = collect(skipmissing(xs))
+        @test all(isfinite, occurred)
+        @test length(occurred) / length(xs) ≈ p atol = 0.03
+        @test rand(MersenneTwister(2), d) isa Union{Missing, Float64}
+    end
+
+    # A proper law never returns missing and keeps a plain Float64 batch.
+    proper = modify(base, 0.4; link = identity)
+    @test rand(MersenneTwister(3), proper, 100) isa Vector{Float64}
+end
+
+@testitem "Thin-factor peeling through nested wrappers" begin
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: _thin_factor
+
+    g = Gamma(2.0, 1.0)
+    @test _thin_factor(g) == 1.0
+    @test _thin_factor(thin(g, 0.3)) == 0.3
+    @test _thin_factor(affine(thin(g, 0.3); scale = 2.0)) == 0.3
+    @test _thin_factor(weight(modify(thin(g, 0.5), 0.2), 2.0)) == 0.5
+    @test _thin_factor(thin(affine(thin(g, 0.5); scale = 2.0), 0.4)) ≈ 0.2
+    @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
+end
+
+@testitem "Piecewise hazard: gate sampling returns missing for non-occurrence" begin
+    using ModifiedDistributions, Distributions, Random
+
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    p = occurrence_probability(g)
+    @test 0 < p < 1
+    xs = rand(MersenneTwister(1), g, 5_000)
+    @test any(ismissing, xs)
+    occurred = collect(skipmissing(xs))
+    @test all(x -> 1.0 <= x <= 3.0, occurred)
+    @test length(occurred) / length(xs) ≈ p atol = 0.03
 end

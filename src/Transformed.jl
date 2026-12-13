@@ -187,10 +187,16 @@ for f in (
     @eval Distributions.$f(d::Transformed) = Distributions.$f(d.dist)
 end
 
-for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
+for f in (:pdf, :logpdf, :quantile)
     @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
 end
 Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
+# The cdf family goes through the AD-safe hooks so a wrapped Gamma (or any base
+# with AD-safe methods) differentiates under every AD backend.
+for f in (:cdf, :logcdf, :ccdf, :logccdf)
+    hook = Symbol(f, :_ad_safe)
+    @eval Distributions.$f(d::Transformed, x::Real) = $hook(d.dist, x)
+end
 
 # Batched observations delegate the whole vector to the inner distribution
 # in one call when it declares a specialised batched method (e.g. a
@@ -343,3 +349,16 @@ function effective_intensity(tree, path::Tuple)
         )
     )
 end
+
+# --- Thin-factor peeling (internal) -----------------------------------------
+
+# The product of every `thin` factor reachable through nested wrappers, so a
+# `thin` buried under `affine`/`weight`/`modify` (e.g. `affine(thin(d, p))`)
+# is not lost by a consumer that reads only the outermost wrapper. A leaf with
+# no `thin` contributes the multiplicative identity.
+_thin_factor(d::Transformed) = _op_thin_factor(get_op(d)) * _thin_factor(get_dist(d))
+_thin_factor(d::Union{Affine, Weighted}) = _thin_factor(get_dist(d))
+_thin_factor(d) = 1.0
+
+_op_thin_factor(op::ThinOp) = get_factor(op)
+_op_thin_factor(op) = 1.0
