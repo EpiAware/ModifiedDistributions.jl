@@ -9,27 +9,15 @@ The printed result below shows each wrapper displaying the distribution it wraps
 using ModifiedDistributions, Distributions
 
 [affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0),
-    weight(Normal(2.0, 1.0), 10.0),
     thin(Gamma(2.0, 1.0), 0.3),
     cumulative(Gamma(2.0, 1.0)),
     modify(Weibull(1.5, 2.0), 0.5)]
 ```
 
-## What are the three weight scenarios for `weight`?
+## Where did `weight` go?
 
-1. A fixed constructor weight: `weight(d, 10.0)` multiplies `logpdf` by 10.
-2. An observation-time weight: `weight(d)` stores `missing` and expects joint observations `(value = x, weight = w)`.
-3. Vectorised weights: `weight(d, [3, 1, 4])` builds a `Product` of weighted components for vector observations.
-
-Constructor and observation weights combine by multiplication when both are present.
-
-In every form the result stays a real, samplable Distributions.jl distribution.
-See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Weighted distributions stay samplable* section for why that matters in a PPL.
-
-## Why does a zero or missing weight give `-Inf` rather than `NaN`?
-
-`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler; `weight` short-circuits a zero or missing weight straight to `-Inf` instead.
-See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Why zero and missing weights give `-Inf`* section for the full reasoning, including why it keeps automatic differentiation well defined.
+Likelihood weighting lives in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
+Its `weight` wraps any of the modifiers here, so a weighted, rescaled delay is `weight(affine(d; scale = 2), 10)` with both packages loaded.
 
 ## Why doesn't `thin` change `logpdf`?
 
@@ -45,8 +33,8 @@ See the [Unwrapping](@ref getting-started) section of the Getting started overvi
 ## Can I combine modifiers in any order?
 
 Yes.
-Each modifier is a thin wrapper around whatever you pass it, so `weight(affine(d; scale = 2), 10)` and `affine(weight(d, 10); scale = 2)` both work.
-Order matters for meaning, not validity: modify the distribution first, then weight the resulting likelihood term, unless you have a reason to do otherwise.
+Each modifier is a thin wrapper around whatever you pass it, so `thin(affine(d; scale = 2), 0.3)` and `affine(thin(d, 0.3); scale = 2)` both work.
+Order matters for meaning, not validity: `affine(modify(d, β); shift = 1)` shifts a hazard-modified delay, whereas `modify(affine(d; shift = 1), β)` modifies the hazard of the shifted delay.
 
 ## Which hazard modifications does `modify` support?
 

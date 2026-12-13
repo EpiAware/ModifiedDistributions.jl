@@ -66,30 +66,7 @@ d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
 
 The full distribution interface works, including sampling and `ccdf`/`logccdf` computed directly rather than via `1 - cdf`, so upper-tail probabilities stay precise.
 
-## Likelihood weights
-
-[`weight`](@ref) scales the `logpdf` contribution of an observation, which is the standard trick for aggregated or count data.
-The two numbers printed below match, showing the weighted log-density is exactly 25 times the base:
-
-```@example quickstart
-base = Normal(2.0, 1.0)
-wd = weight(base, 25)  # an observation seen 25 times
-(weighted = logpdf(wd, 3.5), manual = 25 * logpdf(base, 3.5))
-```
-
-Weights can also arrive at observation time, or vectorised as a `Product` distribution:
-
-```@example quickstart
-wd_obs = weight(base)  # weight supplied with the observation
-logpdf(wd_obs, (value = 3.5, weight = 25))
-```
-
-```@example quickstart
-wds = weight(base, [3, 1, 4])
-logpdf(wds, [1.9, 2.1, 2.3])
-```
-
-Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) delegates to the underlying distribution, so a weighted distribution stays a complete generative object in a probabilistic programming model.
+Likelihood weighting lives in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl), whose `weight` wraps any of the modifiers here.
 
 ## Forward-series transforms
 
@@ -122,7 +99,7 @@ The default `log` link gives proportional hazards; `link = identity` gives addit
 Modifiers nest, and [`get_dist`](@ref) / [`get_dist_recursive`](@ref) peel them back off:
 
 ```@example quickstart
-nested = weight(affine(Normal(0, 1); scale = 2.0), 3.0)
+nested = thin(affine(Normal(0, 1); scale = 2.0), 0.3)
 (get_dist(nested), get_dist_recursive(nested))
 ```
 
@@ -137,8 +114,8 @@ using ModifiedDistributions, ComposedDistributions, Distributions
 
 chain = sequential(:onset_admit => Gamma(2.0, 1.0),
     :admit_death => LogNormal(0.5, 0.4))
-wd = weight(chain, 3.0)  # weights the chain's observed total
-logpdf(wd, 5.0)          # 3 times the log-density of the observed total
+ad = affine(chain; scale = 2.0)  # rescales the chain's observed total
+logpdf(ad, 5.0)                  # change-of-variables log-density of the total
 ```
 
 The extension in this package handles applying modifiers to a chain; the reverse direction — rewrapping modifier leaves inside a chain — lives in ComposedDistributions.jl.

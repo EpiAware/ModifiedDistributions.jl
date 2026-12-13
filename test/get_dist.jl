@@ -26,11 +26,6 @@ end
     @test get_dist(ad) === base
     @inferred get_dist(ad)
 
-    # Weighted
-    wd = weight(base, 2.5)
-    @test get_dist(wd) === base
-    @inferred get_dist(wd)
-
     # Transformed (thin / cumulative)
     td = thin(base, 0.3)
     @test get_dist(td) === base
@@ -38,19 +33,20 @@ end
     @test get_dist(cd) === base
 
     # Extracted distribution keeps its parameters and interface.
-    @test params(get_dist(wd)) == params(base)
+    @test params(get_dist(ad)) == params(base)
     @test mean(get_dist(ad)) == mean(base)
     @test pdf(get_dist(td), 2.0) == pdf(base, 2.0)
 end
 
-@testitem "get_dist does not unwrap foreign wrappers" begin
+@testitem "get_dist returns an unwrapped distribution unchanged" begin
     using Distributions
 
-    # No method for Truncated is owned here, so it returns unchanged.
+    # The generic fallback is EpiAwareADTools': an unwrapped distribution is
+    # its own unwrapped distribution. Foreign wrappers are unwrapped by their
+    # owners, not here.
     base = Normal(0, 1)
-    td = truncated(base, -2, 2)
-    @test get_dist(td) === td
-    @test get_dist_recursive(td) === td
+    @test get_dist(base) === base
+    @test get_dist_recursive(base) === base
 end
 
 @testitem "get_dist_recursive with nested modifier wrappers" begin
@@ -58,8 +54,8 @@ end
 
     base = Normal(5, 2)
 
-    # Weighted{Affine{Normal}}
-    wd = weight(affine(base; scale = 2.0, shift = 1.0), 3.0)
+    # thin{Affine{Normal}}
+    wd = thin(affine(base; scale = 2.0, shift = 1.0), 0.5)
     @test get_dist_recursive(wd) === base
     @test get_dist_recursive(wd) isa Normal
 
@@ -67,13 +63,13 @@ end
     @test get_dist(wd) isa ModifiedDistributions.Affine
     @test get_dist(get_dist(wd)) === base
 
-    # thin{Weighted{LogNormal}}
+    # thin{Affine{LogNormal}}
     base_ln = LogNormal(1.0, 0.5)
-    nested = thin(weight(base_ln, 1.5), 0.4)
+    nested = thin(affine(base_ln; scale = 1.5), 0.4)
     @test get_dist_recursive(nested) === base_ln
 
     # Single wrapper matches get_dist.
-    single = weight(Gamma(2.0, 3.0), 2.5)
+    single = affine(Gamma(2.0, 3.0); scale = 2.5)
     @test get_dist_recursive(single) === get_dist(single)
 
     # Repeated calls are consistent.
@@ -84,17 +80,19 @@ end
     using Distributions
 
     base = Normal(0, 1)
-    wd = weight(base, 2.0)
-    @test typeof(get_dist_recursive(wd)) === typeof(base)
+    ad = affine(base; scale = 2.0)
+    @test typeof(get_dist_recursive(ad)) === typeof(base)
 
-    nested = weight(affine(base; scale = 2.0), 1.5)
+    nested = thin(affine(base; scale = 2.0), 0.5)
     @test typeof(get_dist_recursive(nested)) === typeof(base)
 end
 
 @testitem "recursive unwrap maps over product components" begin
     using Distributions
 
-    wds = weight(Normal(2.0, 1.0), [2.0, 3.0])
+    wds = product_distribution(
+        [affine(Normal(2.0, 1.0); scale = s) for s in (2.0, 3.0)]
+    )
     unwrapped = get_dist_recursive(wds)
     (components = unwrapped,)
     @test unwrapped isa AbstractVector

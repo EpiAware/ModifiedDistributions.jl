@@ -195,8 +195,8 @@ t = 1.0
 # `get_dist` removes one layer; [`get_dist_recursive`](@ref) keeps going until
 # it reaches a distribution with no more wrappers.
 
-stack = weight(thin(affine(base; scale = 2.0), 0.3), 5.0)
-get_dist(stack)          # one layer off: the Transformed wrapper
+stack = thin(affine(base; scale = 2.0), 0.3)
+get_dist(stack)          # one layer off: the Affine wrapper
 
 # Recursive unwrapping returns the base `LogNormal` at the bottom of the
 # stack — the very object we started with.

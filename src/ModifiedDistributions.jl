@@ -3,9 +3,10 @@
 
 Unary modifiers that wrap one univariate distribution (either a
 `Distributions.UnivariateDistribution` or any object implementing the
-univariate interface): an affine transform ([`affine`](@ref)), a likelihood
-weight ([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
-[`cumulative`](@ref)). Also owns the generic [`get_dist`](@ref) unwrap protocol.
+univariate interface): an affine transform ([`affine`](@ref)), a hazard
+modification ([`modify`](@ref)), and forward-series transforms ([`thin`](@ref) /
+[`cumulative`](@ref)). Adds methods for the generic [`get_dist`](@ref) unwrap
+protocol owned by EpiAwareADTools.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
 the modifier verbs apply across a composed `Sequential` chain by modifying the
@@ -15,9 +16,9 @@ univariate scalar the chain observes (its convolved total).
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-wd = weight(d, 10.0)
-get_dist(wd) === d
+d = LogNormal(1.5, 0.5)
+ad = affine(d; scale = 2.0, shift = 1.0)
+get_dist(ad) === d
 
 # output
 
@@ -33,18 +34,18 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
     TYPEDFIELDS, TYPEDSIGNATURES
 
 # Functions we extend (for method extension). `std`/`median`/`mode`/`skewness`/
-# `kurtosis`/`entropy` are extended by qualified name in Affine.jl, Weighted.jl
+# `kurtosis`/`entropy` are extended by qualified name in Affine.jl
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
-    ccdf, logccdf, quantile, mean, var, sampler,
-    loglikelihood
+    ccdf, logccdf, quantile, mean, var, sampler
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
-    ValueSupport, Product, product_distribution
-import EpiAwareADTools: primal_distribution
+    ValueSupport
+import EpiAwareADTools: primal_distribution, get_dist, get_dist_recursive,
+    occurrence_probability
 using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe
 
@@ -52,12 +53,10 @@ using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
 # docstrings are defined (see src/docstrings.jl).
 include("docstrings.jl")
 
-# Exported user-facing constructors. The wrapper types (`Affine`, `Weighted`,
+# Exported user-facing constructors. The wrapper types (`Affine`,
 # `Transformed`) are marked public (see public.jl) rather than exported.
 # `affine`: a deterministic scale + shift of a distribution.
 export affine
-# `weight`: a likelihood weight applied to `logpdf`.
-export weight
 # Forward-series transforms (transparent to `logpdf`): `series_transform` is
 # the generic verb, `thin`/`cumulative` the specialisations. Renamed from
 # `transform` to avoid the DataFrames.transform clash (#35); the distinctive
@@ -73,7 +72,7 @@ export occurrence_probability, is_defective
 # composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
 export intensity, effective_intensity
-# The generic unwrap protocol owned by this package.
+# The generic unwrap protocol (owned by EpiAwareADTools, re-exported here).
 export get_dist, get_dist_recursive
 
 # Abstract type hierarchy for the modifier leaves. Included first so every
@@ -81,7 +80,6 @@ export get_dist, get_dist_recursive
 include("interface.jl")
 
 include("Affine.jl")
-include("Weighted.jl")
 include("Transformed.jl")
 include("Modified.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
@@ -92,7 +90,7 @@ include("ad_safe.jl")
 include("get_dist.jl")
 
 # Public field accessors for the modifier payloads (get_scale/get_shift,
-# get_weight, get_effect/get_link, get_op/get_factor). Included after the
+# get_effect/get_link, get_op/get_factor). Included after the
 # wrapper types they read (see accessors.jl).
 include("accessors.jl")
 

@@ -2,7 +2,7 @@
 # `ADRegistry` contract: scenarios (each with a ForwardDiff reference), a backend
 # list, and broken/skip bookkeeping. The shared harness (driven from
 # `test/ad/setup.jl`) consumes these. The scenarios are the package's modifier
-# log densities (`affine`, `weight`, `modify`, `thin`/`cumulative` and nested
+# log densities (`affine`, `modify`, `thin`/`cumulative` and nested
 # stacks of them); the reference gradient is ForwardDiff.
 module ADFixtures
 
@@ -50,17 +50,14 @@ end
 The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
 `res1` carries a ForwardDiff reference when `with_reference = true`. Covers
 the `affine` change-of-variables logpdf (gradient through the inner delay
-params, the scale, and the shift), the `weight` count/aggregated-data
-likelihood (scalar, `Product{Weighted}` vector, and observation-time weight
-forms), the `modify` hazard logpdf on both links (log and identity; gradient
+params, the scale, and the shift), the `modify` hazard logpdf on both links (log and identity; gradient
 through the inner params and the effect), the `thin`/`cumulative`/generic
 `series_transform` forward transforms (transparent delegation to the inner
-logpdf), a nested `weight`-over-`affine` stack (gradients through both
-wrappers at once), the `modify` discrete per-bin reporting-hazard logpdf
+logpdf), the `modify` discrete per-bin reporting-hazard logpdf
 (logit link, gradient through the effect vector), the `modify` numeric
 cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
 params and a clamped additive effect), the ComposedDistributions extension
-(`weight` of a `Sequential` chain, collapsing to the observed convolved
+(`thin` of a `Sequential` chain, collapsing to the observed convolved
 total via the numeric quadrature), and the ConvolvedDistributions extension
 (`cdf` of a `convolved` delay with a `modify` component, exercising both
 `primal_distribution` and the AD-safe `Modified` survival family).
@@ -107,33 +104,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff),)
     )
 
-    # Weighted scalar logpdf: a count/aggregated-data likelihood term
-    # `n * logpdf(dist, x)`. The count is an inactive `Constant` context; the
-    # gradient flows through the delay parameters only.
+    # Shared observations for the transparent forward-transform scenarios.
     obs = [0.5, 1.2, 2.5, 3.8, 5.1]
-    counts = [3.0, 1.0, 4.0, 2.0, 5.0]
-    _push!(
-        "Weighted LogNormal scalar logpdf",
-        (
-            θ,
-            obs,
-            cts
-        ) -> sum(
-            i -> logpdf(weight(LogNormal(θ[1], θ[2]), cts[i]), obs[i]),
-            eachindex(obs)
-        ),
-        [1.0, 0.75], (Constant(obs), Constant(counts))
-    )
-
-    # Product{Weighted} vector logpdf via `weight(dist, counts::Vector)`, which
-    # builds a `Product` of `Weighted` and routes the vector observation through
-    # `_logpdf_product`. Counts are the (inactive) constructor weights; the
-    # gradient is w.r.t. the shared delay params.
-    _push!(
-        "Product{Weighted} LogNormal vector logpdf",
-        (θ, obs, cts) -> logpdf(weight(LogNormal(θ[1], θ[2]), cts), obs),
-        [1.0, 0.75], (Constant(obs), Constant(counts))
-    )
 
     # Modified proportional-hazards (log-link) logpdf:
     # `β + logpdf(base, x) + (exp(β) - 1) * logccdf(base, x)`, so the gradient
@@ -312,80 +284,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.0, 0.75], (Constant(obs),)
     )
 
-    # Weighted observation-time weight path: the constructor weight is
-    # `missing`, so the joint observation `(value = x, weight = w)` supplies
-    # the weight. The weights are inactive `Constant` data; the gradient
-    # flows through the inner delay params only.
+    # ComposedDistributions extension: `thin(seq, p)` collapses a
+    # `Sequential` chain to its observed convolved total, and the forward op
+    # is transparent to that total's logpdf. The differentiated params sit on
+    # the leading Gamma step so the gradient flows through the AD-safe numeric
+    # convolution quadrature; the trailing LogNormal is the integration
+    # component (its window quantile stays off the AD path). This mirrors
+    # ConvolvedDistributions' own Gamma+LogNormal AD scenario.
     _push!(
-        "Weighted LogNormal observation-time weight logpdf",
+        "Transformed thin Sequential observed-total logpdf",
         (
             θ,
-            obs,
-            cts
+            obs
         ) -> sum(
-            i -> logpdf(
-                weight(LogNormal(θ[1], θ[2])),
-                (value = obs[i], weight = cts[i])
-            ),
-            eachindex(obs)
-        ),
-        [1.0, 0.75], (Constant(obs), Constant(counts))
-    )
-
-    # Nested modifier stack: a likelihood weight over an affine transform, so
-    # the gradient flows through both wrappers at once — the inner delay
-    # params (θ[1], θ[2]) and the affine scale (θ[3]) and shift (θ[4]). The
-    # weights stay inactive `Constant` data.
-    wts_nest = [3.0, 1.0, 4.0, 2.0]
-    _push!(
-        "Weighted Affine LogNormal nested logpdf",
-        (
-            θ,
-            obs,
-            cts
-        ) -> sum(
-            i -> logpdf(
-                weight(
-                    affine(
-                        LogNormal(θ[1], θ[2]);
-                        scale = θ[3], shift = θ[4]
-                    ),
-                    cts[i]
-                ),
-                obs[i]
-            ),
-            eachindex(obs)
-        ),
-        [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff), Constant(wts_nest))
-    )
-
-    # ComposedDistributions extension: `weight(seq, w)` collapses a
-    # `Sequential` chain to its observed convolved total and weights that
-    # total's logpdf. The differentiated params sit on the leading Gamma step
-    # so the gradient flows through the AD-safe numeric convolution
-    # quadrature; the trailing LogNormal is the integration component (its
-    # window quantile stays off the AD path) and the weights are data. This
-    # mirrors ConvolvedDistributions' own Gamma+LogNormal AD scenario.
-    _push!(
-        "Weighted Sequential observed-total logpdf",
-        (
-            θ,
-            obs,
-            cts
-        ) -> sum(
-            i -> logpdf(
-                weight(
+            x -> logpdf(
+                thin(
                     sequential(
                         :a => Gamma(θ[1], θ[2]),
                         :b => LogNormal(0.5, 0.4)
                     ),
-                    cts[i]
+                    0.3
                 ),
-                obs[i]
+                x
             ),
-            eachindex(obs)
+            obs
         ),
-        [2.0, 1.0], (Constant(obs), Constant(counts))
+        [2.0, 1.0], (Constant(obs),)
     )
 
     # ConvolvedDistributions extension: `cdf(convolved(modify(...), ...), x)`

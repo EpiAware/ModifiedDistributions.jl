@@ -232,7 +232,7 @@ end
 
     # Per-point results equal the scalar map on both analytic paths, with a
     # stable eltype. A vector observation on a modifier is per-point (vector
-    # result), unlike the Product{Weighted} joint-scalar convention.
+    # result).
     for d in (
             modify(LogNormal(1.5, 0.5), -log(2.0)),
             modify(Exponential(1.0), 0.2; link = identity),
@@ -737,7 +737,7 @@ end
     @test _thin_factor(g) == 1.0
     @test _thin_factor(thin(g, 0.3)) == 0.3
     @test _thin_factor(affine(thin(g, 0.3); scale = 2.0)) == 0.3
-    @test _thin_factor(weight(modify(thin(g, 0.5), 0.2), 2.0)) == 0.5
+    @test _thin_factor(modify(thin(g, 0.5), 0.2)) == 0.5
     @test _thin_factor(thin(affine(thin(g, 0.5); scale = 2.0), 0.4)) ≈ 0.2
     @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
 end

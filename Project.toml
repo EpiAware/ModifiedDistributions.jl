@@ -30,12 +30,15 @@ ConvolvedDistributions = "0.4.2, 0.5"
 Distributions = "0.25"
 DocStringExtensions = "0.9, 0.10"
 Enzyme = "0.13"
-EpiAwareADTools = "0.2.4"
+EpiAwareADTools = "0.2.6"
 Mooncake = "0.5"
 QuadGK = "2"
 Random = "1"
 Test = "1"
 julia = "1.12"
+
+[sources]
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "3b513740a74001a66cead9d62863bb1148445159"}
 
 [workspace]
 projects = ["test", "docs"]

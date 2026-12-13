@@ -4,7 +4,6 @@ The suite (`benchmark/benchmarks.jl`) evaluates construction, `logpdf`, `pdf`, `
 
 - `Baseline`: the bare base LogNormal.
 - `Affine`: the change-of-variables paths through `Y = scale * X + shift`.
-- `Weighted`: the `logpdf` weight paths, scalar and the vectorised `Product{Weighted}` form.
 - `Transformed`: `thin` and `cumulative`, whose forward ops are transparent to every distribution method, so these rows should sit on the baseline.
 - `Modified`: the hazard modification on both analytic links; the identity-link `quantile` and `rand` exercise the monotone-bisection cdf inversion, the one non-closed-form path.
 - `AD gradients`: `DifferentiationInterface.gradient` of every `test/ADFixtures` scenario across the ForwardDiff, ReverseDiff, Mooncake and Enzyme backends, sharing the fixtures that drive the AD test suite.

@@ -21,6 +21,7 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "3b513740a74001a66cead9d62863bb1148445159"}
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "main"}
 ADFixtures = {path = "../ADFixtures"}
 ModifiedDistributions = {path = "../.."}
@@ -28,5 +29,5 @@ ModifiedDistributions = {path = "../.."}
 [compat]
 ComposedDistributions = "0.2"
 ConvolvedDistributions = "0.4.2, 0.5"
-EpiAwareADTools = "0.2.4"
+EpiAwareADTools = "0.2.6"
 EpiAwarePackageTools = "0.5.3"

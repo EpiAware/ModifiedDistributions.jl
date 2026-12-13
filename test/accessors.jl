@@ -13,18 +13,6 @@
     @test ModifiedDistributions.get_shift(d0) == 0.0
 end
 
-@testitem "get_weight reads the likelihood weight" begin
-    using ModifiedDistributions, Distributions
-
-    d = weight(Normal(2.0, 1.0), 10.0)
-    @test ModifiedDistributions.get_weight(d) == 10.0
-    @inferred ModifiedDistributions.get_weight(d)
-
-    # A missing constructor weight surfaces as `missing`.
-    dm = weight(Normal(2.0, 1.0))
-    @test ismissing(ModifiedDistributions.get_weight(dm))
-end
-
 @testitem "get_effect / get_link read the hazard modification" begin
     using ModifiedDistributions, Distributions
 
