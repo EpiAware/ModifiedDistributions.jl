@@ -21,8 +21,8 @@
 #   [`modify`](@ref) hazard modification on a constant-hazard `Exponential`
 #   leaf stays an `Exponential`.
 # - Refused: an [`affine`](@ref) shift (a deterministic delay is not
-#   phase-type), a forward transform
-#   ([`thin`](@ref)/[`cumulative`](@ref)/[`series_transform`](@ref)),
+#   phase-type), a [`weight`](@ref) (a likelihood weight has no dynamics), a
+#   forward transform ([`thin`](@ref)/[`cumulative`](@ref)/[`series_transform`](@ref)),
 #   and a [`modify`](@ref) on a non-`Exponential` leaf or under a non-analytic
 #   link.
 #
@@ -116,6 +116,14 @@ catch e
     println(e.msg)
 end
 
+# A [`weight`](@ref) is a likelihood weight with no dynamics content.
+
+try
+    lower(weight(Exponential(2.0), 3.0))
+catch e
+    println(e.msg)
+end
+
 # A [`thin`](@ref) *does* have a dynamical reading — a competing-risk split, a
 # fraction `p` into the event chain and `1 - p` into a NoEvent absorbing sink —
 # but LoweredDistributions' wave-1 API exposes no such sink, so it is refused
@@ -183,7 +191,7 @@ lower(scaled_chain)
 # - The modifiers that carry dynamics lower: an [`affine`](@ref) rescaling
 #   divides every rate, and a [`modify`](@ref) on a constant-hazard
 #   `Exponential` stays an `Exponential`.
-# - The observation-only modifiers ([`affine`](@ref) shift,
+# - The observation-only modifiers ([`affine`](@ref) shift, [`weight`](@ref),
 #   [`thin`](@ref)/[`cumulative`](@ref)/[`series_transform`](@ref), and
 #   [`modify`](@ref) off a constant-hazard leaf) are refused with an explicit
 #   error rather than silently mis-lowered.

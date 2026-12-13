@@ -16,8 +16,9 @@
 #    modifier wraps each endpoint and the result is a `Parallel` of the
 #    modified branches with the branch names preserved.
 #
-# 2. A modified leaf (`Affine` / `Transformed` / `Modified`) INSIDE a
-#    composed tree. Its modification (scale/shift, forward op, hazard effect)
+# 2. A modified leaf (`Affine` / `Weighted` / `Transformed` / `Modified`)
+#    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
+#    forward op, hazard effect)
 #    is fixed structure, not a free parameter, so it is a leaf-wrapper layer:
 #    one `inner_dist` peel gives `free_leaf`, `uncertain_specs`,
 #    `extra_leaf_params` and `shared_tag` forwarding for free, `rewrap_leaf`
@@ -29,10 +30,10 @@
 #    entry, surfacing as a `:thin` row in `composed_to_table` and
 #    round-tripping through `update`. The modifier payloads are read through
 #    our own public accessors (`get_dist`/`get_scale`/`get_shift`/
-#    `get_effect`/`get_link`/`get_op`/`get_factor`, #61) rather than struct
+#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`, #61) rather than struct
 #    fields, so a field rename here cannot silently break this seam.
 #
-# Function owner: for direction 1, ModifiedDistributions (`affine` /
+# Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is
 # ComposedDistributions (`Sequential` / `Parallel`). For direction 2, function
 # owner is ComposedDistributions (`inner_dist`/`rewrap_leaf`/
@@ -51,11 +52,11 @@
 # than a new parallel probability concept.
 module ModifiedDistributionsComposedDistributionsExt
 
-import ModifiedDistributions: affine, thin, cumulative,
+import ModifiedDistributions: affine, weight, thin, cumulative,
     series_transform, modify,
     effective_intensity, intensity
-using ModifiedDistributions: get_dist, Affine, Transformed, Modified, ThinOp,
-    get_scale, get_shift, get_effect,
+using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
+    ThinOp, get_scale, get_shift, get_weight, get_effect,
     get_link, get_op, get_factor
 import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
     set_extra_leaf_params, node_attributes, from_table,
@@ -78,6 +79,15 @@ using Distributions: mean, var, probs
 # An affine transform of the chain's observed total.
 function affine(d::Sequential; scale::Real = 1, shift::Real = 0)
     return affine(observed_distribution(d); scale, shift)
+end
+
+# A likelihood weight on the chain's observed total. The `nothing` and
+# missing-weight forms mirror the univariate constructors.
+weight(d::Sequential, w::Real) = weight(observed_distribution(d), w)
+weight(d::Sequential) = weight(observed_distribution(d))
+weight(d::Sequential, ::Nothing) = d
+function weight(d::Sequential, weights::AbstractVector{<:Real})
+    return weight(observed_distribution(d), weights)
 end
 
 # Forward-series transforms on the chain's observed total.
@@ -117,6 +127,27 @@ function affine(d::Parallel; scale::Real = 1, shift::Real = 0)
     return _map_branches(b -> affine(b; scale, shift), d)
 end
 
+# A likelihood weight on each branch endpoint. The `nothing` and missing-weight
+# forms mirror the univariate/Sequential constructors.
+weight(d::Parallel, w::Real) = _map_branches(b -> weight(b, w), d)
+weight(d::Parallel) = _map_branches(weight, d)
+weight(d::Parallel, ::Nothing) = d
+# Per-observation weights build a `Product` per branch, which is multivariate
+# and so not a valid `Parallel` branch; the form vectorises a single observed
+# scalar across observations, which a multi-endpoint `Parallel` does not have.
+# Weight the branches individually or collapse to a single endpoint first.
+function weight(d::Parallel, ::AbstractVector{<:Real})
+    throw(
+        ArgumentError(
+            "per-observation weights (a weight vector) are not defined for a " *
+                "Parallel: each branch is an independent endpoint and vector " *
+                "weighting builds a multivariate Product per branch. Weight the " *
+                "branches individually, or collapse to a single observed endpoint " *
+                "first."
+        )
+    )
+end
+
 # Forward-series transforms on each branch endpoint.
 thin(d::Parallel, p::Real) = _map_branches(b -> thin(b, p), d)
 thin(d::Parallel, ::Nothing) = d
@@ -136,7 +167,7 @@ modify(d::Parallel, ::Nothing) = d
 # one peel is all the read-through hooks (`free_leaf`, `uncertain_specs`,
 # `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
 # need.
-const _ModifierLeaf = Union{Affine, Transformed, Modified}
+const _ModifierLeaf = Union{Affine, Weighted, Transformed, Modified}
 
 inner_dist(d::_ModifierLeaf) = get_dist(d)
 
@@ -147,6 +178,9 @@ function rewrap_leaf(d::Affine, inner)
         rewrap_leaf(get_dist(d), inner);
         scale = get_scale(d), shift = get_shift(d)
     )
+end
+function rewrap_leaf(d::Weighted, inner)
+    return Weighted(rewrap_leaf(get_dist(d), inner), get_weight(d))
 end
 function rewrap_leaf(d::Transformed, inner)
     return Transformed(rewrap_leaf(get_dist(d), inner), get_op(d))
@@ -167,11 +201,15 @@ end
 # parameter row, which the `update` pass of `compose(table)` then applies.
 
 node_attributes(d::Affine) = (; scale = get_scale(d), shift = get_shift(d))
+node_attributes(d::Weighted) = (; weight = get_weight(d))
 node_attributes(d::Transformed) = (; op = get_op(d))
 node_attributes(d::Modified) = (; effect = get_effect(d), link = get_link(d))
 
 function from_table(::Type{<:Affine}, inner, attrs::NamedTuple)
     return affine(inner; scale = attrs.scale, shift = attrs.shift)
+end
+function from_table(::Type{<:Weighted}, inner, attrs::NamedTuple)
+    return Weighted(inner, attrs.weight)
 end
 function from_table(::Type{<:Transformed}, inner, attrs::NamedTuple)
     return Transformed(inner, attrs.op)
@@ -186,9 +224,9 @@ end
 # delay's: right for the parameter surface, but wrong for a moment when the
 # modifier itself changes the distribution. `Affine` has correct analytic
 # moments (`scale*mean + shift`, `scale^2*var`) and its `rand` honours the
-# transform, so its overall moment must too. `Transformed` delegates its
-# moments straight to the inner delay, so its free-leaf moment already agrees
-# and needs no method.
+# transform, so its overall moment must too. `Weighted` / `Transformed`
+# delegate their moments straight to the inner delay, so their free-leaf
+# moment already agrees and needs no method.
 
 leaf_mean(d::Affine) = mean(d)
 leaf_var(d::Affine) = var(d)
@@ -236,6 +274,7 @@ end
 # inner leaf. The empty-`NamedTuple` identity methods disambiguate these from
 # the core's generic `set_extra_leaf_params(leaf, ::NamedTuple{()})`.
 set_extra_leaf_params(d::Affine, ::NamedTuple{()}) = d
+set_extra_leaf_params(d::Weighted, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Modified, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Transformed, ::NamedTuple{()}) = d
 
@@ -244,6 +283,9 @@ function set_extra_leaf_params(d::Affine, vals::NamedTuple)
         set_extra_leaf_params(get_dist(d), vals);
         scale = get_scale(d), shift = get_shift(d)
     )
+end
+function set_extra_leaf_params(d::Weighted, vals::NamedTuple)
+    return Weighted(set_extra_leaf_params(get_dist(d), vals), get_weight(d))
 end
 function set_extra_leaf_params(d::Modified, vals::NamedTuple)
     return modify(
@@ -269,6 +311,9 @@ function instantiate(d::Affine, ctx::AbstractContext)
         instantiate(get_dist(d), ctx);
         scale = get_scale(d), shift = get_shift(d)
     )
+end
+function instantiate(d::Weighted, ctx::AbstractContext)
+    return Weighted(instantiate(get_dist(d), ctx), get_weight(d))
 end
 function instantiate(d::Transformed, ctx::AbstractContext)
     return Transformed(instantiate(get_dist(d), ctx), get_op(d))
