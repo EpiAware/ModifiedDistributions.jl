@@ -912,11 +912,25 @@ function quantile(d::_NumericModified, p::Real)
     return (lo + hi) / 2
 end
 
-function Base.rand(rng::AbstractRNG, d::_IdentityModified)
-    return quantile(d, rand(rng))
+# Sampling a defective law: with probability `1 - occurrence_probability(d)` the
+# event never occurs, which is reported as `missing` (aligned with
+# ComposedDistributions) rather than an error. A proper law always returns a
+# number.
+const _DefectiveCapable = Union{_IdentityModified, _NumericModified}
+
+function Base.rand(rng::AbstractRNG, d::_DefectiveCapable)
+    p_occ = occurrence_probability(d)
+    u = rand(rng)
+    return u < p_occ ? quantile(d, u) : missing
 end
-function Base.rand(rng::AbstractRNG, d::_NumericModified)
-    return quantile(d, rand(rng))
+
+# `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
+# `missing`; collect explicitly and narrow back to `Float64` when every draw
+# occurred.
+function Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int)
+    p_occ = occurrence_probability(d)
+    xs = [(u = rand(rng); u < p_occ ? quantile(d, u) : missing) for _ in 1:n]
+    return any(ismissing, xs) ? xs : Vector{Float64}(xs)
 end
 
 # ============================================================================
@@ -1177,3 +1191,7 @@ function _defective_occurrence_probability(d)
     hi = max(float(quantile(d.dist, 1 - 1.0e-12)), lo + one(lo))
     return cdf(d, lo + 2 * (hi - lo))
 end
+
+# `Modified` wraps its base, so a `thin` beneath it is peeled too (see
+# `_thin_factor` in Transformed.jl).
+_thin_factor(d::Modified) = _thin_factor(get_dist(d))

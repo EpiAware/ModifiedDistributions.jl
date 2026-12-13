@@ -348,3 +348,16 @@ function effective_intensity(tree, path::Tuple)
         )
     )
 end
+
+# --- Thin-factor peeling (internal) -----------------------------------------
+
+# The product of every `thin` factor reachable through nested wrappers, so a
+# `thin` buried under `affine`/`weight`/`modify` (e.g. `affine(thin(d, p))`)
+# is not lost by a consumer that reads only the outermost wrapper. A leaf with
+# no `thin` contributes the multiplicative identity.
+_thin_factor(d::Transformed) = _op_thin_factor(get_op(d)) * _thin_factor(get_dist(d))
+_thin_factor(d::Union{Affine, Weighted}) = _thin_factor(get_dist(d))
+_thin_factor(d) = 1.0
+
+_op_thin_factor(op::ThinOp) = get_factor(op)
+_op_thin_factor(op) = 1.0

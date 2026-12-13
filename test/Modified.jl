@@ -708,3 +708,36 @@ end
     @test all(isfinite, g32)
     @test g32 ≈ ForwardDiff.gradient(f_quad_ln, θ_ln) rtol = 1.0e-4
 end
+
+@testitem "Sampling a defective law returns missing for non-occurrence" begin
+    using ModifiedDistributions, Distributions, Random
+
+    base = LogNormal(1.5, 0.5)
+    for d in (modify(base, -0.4; link = identity), modify(base, t -> -0.4; link = identity))
+        p = occurrence_probability(d)
+        @test p < 1
+        xs = rand(MersenneTwister(1), d, 5_000)
+        @test any(ismissing, xs)
+        occurred = collect(skipmissing(xs))
+        @test all(isfinite, occurred)
+        @test length(occurred) / length(xs) ≈ p atol = 0.03
+        @test rand(MersenneTwister(2), d) isa Union{Missing, Float64}
+    end
+
+    # A proper law never returns missing and keeps a plain Float64 batch.
+    proper = modify(base, 0.4; link = identity)
+    @test rand(MersenneTwister(3), proper, 100) isa Vector{Float64}
+end
+
+@testitem "Thin-factor peeling through nested wrappers" begin
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: _thin_factor
+
+    g = Gamma(2.0, 1.0)
+    @test _thin_factor(g) == 1.0
+    @test _thin_factor(thin(g, 0.3)) == 0.3
+    @test _thin_factor(affine(thin(g, 0.3); scale = 2.0)) == 0.3
+    @test _thin_factor(weight(modify(thin(g, 0.5), 0.2), 2.0)) == 0.5
+    @test _thin_factor(thin(affine(thin(g, 0.5); scale = 2.0), 0.4)) ≈ 0.2
+    @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
+end
