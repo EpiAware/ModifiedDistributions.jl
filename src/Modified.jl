@@ -1219,8 +1219,8 @@ end
 
 @doc "
 
-Compute the quantile by monotone bisection of the piecewise-constant
-modified cdf.
+Compute the quantile by exact segment-wise inversion of the piecewise-constant
+cumulative hazard (see [`invlogccdf`](@ref)).
 
 A trailing zero multiplier (as [`gate`](@ref) builds) can leave the law
 defective (sub-stochastic); when the requested `p` exceeds the total mass
@@ -1233,8 +1233,7 @@ function quantile(d::_PiecewiseModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
-    p == one(p) && return float(maximum(d))
-    return invlogccdf(d, log1p(-p))
+    return invlogccdf(d, p == one(p) ? oftype(float(p), -Inf) : log1p(-p))
 end
 
 # Exact inversion of the piecewise cumulative hazard: walk the segments
@@ -1674,13 +1673,13 @@ occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(
 # back to the same numeric search as any other closed-form-but-possibly-
 # defective path.
 function occurrence_probability(d::_PiecewiseModified)
-    effect = d.effect
-    if last(effect.multipliers) == zero(eltype(effect.multipliers))
-        cap = isempty(effect.breaks) ? float(minimum(d)) :
-            float(last(effect.breaks))
-        return cdf(d, cap)
-    end
-    return _defective_occurrence_probability(d)
+    (; breaks, multipliers) = d.effect
+    # A nonzero trailing multiplier keeps the base hazard running to the end of
+    # the support, so the law is proper; a zero one (as `gate` builds) stops the
+    # hazard after the last breakpoint, leaving the mass the cdf holds there.
+    iszero(last(multipliers)) || return one(float(minimum(d)))
+    cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
+    return max(zero(cap), cdf(d, cap))
 end
 
 # The limiting cdf as x grows without bound: the total probability mass a
