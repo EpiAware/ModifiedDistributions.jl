@@ -18,9 +18,9 @@ using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
 using ComposedDistributions: sequential
-# Loading ConvolvedDistributions activates
-# ModifiedDistributionsConvolvedDistributionsExt, whose AD-safe Modified
-# survival and primal window reconstruction are exercised below.
+# ConvolvedDistributions is a dependency of ModifiedDistributions; its
+# AD-safe Modified survival and primal window reconstruction are exercised
+# below.
 using ConvolvedDistributions: convolved
 # Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
@@ -60,7 +60,7 @@ wrappers at once), the `modify` discrete per-bin reporting-hazard logpdf
 (logit link, gradient through the effect vector), the `modify` numeric
 cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
 params and a clamped additive effect), the ComposedDistributions extension
-(`weight` of a `Sequential` chain, collapsing to the observed convolved
+(`thin` and `weight` of a `Sequential` chain, collapsing to the observed convolved
 total via the numeric quadrature), and the ConvolvedDistributions extension
 (`cdf` of a `convolved` delay with a `modify` component, exercising both
 `primal_distribution` and the AD-safe `Modified` survival family).
@@ -109,7 +109,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # Weighted scalar logpdf: a count/aggregated-data likelihood term
     # `n * logpdf(dist, x)`. The count is an inactive `Constant` context; the
-    # gradient flows through the delay parameters only.
+    # gradient flows through the delay parameters only. `obs` is shared with
+    # the transparent forward-transform scenarios below.
     obs = [0.5, 1.2, 2.5, 3.8, 5.1]
     counts = [3.0, 1.0, 4.0, 2.0, 5.0]
     _push!(
@@ -359,13 +360,38 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff), Constant(wts_nest))
     )
 
+    # ComposedDistributions extension: `thin(seq, p)` collapses a
+    # `Sequential` chain to its observed convolved total, and the forward op
+    # is transparent to that total's logpdf. The differentiated params sit on
+    # the leading Gamma step so the gradient flows through the AD-safe numeric
+    # convolution quadrature; the trailing LogNormal is the integration
+    # component (its window quantile stays off the AD path). This mirrors
+    # ConvolvedDistributions' own Gamma+LogNormal AD scenario.
+    _push!(
+        "Transformed thin Sequential observed-total logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(
+                thin(
+                    sequential(
+                        :a => Gamma(θ[1], θ[2]),
+                        :b => LogNormal(0.5, 0.4)
+                    ),
+                    0.3
+                ),
+                x
+            ),
+            obs
+        ),
+        [2.0, 1.0], (Constant(obs),)
+    )
+
     # ComposedDistributions extension: `weight(seq, w)` collapses a
     # `Sequential` chain to its observed convolved total and weights that
-    # total's logpdf. The differentiated params sit on the leading Gamma step
-    # so the gradient flows through the AD-safe numeric convolution
-    # quadrature; the trailing LogNormal is the integration component (its
-    # window quantile stays off the AD path) and the weights are data. This
-    # mirrors ConvolvedDistributions' own Gamma+LogNormal AD scenario.
+    # total's logpdf. Same Gamma+LogNormal chain as the `thin` scenario
+    # above; the weights are data.
     _push!(
         "Weighted Sequential observed-total logpdf",
         (

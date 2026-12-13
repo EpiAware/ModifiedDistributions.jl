@@ -18,43 +18,31 @@
 #
 # 2. A modified leaf (`Affine` / `Weighted` / `Transformed` / `Modified`)
 #    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
-#    forward transform, hazard effect) is fixed structure, not a free
-#    parameter, so inside a composed tree it must peel like any other leaf
-#    wrapper — `free_leaf` reaches the inner free delay, `rewrap_leaf` rebuilds
-#    the modifier around a new inner delay, and `shared_tag` sees a tag
-#    through it. `Transformed`'s `ThinOp` is the one exception: `thin`'s
-#    reporting probability is a FREE parameter (CensoredDistributions'
-#    `forward_transform.jl` precedent), so it also plugs into the core's
-#    `extra_leaf_params`/`set_extra_leaf_params` hooks as a `:thin` entry,
-#    surfacing as a `:thin` row in `params_table` and round-tripping through
-#    `update`. The modifier payloads are read through our own public accessors
-#    (`get_dist`/`get_scale`/`get_shift`/`get_weight`/`get_effect`/`get_link`/
-#    `get_op`/`get_factor`, #61) rather than struct fields, so a field rename
-#    here cannot silently break this seam.
+#    forward op, hazard effect)
+#    is fixed structure, not a free parameter, so it is a leaf-wrapper layer:
+#    one `inner_dist` peel gives `free_leaf`, `uncertain_specs`,
+#    `extra_leaf_params` and `shared_tag` forwarding for free, `rewrap_leaf`
+#    rebuilds the modifier around a new inner delay, and `node_attributes` /
+#    `from_table` carry the fixed structure through the `composed_to_table`
+#    round trip. `Transformed`'s `ThinOp` is the one exception: `thin`'s
+#    reporting probability is a FREE parameter, so it also plugs into the
+#    core's `extra_leaf_params`/`set_extra_leaf_params` hooks as a `:thin`
+#    entry, surfacing as a `:thin` row in `composed_to_table` and
+#    round-tripping through `update`. The modifier payloads are read through
+#    our own public accessors (`get_dist`/`get_scale`/`get_shift`/
+#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`, #61) rather than struct
+#    fields, so a field rename here cannot silently break this seam.
 #
 # Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is
 # ComposedDistributions (`Sequential` / `Parallel`). For direction 2, function
-# owner is ComposedDistributions (`free_leaf`/`rewrap_leaf`/`shared_tag`/
-# `uncertain_specs`/`extra_leaf_params`/`set_extra_leaf_params`/`leaf_mean`/
-# `leaf_var`/`instantiate`/`has_varying`), and `get_dist` is ours. Either way
-# the extension depends on both packages' types, so there is no piracy.
+# owner is ComposedDistributions (`inner_dist`/`rewrap_leaf`/
+# `extra_leaf_params`/`set_extra_leaf_params`/`node_attributes`/`from_table`/
+# `leaf_mean`/`leaf_var`/`instantiate`/`has_varying`), and `get_dist` is
+# ConvolvedDistributions'. Either way the extension depends on both packages'
+# types, so there is no piracy.
 #
-# 3. The generated flat-vector codec's type-level companion (#189): the
-# instance-level hooks above (`free_leaf`, `extra_leaf_params`, ...) are not
-# enough for CD's `@generated` `unflatten`/`flat_dimension`/`flatten` -- those
-# work from a leaf's TYPE alone, before any instance exists. This extension's
-# `__init__` (bottom of this file) registers the four modifier types with
-# `ComposedDistributions.register_leaf_wrapper!` rather than adding a direct
-# dispatch method to CD's `_leaf_free_type`/`_extra_names_of`: a `@generated`
-# function's generator cannot reliably see such a method if it is added after
-# the generator has already compiled (confirmed Julia semantics gap,
-# ComposedDistributions#188/#189), so CD's registry takes plain data (a
-# type-parameter index, a fixed extra-names tuple) instead, populated at
-# `__init__` time -- before any code outside this package could construct one
-# of these leaf types.
-#
-# 4. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
+# 3. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
 # (read by ModifiedDistributions' own `intensity`) scaled by the reach
 # probability of the tree path leading to it. Function owner is
 # ModifiedDistributions (`effective_intensity`'s base case lives in
@@ -65,17 +53,16 @@
 module ModifiedDistributionsComposedDistributionsExt
 
 import ModifiedDistributions: affine, weight, thin, cumulative,
-    series_transform, modify, get_dist,
+    series_transform, modify,
     effective_intensity, intensity
-using ModifiedDistributions: Affine, Weighted, Transformed, Modified, ThinOp,
-    get_scale, get_shift, get_weight, get_effect,
+using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
+    ThinOp, get_scale, get_shift, get_weight, get_effect,
     get_link, get_op, get_factor
-import ComposedDistributions: free_leaf, rewrap_leaf, shared_tag,
-    uncertain_specs, extra_leaf_params,
-    set_extra_leaf_params, leaf_mean, leaf_var,
-    instantiate, has_varying
+import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
+    set_extra_leaf_params, node_attributes, from_table,
+    leaf_mean, leaf_var, instantiate, has_varying
 using ComposedDistributions: Sequential, Parallel, observed_distribution,
-    Shared, AbstractContext
+    AbstractContext
 # Public composer interface for rebuilding a `Parallel` over modified branches:
 # `component_names` reads the ordered branch names, `event` fetches a named
 # branch, and the `parallel` constructor reassembles a `Parallel` from
@@ -176,12 +163,13 @@ modify(d::Parallel, ::Nothing) = d
 
 # === Direction 2: a modified leaf inside a composed tree =====================
 
-# --- free_leaf: reach the inner free delay through a modifier ---------------
+# Every modifier is a single wrapper layer around its inner distribution. This
+# one peel is all the read-through hooks (`free_leaf`, `uncertain_specs`,
+# `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
+# need.
+const _ModifierLeaf = Union{Affine, Weighted, Transformed, Modified}
 
-free_leaf(d::Affine) = free_leaf(get_dist(d))
-free_leaf(d::Weighted) = free_leaf(get_dist(d))
-free_leaf(d::Transformed) = free_leaf(get_dist(d))
-free_leaf(d::Modified) = free_leaf(get_dist(d))
+inner_dist(d::_ModifierLeaf) = get_dist(d)
 
 # --- rewrap_leaf: rebuild the modifier around a new inner delay --------------
 
@@ -204,43 +192,51 @@ function rewrap_leaf(d::Modified, inner)
     )
 end
 
-# --- shared_tag: see a shared tag through a modifier -----------------------
-
-shared_tag(d::Affine) = shared_tag(get_dist(d))
-shared_tag(d::Weighted) = shared_tag(get_dist(d))
-shared_tag(d::Transformed) = shared_tag(get_dist(d))
-shared_tag(d::Modified) = shared_tag(get_dist(d))
-
-# --- uncertain_specs: see uncertain parameters through a modifier ----------
+# --- node_attributes / from_table: the table round trip ---------------------
 #
-# A modifier over an `uncertain(...)` leaf must still expose the attached
-# parameter specs, so `params_table`'s prior column and the marginal `rand`
-# see through the modifier exactly like the tag protocol does.
+# Each modifier's fixed structure is one `:attribute` row per field, and
+# `from_table` re-applies the layer around the rebuilt inner distribution from
+# exactly those attributes. A `ThinOp`'s factor rides inside the `op`
+# attribute so the layer can be rebuilt; its free value is the `:thin`
+# parameter row, which the `update` pass of `compose(table)` then applies.
 
-uncertain_specs(d::Affine) = uncertain_specs(get_dist(d))
-uncertain_specs(d::Weighted) = uncertain_specs(get_dist(d))
-uncertain_specs(d::Transformed) = uncertain_specs(get_dist(d))
-uncertain_specs(d::Modified) = uncertain_specs(get_dist(d))
+node_attributes(d::Affine) = (; scale = get_scale(d), shift = get_shift(d))
+node_attributes(d::Weighted) = (; weight = get_weight(d))
+node_attributes(d::Transformed) = (; op = get_op(d))
+node_attributes(d::Modified) = (; effect = get_effect(d), link = get_link(d))
+
+function from_table(::Type{<:Affine}, inner, attrs::NamedTuple)
+    return affine(inner; scale = attrs.scale, shift = attrs.shift)
+end
+function from_table(::Type{<:Weighted}, inner, attrs::NamedTuple)
+    return Weighted(inner, attrs.weight)
+end
+function from_table(::Type{<:Transformed}, inner, attrs::NamedTuple)
+    return Transformed(inner, attrs.op)
+end
+function from_table(::Type{<:Modified}, inner, attrs::NamedTuple)
+    return modify(inner, attrs.effect; link = attrs.link)
+end
 
 # --- overall moments: use the modifier's own moment, not the free leaf's -----
 #
 # The per-leaf moment defaults to `mean(free_leaf(leaf))`, which is the free
-# delay's — right for the parameter surface, but wrong for a moment when the
+# delay's: right for the parameter surface, but wrong for a moment when the
 # modifier itself changes the distribution. `Affine` has correct analytic
 # moments (`scale*mean + shift`, `scale^2*var`) and its `rand` honours the
 # transform, so its overall moment must too. `Weighted` / `Transformed`
 # delegate their moments straight to the inner delay, so their free-leaf
-# moment already agrees — no method needed.
+# moment already agrees and needs no method.
 
 leaf_mean(d::Affine) = mean(d)
 leaf_var(d::Affine) = var(d)
 
 # `Modified` has no analytic moment yet (blocked on ModifiedDistributions#44's
-# numeric cumulative-hazard path), and `free_leaf` peels it to the inner delay —
-# so the default `mean(free_leaf(d))` would silently return the UNMODIFIED
-# delay's moment, understating the hazard modification. Error informatively
-# instead: a chain containing a hazard-modified step has no overall moment
-# until #44 lands (draw the marginal with `rand` meanwhile).
+# numeric cumulative-hazard path), and the peel reaches the inner delay, so the
+# default `mean(free_leaf(d))` would silently return the UNMODIFIED delay's
+# moment, understating the hazard modification. Error informatively instead:
+# a chain containing a hazard-modified step has no overall moment until #44
+# lands (draw the marginal with `rand` meanwhile).
 function leaf_mean(d::Modified)
     throw(
         ArgumentError(
@@ -262,32 +258,21 @@ function leaf_var(d::Modified)
     )
 end
 
-# --- extra_leaf_params / set_extra_leaf_params: surface a thin(...)
-# reporting probability as a free parameter ----------------------------------
+# --- extra_leaf_params / set_extra_leaf_params: the thin factor -------------
 #
-# `thin(d, p)` (a `Transformed` carrying a `ThinOp`) is NOT a fixed-structure
-# modifier like the others: `p` enters the per-record likelihood, so it must
-# be inventoried by `params_table` and round-tripped by `update` like any
-# other leaf parameter (see ComposedDistributions' `introspection.jl` hook
-# docstring, and CensoredDistributions' `forward_transform.jl` for the
-# precedent this mirrors). It plugs into the generic extra-parameter protocol
-# as a `:thin` entry on `[0, 1]`. The peel-through modifiers
-# (`Affine`/`Weighted`/`Modified`) forward to their inner delay so a thinned
-# leaf still reports its factor underneath any of them.
+# `thin(d, p)` (a `Transformed` carrying a `ThinOp`) is NOT fixed structure:
+# `p` enters the per-record likelihood, so it is inventoried by
+# `composed_to_table` and round-tripped by `update` like any other leaf
+# parameter, as a `:thin` entry on `[0, 1]`. Every other modifier layer
+# forwards its inner leaf's extras through the `inner_dist` peel above.
 
-extra_leaf_params(d::Affine) = extra_leaf_params(get_dist(d))
-extra_leaf_params(d::Weighted) = extra_leaf_params(get_dist(d))
-extra_leaf_params(d::Modified) = extra_leaf_params(get_dist(d))
-function extra_leaf_params(d::Transformed)
-    op = get_op(d)
-    return op isa ThinOp ?
-        (thin = (value = get_factor(op), support = (0.0, 1.0)),) :
-        extra_leaf_params(get_dist(d))
+function extra_leaf_params(d::Transformed{<:Any, <:ThinOp})
+    return (thin = (value = get_factor(get_op(d)), support = (0.0, 1.0)),)
 end
 
-# Empty-`NamedTuple` identity methods disambiguate the modifier forwards below
-# from the core's generic `set_extra_leaf_params(leaf, ::NamedTuple{()})` (both
-# would match a modifier with no extras); setting no extras is the identity.
+# The setter has no peel, so each layer rebuilds itself around the updated
+# inner leaf. The empty-`NamedTuple` identity methods disambiguate these from
+# the core's generic `set_extra_leaf_params(leaf, ::NamedTuple{()})`.
 set_extra_leaf_params(d::Affine, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Weighted, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Modified, ::NamedTuple{()}) = d
@@ -314,17 +299,12 @@ function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
         Transformed(set_extra_leaf_params(get_dist(d), vals), op)
 end
 
-# --- get_dist: the composed `Shared` tag is transparent to the unwrap protocol
-
-get_dist(d::Shared) = d.dist
-
 # --- instantiate / has_varying: resolve a Varying leaf through a modifier ---
 #
-# A modifier wrapping a `Varying` leaf must peel through so the inner Varying
-# resolves at a `Context`; without these methods `instantiate` falls to the
-# identity `instantiate(::UnivariateDistribution, ctx) = d`, silently scoring
-# against the reference, and `has_varying` falls to `false`, so the guard
-# never fires. Mirrors the `Shared` descent.
+# Neither is a read-through peel hook: `has_varying` is a tree predicate and
+# `instantiate` rebuilds, so both stay explicit (mirroring CD's `Censored`).
+# Without them a modifier around a `Varying` leaf would fall to the identity
+# `instantiate`, silently scoring against the reference.
 
 function instantiate(d::Affine, ctx::AbstractContext)
     return affine(
@@ -342,10 +322,7 @@ function instantiate(d::Modified, ctx::AbstractContext)
     return modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))
 end
 
-has_varying(d::Affine) = has_varying(get_dist(d))
-has_varying(d::Weighted) = has_varying(get_dist(d))
-has_varying(d::Transformed) = has_varying(get_dist(d))
-has_varying(d::Modified) = has_varying(get_dist(d))
+has_varying(d::_ModifierLeaf) = has_varying(get_dist(d))
 
 # === Direction 3: effective_intensity's tree walk (#106) ===================
 #
@@ -379,43 +356,6 @@ function effective_intensity(tree::AbstractOneOf, path::Tuple)
     child = event(tree, name)
     branch_reach = probs(tree)[name]
     return branch_reach * effective_intensity(child, Base.tail(path))
-end
-
-# --- register with CD's generated-codec type-level registry (#189) ---------
-#
-# `free_index = 1` for all four: each wrapper's inner distribution is its
-# FIRST type parameter (`Affine{D,T,S}`, `Weighted{D,T,S}`, `Transformed{D,
-# Op,S}`, `Modified{D,E,L,S}}` all name it `D` first).
-#
-# `Transformed` needs TWO entries, since whether it owns an extra depends on
-# its `Op` type parameter, mirroring `extra_leaf_params`'s own instance-level
-# short-circuit exactly (a `ThinOp` owns the `:thin` factor and does not
-# forward to the inner delay's own extras; every other op -- `CumulativeOp`,
-# a bare callable -- owns none and peels through). The general case is
-# registered FIRST and the `ThinOp` case LAST, so the more specific pattern is
-# checked first (`register_leaf_wrapper!`'s "later registration wins"
-# contract).
-#
-# Called from `__init__`, not at module top level: `__init__` runs once this
-# extension is actually activated (both packages loaded), which is exactly
-# when CD's registry needs to be populated -- strictly before any code
-# outside this package could construct one of these leaf types (see
-# `register_leaf_wrapper!`'s docstring in ComposedDistributions for why that
-# ordering rules out the world-age hazard #189 describes).
-function __init__()
-    # ComposedDistributions 0.2 resolves leaf names at runtime from the
-    # instance-level hooks and no longer has a type-level registry.
-    isdefined(ComposedDistributions, :register_leaf_wrapper!) || return nothing
-    register_leaf_wrapper! = ComposedDistributions.register_leaf_wrapper!
-    register_leaf_wrapper!(Affine; free_index = 1)
-    register_leaf_wrapper!(Weighted; free_index = 1)
-    register_leaf_wrapper!(Modified; free_index = 1)
-    register_leaf_wrapper!(Transformed; free_index = 1)
-    register_leaf_wrapper!(
-        Transformed{D, <:ThinOp, S} where {D, S};
-        free_index = 1, extra_names = (:thin,)
-    )
-    return nothing
 end
 
 end # module

@@ -6,7 +6,7 @@
 # builds chains of distributions: a `Sequential` links a series of steps, and
 # the whole chain observes one scalar quantity, the convolved total of its
 # steps (see ComposedDistributions.jl's [linear chain
-# tutorial](https://composeddistributions.epiaware.org/dev/getting-started/tutorials/linear-chain)
+# tutorial](https://composeddistributions.epiaware.org/dev/tutorials/linear-chain)
 # for why).
 # When ComposedDistributions is loaded alongside ModifiedDistributions a package
 # extension lets the modifier verbs apply to a chain directly.
@@ -136,10 +136,10 @@ wd_obs = weight(chain)
 #
 # The extension in this package handles the forward direction: a modifier
 # applied to a whole chain modifies the scalar the chain observes.
-# The reverse direction — rewrapping modifier leaves sitting inside a composed
-# tree (`free_leaf` / `rewrap_leaf` and shared tags) — lives in
-# ComposedDistributions.jl, so a chain built from already modified steps
-# composes correctly there.
+# The reverse direction — modifier leaves sitting inside a composed tree
+# (`inner_dist` / `rewrap_leaf`, the table hooks and shared tags) — is handled
+# by this package's extension too, so a chain built from already modified steps
+# composes correctly.
 # The split follows package ownership: this package owns the modifier verbs,
 # ComposedDistributions owns the chain types, and each extension lives with
 # the package that depends on both, so neither commits type piracy.

@@ -1,0 +1,33 @@
+# AD-safe primal reconstruction for the modifier wrappers.
+#
+# Function owner: `primal_distribution` is owned by EpiAwareADTools; type owner
+# is ModifiedDistributions, so extending it here is not piracy. The cdf-family
+# hooks (`cdf_ad_safe`, ...) need no wrapper methods: EpiAwareADTools' generic
+# fallback calls the wrapper's public method, and each wrapper's public
+# cdf-family method routes through the inner distribution's hook, so a wrapped
+# Gamma (or any base with AD-safe methods) differentiates wherever the base
+# does, whether the wrapper is a leaf, inside a composed chain, or inside a
+# convolved sum.
+
+# --- Primal reconstruction ---------------------------------------------------
+
+# A forward op / likelihood weight never moves a quantile, so `Transformed`
+# and `Weighted` recurse straight to the inner distribution.
+primal_distribution(d::Transformed) = primal_distribution(get_dist(d))
+primal_distribution(d::Weighted) = primal_distribution(get_dist(d))
+
+# `Affine` and `Modified` do move quantiles, so they rebuild around the
+# primal inner distribution with their own parameters stripped to primals.
+function primal_distribution(d::Affine)
+    return Affine(
+        primal_distribution(get_dist(d)), primal(get_scale(d)),
+        primal(get_shift(d))
+    )
+end
+
+function primal_distribution(d::Modified)
+    return Modified(
+        primal_distribution(get_dist(d)), primal(get_effect(d)),
+        get_link(d)
+    )
+end

@@ -712,3 +712,109 @@ end
     @test value_support(typeof(weight(thin(LogNormal(1.5, 0.5), 0.3), 2.0))) ===
         Continuous
 end
+
+@testitem "Weighted batch sampling for sampler-object bases" begin
+    using Distributions, Random, Statistics
+
+    for d in (Gamma(2.0, 3.0), Poisson(4.0))
+        wd = weight(d, 3.0)
+        @test sampler(wd) === sampler(d)
+
+        samples = rand(Xoshiro(1), wd, 4)
+        @test length(samples) == 4
+        @test all(x -> insupport(d, x), samples)
+
+        # Weighting must not perturb the sampling distribution.
+        many = rand(Xoshiro(2), wd, 20_000)
+        @test mean(many) ≈ mean(d) rtol = 0.05
+    end
+end
+
+@testitem "Weighted wraps another modifier leaf" begin
+    using Distributions
+
+    # A modifier leaf as the inner distribution: the weight scales logpdf
+    # and the cdf family delegates unchanged.
+    inner = affine(LogNormal(2, 0.5); scale = 2.0, shift = 1.0)
+    w = 7.0
+    wd = weight(inner, w)
+    @test wd.dist === inner
+    @test wd.weight == w
+
+    x = 5.0
+    @test logpdf(wd, x) ≈ w * logpdf(inner, x)
+    @test cdf(wd, x) == cdf(inner, x)
+    @test logcdf(wd, x) == logcdf(inner, x)
+end
+
+@testitem "loglikelihood for Product with missing constructor weights" begin
+    using Distributions
+
+    dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
+    values = [0.5, 1.2, 2.8]
+    obs_weights = [1.0, 2.0, 0.5]
+    joint_obs = (values = values, weights = obs_weights)
+
+    weighted_dists = weight(dists)
+    expected = logpdf(weighted_dists, joint_obs)
+    result = loglikelihood(weighted_dists, joint_obs)
+
+    @test result == expected
+    @test result ≈ sum([obs_weights[i] * logpdf(dists[i], values[i]) for i in 1:3])
+end
+
+@testitem "Weighted keeps discrete support and mixes supports in a product" begin
+    using Distributions
+
+    wd = weight(Poisson(2.0), 1.5)
+    @test wd isa UnivariateDistribution{Discrete}
+    @test logpdf(wd, 2) ≈ 1.5 * logpdf(Poisson(2.0), 2)
+
+    # Mixed supports give a ProductDistribution, not a Product.
+    mixed = weight([Normal(), Poisson(2.0)])
+    @test mixed isa Distributions.ProductDistribution{
+        1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted},
+    }
+    @test !(mixed isa Product)
+
+    obs = (values = [0.1, 2], weights = [2, 3])
+    expected = 2logpdf(Normal(), 0.1) + 3logpdf(Poisson(2.0), 2)
+    @test logpdf(mixed, obs) ≈ expected
+    @test loglikelihood(mixed, obs) ≈ expected
+
+    # Vector form with constructor weights.
+    mixed_w = weight([Normal(), Poisson(2.0)], [2.0, 3.0])
+    @test mixed_w isa Distributions.ProductDistribution
+    @test logpdf(mixed_w, [0.1, 2]) ≈ expected
+
+    # Missing constructor weights with no observation weights give -Inf.
+    @test logpdf(mixed, [0.1, 2]) == -Inf
+end
+
+@testitem "Product zero-weight branch keeps ForwardDiff Duals" begin
+    using Distributions
+    using ForwardDiff: ForwardDiff, Dual
+
+    # The missing/zero-weight sentinel is seeded from the base logpdfs, so
+    # the branch returns a Dual rather than a plain Float64.
+    μ = Dual(0.5, 1.0)
+    zero_w = logpdf(
+        weight([Normal(μ, 1.0), Normal(μ, 2.0)], [2.0, 0.0]), [0.1, 0.2]
+    )
+    @test zero_w isa Dual
+    @test ForwardDiff.value(zero_w) == -Inf
+
+    mixed = weight([Normal(μ, 1.0), Poisson(2.0)])
+    missing_w = logpdf(mixed, (values = [0.1, 2], weights = [2, 0]))
+    @test missing_w isa Dual
+    @test ForwardDiff.value(missing_w) == -Inf
+
+    # The finite path differentiates through the mixed product.
+    grad = ForwardDiff.derivative(
+        m -> logpdf(
+            weight([Normal(m, 1.0), Poisson(2.0)]),
+            (values = [0.1, 2], weights = [2, 3])
+        ), 0.5
+    )
+    @test grad ≈ 2 * (0.1 - 0.5)
+end

@@ -4,8 +4,9 @@
 Unary modifiers that wrap one univariate distribution (either a
 `Distributions.UnivariateDistribution` or any object implementing the
 univariate interface): an affine transform ([`affine`](@ref)), a likelihood
-weight ([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
-[`cumulative`](@ref)). Also owns the generic [`get_dist`](@ref) unwrap protocol.
+weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), and
+forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)). Adds methods for the generic [`get_dist`](@ref) unwrap
+protocol owned by ConvolvedDistributions.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
 the modifier verbs apply across a composed `Sequential` chain by modifying the
@@ -15,9 +16,9 @@ univariate scalar the chain observes (its convolved total).
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-wd = weight(d, 10.0)
-get_dist(wd) === d
+d = LogNormal(1.5, 0.5)
+ad = affine(d; scale = 2.0, shift = 1.0)
+get_dist(ad) === d
 
 # output
 
@@ -44,7 +45,14 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
-using EpiAwareADTools: primal, primal_distribution, logccdf_ad_safe
+import EpiAwareADTools: primal_distribution
+# The shared generics (`get_dist`, `get_dist_recursive`,
+# `occurrence_probability`) are owned by ConvolvedDistributions; this package
+# adds methods for its wrappers and re-exports the names.
+import ConvolvedDistributions: get_dist, get_dist_recursive, occurrence_probability
+using ConvolvedDistributions: Convolved
+using EpiAwareADTools: primal, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
+    logccdf_ad_safe
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
@@ -65,13 +73,13 @@ export series_transform, thin, cumulative
 export modify
 # The queryable sub-stochastic-law surface: the mass a `modify`d law holds,
 # and whether any is missing (#107).
-export total_mass, is_defective
+export occurrence_probability, is_defective
 # The declared/effective intensity readers over a `thin` node's factor
 # (#106): `intensity` reads it plain; `effective_intensity` scales it by a
 # composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
 export intensity, effective_intensity
-# The generic unwrap protocol owned by this package.
+# The shared generics (owned by ConvolvedDistributions, re-exported here).
 export get_dist, get_dist_recursive
 
 # Abstract type hierarchy for the modifier leaves. Included first so every
@@ -85,6 +93,8 @@ include("Modified.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
 include("reporting_hazard.jl")
+# AD-safe hook family for the wrappers (after every wrapper type exists).
+include("ad_safe.jl")
 include("get_dist.jl")
 
 # Public field accessors for the modifier payloads (get_scale/get_shift,
@@ -96,10 +106,6 @@ include("accessors.jl")
 include("TestUtils.jl")
 
 # Public API - types that are part of the public interface but not exported.
-@static if VERSION >= v"1.11"
-    include("public.jl")
-else
-    # Julia 1.10 compatibility - no public keyword, but structs are accessible.
-end
+include("public.jl")
 
 end # module ModifiedDistributions

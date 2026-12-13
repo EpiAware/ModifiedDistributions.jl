@@ -1,24 +1,15 @@
-@testitem "Convolved extension: loads and verbs need no new methods" begin
+@testitem "Convolved distributions: modifier verbs need no new methods" begin
     using Distributions
     using ConvolvedDistributions
 
-    # The extension loads once ConvolvedDistributions is present.
-    @test Base.get_extension(
-        ModifiedDistributions,
-        :ModifiedDistributionsConvolvedDistributionsExt
-    ) !== nothing
-
     # Convolved / Difference are combined distributions, not modifiers, so
-    # the modifier verbs need no new methods: both are univariate, the
-    # constructors accept them directly, and `get_dist`'s default identity
-    # is correct (there is nothing to unwrap).
+    # the modifier verbs need no new methods: both are univariate and the
+    # constructors accept them directly.
     conv = convolved(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     diff = difference(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     x = 3.0
 
     for d in (conv, diff)
-        @test get_dist(d) === d
-
         wd = weight(d, 4.0)
         @test wd isa ModifiedDistributions.Weighted
         @test get_dist(wd) === d
@@ -222,4 +213,62 @@ end
     # The batched quadrature shares one grid across the batch, so values
     # differ from per-point solves at ~1e-4 relative.
     @test logpdf(d, xs) ≈ map(x -> logpdf(d, x), xs) rtol = 1.0e-3
+end
+
+@testitem "AD-safe forwarding: cdf gradients for affine, weight and thin" begin
+    using ModifiedDistributions
+    using Distributions
+    using ConvolvedDistributions
+    using ComposedDistributions
+    import ForwardDiff
+
+    fdgrad(f, θ; h = 1.0e-6) = map(eachindex(θ)) do i
+        e = zeros(length(θ))
+        e[i] = h
+        (f(θ .+ e) - f(θ .- e)) / (2h)
+    end
+
+    wrappers = (
+        "affine" => (g -> affine(g; scale = 1.5, shift = 0.5)),
+        "weight" => (g -> weight(g, 2.0)),
+        "thin" => (g -> thin(g, 0.7)),
+    )
+    θ0 = [2.0, 1.0]
+    for (label, wrap) in wrappers
+        # As a leaf.
+        f_leaf = θ -> cdf(wrap(Gamma(θ[1], θ[2])), 3.0)
+        g_leaf = ForwardDiff.gradient(f_leaf, θ0)
+        @test all(isfinite, g_leaf)
+        @test g_leaf ≈ fdgrad(f_leaf, θ0) rtol = 1.0e-4
+
+        # Inside a convolved sum.
+        f_conv = θ -> cdf(
+            convolved(wrap(Gamma(θ[1], θ[2])), LogNormal(0.5, 0.4)), 6.0
+        )
+        g_conv = ForwardDiff.gradient(f_conv, θ0)
+        @test all(isfinite, g_conv)
+        @test g_conv ≈ fdgrad(f_conv, θ0) rtol = 1.0e-4
+
+        # Inside a composed sequential chain: the chain's logpdf and the
+        # cdf of the wrapped step.
+        f_seq = θ -> logpdf(
+            sequential(
+                :a => wrap(Gamma(θ[1], θ[2])), :b => LogNormal(0.5, 0.4)
+            ), [3.2, 1.1]
+        )
+        g_seq = ForwardDiff.gradient(f_seq, θ0)
+        @test all(isfinite, g_seq)
+        @test g_seq ≈ fdgrad(f_seq, θ0) rtol = 1.0e-4
+
+        f_step = θ -> cdf(
+            event(
+                sequential(
+                    :a => wrap(Gamma(θ[1], θ[2])), :b => LogNormal(0.5, 0.4)
+                ), :a
+            ), 3.0
+        )
+        g_step = ForwardDiff.gradient(f_step, θ0)
+        @test all(isfinite, g_step)
+        @test g_step ≈ fdgrad(f_step, θ0) rtol = 1.0e-4
+    end
 end

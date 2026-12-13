@@ -18,12 +18,17 @@ public AbstractModifiedDistribution
 # (e.g. `get_dist(d::ModifiedDistributions.Affine)` extensions).
 public Affine
 public Weighted
+# `combine_weights` merges constructor and observation weights; part of the
+# weighting API CensoredDistributions' tests call.
+public combine_weights
 public Transformed
 # The forward-op types carried by thin/cumulative: public so downstream
 # packages (CensoredDistributions' convolution and reporting layers) can
 # dispatch on Transformed{D, <:ThinOp} and read ThinOp's factor field
 # without reaching into internals (#43).
 public ThinOp
+# The thin factors of a wrapped distribution, outermost first.
+public thin_factors
 public CumulativeOp
 public Modified
 # The hazard-link machinery: `HazardLink` for dispatch, the named link

@@ -42,7 +42,7 @@
 
     Distributions.minimum(::_DuckExp) = 0.0
     Distributions.maximum(::_DuckExp) = Inf
-    Distributions.params(d::_DuckExp) = (1 / d.rate,)
+    Distributions.params(d::_DuckExp) = (d.rate,)
     function Distributions.pdf(d::_DuckExp, x::Real)
         return x >= 0 ? d.rate * exp(-d.rate * x) : zero(float(x))
     end
@@ -167,7 +167,7 @@ end
         @test logpdf(md_log, x) ≈ logpdf(mr_log, x)
         @test cdf(md_log, x) ≈ cdf(mr_log, x)
     end
-    @test total_mass(md_log) == 1.0
+    @test occurrence_probability(md_log) == 1.0
     @test !is_defective(md_log)
     @test rand(MersenneTwister(4), md_log, 4) isa Vector{Float64}
 
@@ -185,10 +185,15 @@ end
         @test ts isa Test.AbstractTestSet
     end
     ts_rt = test_modified_interface(
-        wd; name = "duck roundtrip", x = 2.0,
-        roundtrip = (get_dist, (w, inner) -> weight(inner, w.weight))
+        td; name = "duck roundtrip", x = 2.0,
+        roundtrip = (get_dist, (t, inner) -> thin(inner, 0.4))
     )
     @test ts_rt isa Test.AbstractTestSet
+    ts_rt_w = test_modified_interface(
+        wd; name = "duck weight roundtrip", x = 2.0,
+        roundtrip = (get_dist, (w, inner) -> weight(inner, w.weight))
+    )
+    @test ts_rt_w isa Test.AbstractTestSet
 end
 
 @testitem "Duck continuous leaf: QuadGK numeric Modified path" setup = [
@@ -210,7 +215,7 @@ end
     logit_duck = modify(_DuckExp(0.5), 0.4; link = :logit)
     logit_ref = modify(Exponential(2.0), 0.4; link = :logit)
     @test logpdf(logit_duck, 2.0) ≈ logpdf(logit_ref, 2.0) rtol = 1.0e-6
-    @test total_mass(logit_duck) ≈ total_mass(logit_ref) rtol = 1.0e-6
+    @test occurrence_probability(logit_duck) ≈ occurrence_probability(logit_ref) rtol = 1.0e-6
 end
 
 @testitem "Duck leaf: ForwardDiff gradient through modifiers" setup = [
@@ -290,7 +295,7 @@ end
         @test logpdf(md, k) ≈ logpdf(mr, k)
         @test cdf(md, k) ≈ cdf(mr, k)
     end
-    @test total_mass(md) == 1.0
+    @test occurrence_probability(md) == 1.0
     @test !is_defective(md)
 
     # Scalar hazard effect on discrete duck is rejected at construction.

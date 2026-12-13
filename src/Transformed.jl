@@ -187,8 +187,14 @@ for f in (
     @eval Distributions.$f(d::Transformed) = Distributions.$f(d.dist)
 end
 
-for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
+for f in (:pdf, :logpdf, :quantile)
     @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
+end
+# The cdf family goes through the AD-safe hooks so a wrapped Gamma (or any base
+# with AD-safe methods) differentiates under every AD backend.
+for f in (:cdf, :logcdf, :ccdf, :logccdf)
+    hook = Symbol(f, :_ad_safe)
+    @eval Distributions.$f(d::Transformed, x::Real) = $hook(d.dist, x)
 end
 
 # Batched observations delegate the whole vector to the inner distribution
@@ -342,3 +348,44 @@ function effective_intensity(tree, path::Tuple)
         )
     )
 end
+
+# --- Thin-factor peeling ---------------------------------------------------
+
+@doc "
+
+The `thin` factors of a distribution, outermost first, as a tuple.
+
+Every `thin` layer reachable through nested wrappers (`affine`, `weight`,
+`modify`, `thin`) contributes one factor, so a `thin` buried under another
+wrapper is not lost.
+A distribution with no `thin` layer gives the empty tuple.
+This is the one accessor that the thin product (`prod(thin_factors(d))`) and
+the parameter-table rows of nested thin layers are derived from.
+
+# Arguments
+- `d`: a (possibly wrapped) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+using ModifiedDistributions: thin_factors
+
+thin_factors(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7))
+
+# output
+
+(0.7, 0.4)
+```
+
+See also: [`thin`](@ref)
+"
+thin_factors(d::Transformed) = (_op_thin_factors(get_op(d))..., thin_factors(get_dist(d))...)
+thin_factors(d::Union{Affine, Weighted}) = thin_factors(get_dist(d))
+thin_factors(d) = ()
+
+_op_thin_factors(op::ThinOp) = (get_factor(op),)
+_op_thin_factors(op) = ()
+
+# The product of every `thin` factor; a leaf with no `thin` contributes the
+# multiplicative identity.
+_thin_factor(d) = prod(thin_factors(d); init = 1.0)
