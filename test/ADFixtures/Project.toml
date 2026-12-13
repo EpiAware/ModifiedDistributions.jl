@@ -20,7 +20,10 @@ ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "80e392c18df12f21bdccba4cd44798a5d5a1cc95"}
+# TEMPORARY: ConvolvedDistributions needs EpiAwareADTools 0.2.5, which is not
+# yet registered. Remove this pin once it is.
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "00b6168c6beaa70790e46bdd8c9639a8c4f381fa"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "ff77d5d615f6832ecc08d5d670910ed517c0d35b"}
 ModifiedDistributions = {path = "../.."}
 
