@@ -42,7 +42,7 @@
 
     Distributions.minimum(::_DuckExp) = 0.0
     Distributions.maximum(::_DuckExp) = Inf
-    Distributions.params(d::_DuckExp) = (1 / d.rate,)
+    Distributions.params(d::_DuckExp) = (d.rate,)
     function Distributions.pdf(d::_DuckExp, x::Real)
         return x >= 0 ? d.rate * exp(-d.rate * x) : zero(float(x))
     end

@@ -569,7 +569,7 @@ _safe_partype(d::Distributions.Distribution) = Distributions.partype(d)
 _safe_partype(d) = float(typeof(minimum(d)))
 
 function _base_hazard(dist, u)
-    logS = _logccdf_safe(dist, u)
+    logS = logccdf_ad_safe(dist, u)
     if !isfinite(logS) && _safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
         # Guard deep-tail underflow when `logccdf_ad_safe` hits -Inf before
         # `Distributions.logccdf` does (e.g. Gamma x > 37 in EpiAwareADTools 0.1).
@@ -624,16 +624,7 @@ function _primal_dist(d::Distributions.Truncated)
         upper = _primal_bound(d.upper)
     )
 end
-_primal_dist(d::Distributions.UnivariateDistribution) = primal_distribution(d)
-# Duck-typed leaves (no `Distribution` supertype) carry no AD-wrapped
-# parameters to strip, so they pass through unchanged. EpiAwareADTools >= 0.2.4
-# provides this generically; drop once that is the compat floor.
-_primal_dist(d) = d
-
-# AD-safe log-survival for any leaf with `logccdf`: the EpiAwareADTools hook for
-# distributions, plain `logccdf` for duck-typed leaves (see `_primal_dist`).
-_logccdf_safe(d::Distributions.UnivariateDistribution, u) = logccdf_ad_safe(d, u)
-_logccdf_safe(d, u) = logccdf(d, u)
+_primal_dist(d) = primal_distribution(d)
 
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
     dist_p = _primal_dist(dist)
@@ -684,7 +675,7 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         b > a || continue
         # A panel is active when its interior hazard clears the clamp level.
         if _base_hazard(d.dist, (a + b) / 2) >= c
-            H += (_logccdf_safe(d.dist, a) - _logccdf_safe(d.dist, b)) + β * (b - a)
+            H += (logccdf_ad_safe(d.dist, a) - logccdf_ad_safe(d.dist, b)) + β * (b - a)
         end
     end
     return H
@@ -706,7 +697,7 @@ function logccdf(d::_IdentityModified, x::Real)
     # it the extra hazard accrues from the support minimum.
     m = minimum(d.dist)
     x <= m && return zero(float(typeof(x)))
-    return _logccdf_safe(d.dist, x) - β * (x - m)
+    return logccdf_ad_safe(d.dist, x) - β * (x - m)
 end
 
 @doc "
@@ -726,7 +717,7 @@ function logpdf(d::_IdentityModified, x::Real)
         return log(hstar) - _identity_cumhazard_clamped(d, x)
     end
     m = minimum(d.dist)
-    logS = _logccdf_safe(d.dist, x)
+    logS = logccdf_ad_safe(d.dist, x)
     # f*(x) = (f(x) + β S(x)) e^{-β (x - m)}, evaluated in log space so an upper
     # support edge (S -> 0, base hazard -> Inf) stays finite instead of Inf-Inf.
     # β >= 0 here, so log(β) is well defined (-Inf at β = 0, dropping the term).
