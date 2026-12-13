@@ -21,7 +21,7 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bb4057d3c81873279cda4ce32fcc37d3fce0ff13"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b64dbc15c2bd2493270ea59f303ee75c2874177d"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "ff77d5d615f6832ecc08d5d670910ed517c0d35b"}
 ADFixtures = {path = "../ADFixtures"}
 ModifiedDistributions = {path = "../.."}
