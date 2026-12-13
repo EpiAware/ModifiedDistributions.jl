@@ -34,7 +34,7 @@ See the [FAQ](@ref faq) for instructions on running them.
 - Work through the [Getting started](@ref getting-started) overview to learn
   ModifiedDistributions.jl.
 - Explore the [API documentation](@ref public-api).
-- Ready to contribute? The [Contributing guide](@ref contributing) and
+- Ready to contribute? The [Contributing guide](@ref developer-contributing) and
   [Developer FAQ](@ref developer-faq) cover the development workflow —
   running tests, switching environments, and troubleshooting — with the
   package's actual `task`-based commands, not the generic advice above.

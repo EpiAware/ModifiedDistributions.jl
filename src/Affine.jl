@@ -21,8 +21,8 @@ distribution, so it works anywhere a distribution is expected.
 # See also
 - [`affine`](@ref): constructor function
 """
-struct Affine{D <: UnivariateDistribution, T <: Real, S <: ValueSupport} <:
-       AbstractModifiedDistribution{Univariate, S}
+struct Affine{D, T <: Real, S <: ValueSupport} <:
+    AbstractModifiedDistribution{Univariate, S}
     "The inner distribution being transformed."
     dist::D
     "The positive multiplicative scale."
@@ -30,11 +30,11 @@ struct Affine{D <: UnivariateDistribution, T <: Real, S <: ValueSupport} <:
     "The additive shift."
     shift::T
 
-    function Affine(dist::D, scale::T, shift::T) where {
-            D <: UnivariateDistribution, T <: Real}
+    function Affine(dist::D, scale::T, shift::T) where {D, T <: Real}
+        _check_base_dist(dist)
         scale > zero(scale) ||
             throw(ArgumentError("scale must be positive"))
-        new{D, T, Distributions.value_support(D)}(dist, scale, shift)
+        return new{D, T, _value_support(D)}(dist, scale, shift)
     end
 end
 
@@ -50,17 +50,21 @@ Create an affine-transformed distribution `Y = scale * X + shift`.
 - `shift`: additive offset (default `0`).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-logpdf(d, 5.0)
+round(logpdf(d, 5.0); digits = 4)
+
+# output
+
+-2.9141
 ```
 
 # See also
 - [`Affine`](@ref): the wrapped type
 "
-function affine(dist::UnivariateDistribution; scale::Real = 1, shift::Real = 0)
+function affine(dist; scale::Real = 1, shift::Real = 0)
     s, h = promote(float(scale), float(shift))
     return Affine(dist, s, h)
 end
@@ -71,7 +75,9 @@ _affine_inv(d::Affine, y::Real) = (y - d.shift) / d.scale
 # Parameter extraction: inner params followed by the affine pair.
 params(d::Affine) = (params(d.dist)..., d.scale, d.shift)
 
-Base.eltype(::Type{<:Affine{D, T}}) where {D, T} = promote_type(eltype(D), T)
+function Base.eltype(::Type{<:Affine{D, T}}) where {D, T}
+    return promote_type(_dist_eltype(D), T)
+end
 
 function minimum(d::Affine)
     m = minimum(d.dist)
@@ -83,7 +89,7 @@ function maximum(d::Affine)
     return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
 end
 
-insupport(d::Affine, y::Real) = insupport(d.dist, _affine_inv(d, y))
+insupport(d::Affine, y::Real) = _insupport(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -105,7 +111,7 @@ logpdf(d::Affine, y::Real) = logpdf(d.dist, _affine_inv(d, y)) - log(d.scale)
 
 # Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. Off-lattice
 # points map to non-support inner values, which the inner logpdf sends to -Inf.
-function logpdf(d::Affine{<:UnivariateDistribution, <:Real, Discrete}, y::Real)
+function logpdf(d::Affine{<:Any, <:Real, Discrete}, y::Real)
     return logpdf(d.dist, _affine_inv(d, y))
 end
 
@@ -163,13 +169,15 @@ See also: [`pdf`](@ref)
 "
 function logpdf(d::Affine, y::AbstractVector{<:Real})
     return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y)) .-
-           log(d.scale)
+        log(d.scale)
 end
 
 # Discrete pmf batch: mass moves without the Jacobian, mirroring the scalar
 # discrete specialisation.
-function logpdf(d::Affine{<:UnivariateDistribution, <:Real, Discrete},
-        y::AbstractVector{<:Real})
+function logpdf(
+        d::Affine{<:Any, <:Real, Discrete},
+        y::AbstractVector{<:Real}
+    )
     return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y))
 end
 
@@ -271,7 +279,6 @@ Distributions.kurtosis(d::Affine) = Distributions.kurtosis(d.dist)
 # Differential entropy picks up the log-Jacobian of the map; discrete entropy
 # is invariant under a bijection.
 Distributions.entropy(d::Affine) = Distributions.entropy(d.dist) + log(d.scale)
-function Distributions.entropy(d::Affine{
-        <:UnivariateDistribution, <:Real, Discrete})
+function Distributions.entropy(d::Affine{<:Any, <:Real, Discrete})
     return Distributions.entropy(d.dist)
 end

@@ -63,16 +63,16 @@ with the generic [`series_transform`](@ref) or the specialised [`thin`](@ref) /
 # See also
 - [`series_transform`](@ref), [`thin`](@ref), [`cumulative`](@ref): constructors
 "
-struct Transformed{D <: UnivariateDistribution, Op, S <: ValueSupport} <:
-       AbstractModifiedDistribution{Univariate, S}
+struct Transformed{D, Op, S <: ValueSupport} <:
+    AbstractModifiedDistribution{Univariate, S}
     "The inner distribution."
     dist::D
     "The forward op applied to a convolved series."
     op::Op
 
-    function Transformed(dist::D, op::Op) where {
-            D <: UnivariateDistribution, Op}
-        new{D, Op, Distributions.value_support(D)}(dist, op)
+    function Transformed(dist::D, op::Op) where {D, Op}
+        _check_base_dist(dist)
+        return new{D, Op, _value_support(D)}(dist, op)
     end
 end
 
@@ -84,25 +84,29 @@ Map a distribution's convolved count series through a forward op.
 callable `series -> series`) intended for the series a downstream convolution
 layer produces. Transparent to `logpdf`. Prefer [`thin`](@ref) /
 [`cumulative`](@ref) for the common cases; use `series_transform` for an
-arbitrary deterministic series map. Renamed from `transform` so it cannot
-clash with `DataFrames.transform` (#35).
+arbitrary deterministic series map. Named `series_transform` so it does not
+clash with `DataFrames.transform`.
 
 # Arguments
 - `d`: the inner distribution.
 - `op`: a forward op or a callable `series -> series`.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s)
 logpdf(d, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
+
+# output
+
+true
 ```
 
 # See also
 - [`thin`](@ref), [`cumulative`](@ref): specialised forward transforms
 "
-series_transform(d::UnivariateDistribution, op) = Transformed(d, op)
+series_transform(d, op) = Transformed(d, op)
 
 @doc "
 
@@ -111,32 +115,37 @@ Thin a distribution's forward count by a probability `p`.
 `thin(d, p)` is [`series_transform`](@ref) with a fixed factor `p ∈ [0, 1]` intended to
 be multiplied into a downstream count series (e.g. ascertainment of cases, the
 infection fatality ratio for deaths). Transparent to `logpdf`. `thin(d, nothing)`
-returns `d` unchanged. Under the ConvolvedDistributions extension the carried
-op applies to the convolved count series.
+returns `d` unchanged. For count-series convolutions directly, pass
+`gain = p` on `Convolution` or `Recurrence` in
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
 
 # Arguments
 - `d`: the inner distribution.
 - `p`: the thinning probability in ``[0, 1]``.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
 logpdf(d, 2.0) == logpdf(LogNormal(1.5, 0.5), 2.0)
+
+# output
+
+true
 ```
 
 # See also
 - [`series_transform`](@ref): the generic forward transform
 - [`cumulative`](@ref): cumulative-sum a series
 "
-function thin(dist::UnivariateDistribution, p::Real)
+function thin(dist, p::Real)
     (zero(p) <= p <= one(p)) ||
         throw(ArgumentError("thin probability must be in [0, 1]"))
     return Transformed(dist, ThinOp(p))
 end
 
-thin(dist::UnivariateDistribution, ::Nothing) = dist
+thin(dist, ::Nothing) = dist
 
 @doc "
 
@@ -144,31 +153,37 @@ Accumulate a distribution's forward count series.
 
 `cumulative(d)` is [`series_transform`](@ref) with a running-sum op intended
 for a downstream count series, giving cumulative counts (cumulative
-incidence, cumulative deaths). Transparent to `logpdf`. Under the
-ConvolvedDistributions extension the carried op applies to the convolved
-count series.
+incidence, cumulative deaths). Transparent to `logpdf`. For count-series
+convolutions directly, apply `cumsum(Convolution(...)(x))` with
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
 
 # Arguments
 - `d`: the inner distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = cumulative(Gamma(2.0, 1.0))
 logpdf(d, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
+
+# output
+
+true
 ```
 
 # See also
 - [`series_transform`](@ref): the generic forward transform
 - [`thin`](@ref): a fixed forward factor
 "
-cumulative(dist::UnivariateDistribution) = Transformed(dist, CumulativeOp())
+cumulative(dist) = Transformed(dist, CumulativeOp())
 
 # Transparency: delegate every distribution method to the inner distribution.
 
-for f in (:minimum, :maximum, :mean, :var, :std, :mode, :median,
-    :skewness, :kurtosis, :entropy)
+for f in (
+        :minimum, :maximum, :mean, :var, :std, :mode, :median,
+        :skewness, :kurtosis, :entropy,
+    )
     @eval Distributions.$f(d::Transformed) = Distributions.$f(d.dist)
 end
 
@@ -188,18 +203,20 @@ for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     end
 end
 
-Distributions.insupport(d::Transformed, x::Real) = insupport(d.dist, x)
+Distributions.insupport(d::Transformed, x::Real) = _insupport(d.dist, x)
 
 # The forward op doesn't change the sample type. Without this, batch sampling
 # `rand(rng, d, n)` allocates a Vector{Any} (the Sampleable fallback) and
 # errors inside Distributions' `_rand!`.
-Base.eltype(::Type{<:Transformed{D}}) where {D} = eltype(D)
+Base.eltype(::Type{<:Transformed{D}}) where {D} = _dist_eltype(D)
 
 Base.rand(rng::AbstractRNG, d::Transformed) = rand(rng, d.dist)
 
 # The forward op never touches sampling, so batch sampling can use the inner
-# distribution's specialised sampler directly.
-sampler(d::Transformed) = sampler(d.dist)
+# distribution's specialised sampler directly when available, and fall back to
+# sampling `d` directly for duck-typed bases with no `Distributions.sampler`.
+sampler(d::Transformed{<:Distributions.Sampleable}) = sampler(d.dist)
+sampler(d::Transformed) = d
 
 Distributions.params(d::Transformed) = (params(d.dist)..., _op_params(d.op)...)
 
@@ -216,7 +233,7 @@ end
 
 # Apply a tuple of forward ops to a series, in order.
 function _apply_forward_ops(series, ops)
-    foldl((s, op) -> _apply_op(op, s), ops; init = series)
+    return foldl((s, op) -> _apply_op(op, s), ops; init = series)
 end
 
 # ============================================================================
@@ -245,11 +262,15 @@ carrying a [`CumulativeOp`](@ref) or a bare callable op).
   [`ThinOp`](@ref)).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 node = thin(Gamma(2.0, 1.0), 0.3)
 intensity(node)
+
+# output
+
+0.3
 ```
 
 # See also
@@ -262,9 +283,12 @@ _node_intensity(op) = _no_intensity_error()
 intensity(d) = _no_intensity_error()
 
 function _no_intensity_error()
-    throw(ArgumentError(
-        "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-        "carrying a `ThinOp`) has a declared factor"))
+    throw(
+        ArgumentError(
+            "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
+                "carrying a `ThinOp`) has a declared factor"
+        )
+    )
 end
 
 @doc "
@@ -293,11 +317,15 @@ applies per record, so a caller summing over them double-counts.
   factor to read.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 node = thin(Gamma(2.0, 1.0), 0.3)
 effective_intensity(node, ())
+
+# output
+
+0.3
 ```
 
 # See also
@@ -305,9 +333,12 @@ effective_intensity(node, ())
 "
 function effective_intensity(tree, path::Tuple)
     isempty(path) && return intensity(tree)
-    throw(ArgumentError(
-        "effective_intensity(tree, path) with a non-empty path needs a " *
-        "composed tree to descend; load ComposedDistributions.jl (`using " *
-        "ComposedDistributions`), which teaches this function to walk a " *
-        "Sequential/Parallel/Resolve/Compete/Choose tree"))
+    throw(
+        ArgumentError(
+            "effective_intensity(tree, path) with a non-empty path needs a " *
+                "composed tree to descend; load ComposedDistributions.jl (`using " *
+                "ComposedDistributions`), which teaches this function to walk a " *
+                "Sequential/Parallel/Resolve/Compete/Choose tree"
+        )
+    )
 end

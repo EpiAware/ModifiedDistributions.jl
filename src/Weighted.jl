@@ -18,7 +18,7 @@ The `Weighted` struct supports three different weight scenarios:
    `0 * -Inf`
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Single weighted observation
@@ -31,24 +31,28 @@ weighted_logpdf = logpdf(wd, observed_value)
 
 # Compare with manual calculation
 manual_logpdf = 10.0 * logpdf(d, observed_value)
-# weighted_logpdf ≈ manual_logpdf
+weighted_logpdf ≈ manual_logpdf
+
+# output
+
+true
 ```
 "
-struct Weighted{D <: UnivariateDistribution, T <: Union{Real, Missing},
-    S <: ValueSupport} <:
-       AbstractModifiedDistribution{Univariate, S}
+struct Weighted{D, T <: Union{Real, Missing}, S <: ValueSupport} <:
+    AbstractModifiedDistribution{Univariate, S}
     "The underlying distribution being weighted."
     dist::D
     "The weight to apply to log-probabilities."
     weight::T
 
     function Weighted(
-            dist::D, weight::T) where {
-            D <: UnivariateDistribution, T <: Union{Real, Missing}}
+            dist::D, weight::T
+        ) where {D, T <: Union{Real, Missing}}
+        _check_base_dist(dist)
         if !ismissing(weight) && weight < 0
             throw(ArgumentError("weight must be non-negative"))
         end
-        new{D, T, Distributions.value_support(D)}(dist, weight)
+        return new{D, T, _value_support(D)}(dist, weight)
     end
 end
 
@@ -67,7 +71,7 @@ complete generative model with working prior and posterior-predictive
 simulation.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # For aggregated count data
@@ -79,10 +83,14 @@ weighted_d = weight(d, n_count)
 
 # Weighted log-probability calculation
 weighted_logpdf = logpdf(weighted_d, y_obs)
-# equivalent to: n_count * logpdf(d, y_obs)
+weighted_logpdf ≈ n_count * logpdf(d, y_obs)
+
+# output
+
+true
 ```
 "
-function weight(dist::UnivariateDistribution, w::Real)
+function weight(dist, w::Real)
     return Weighted(dist, w)
 end
 
@@ -94,14 +102,18 @@ This lets callers thread an optional weight through `weight(dist, w)` and pass
 `nothing` to mean \"no weight\": the distribution is returned unchanged.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = Normal(2.0, 1.0)
 weight(d, nothing) === d
+
+# output
+
+true
 ```
 "
-function weight(dist::UnivariateDistribution, ::Nothing)
+function weight(dist, ::Nothing)
     return dist
 end
 
@@ -118,7 +130,7 @@ observations.
 - `weights`: Vector of weights to apply to each copy of the distribution
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 y_obs = [3.5, 4.2, 3.8]  # Observed values
@@ -129,13 +141,17 @@ weighted_dists = weight(d, n_counts)
 
 # Weighted log-probability calculation
 weighted_logpdf = logpdf(weighted_dists, y_obs)
-# equivalent to: sum(n_counts .* logpdf.(d, y_obs))
+weighted_logpdf ≈ sum(n_counts .* logpdf.(d, y_obs))
+
+# output
+
+true
 ```
 
 # See also
 - [`Weighted`](@ref): The underlying weighted distribution type
 "
-function weight(dist::UnivariateDistribution, weights::AbstractVector{<:Real})
+function weight(dist, weights::AbstractVector{<:Real})
     return product_distribution([Weighted(dist, w) for w in weights])
 end
 
@@ -148,24 +164,30 @@ A `Product` distribution of `Weighted` distributions suitable for vectorised
 observations with different distributions.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 y_obs = [3.5, 4.2, 3.8]  # Observed values
 dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
 n_counts = [25, 10, 15]  # Counts for each observation
 weighted_dists = weight(dists, n_counts)
+length(weighted_dists)
+
+# output
+
+3
 ```
 "
 function weight(
-        dists::AbstractVector{<:UnivariateDistribution},
-        weights::AbstractVector{<:Real})
+        dists::AbstractVector,
+        weights::AbstractVector{<:Real}
+    )
     length(dists) == length(weights) ||
         throw(
-            ArgumentError(
+        ArgumentError(
             "number of distributions must equal number of weights"
         )
-        )
+    )
     return product_distribution(
         [Weighted(d, w) for (d, w) in zip(dists, weights)]
     )
@@ -180,7 +202,7 @@ time. Uses `missing` as constructor weight, enabling observation weight to be
 used directly.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = Normal(2.0, 0.5)
@@ -189,10 +211,14 @@ d = Normal(2.0, 0.5)
 weighted_dist = weight(d)
 
 # Weight provided at observation time via joint observations
-logpdf(weighted_dist, (value = 3.5, weight = 25))
+round(logpdf(weighted_dist, (value = 3.5, weight = 25)); digits = 4)
+
+# output
+
+-118.1448
 ```
 "
-function weight(dist::UnivariateDistribution)
+function weight(dist)
     return Weighted(dist, missing)
 end
 
@@ -206,7 +232,7 @@ time. Each distribution uses `missing` as constructor weight, enabling
 observation weight to be used directly.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 y_obs = [3.5, 4.2, 3.8]  # Observed values
@@ -216,10 +242,14 @@ dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
 weighted_dists = weight(dists)
 
 # Weights provided at observation time via joint observations
-logpdf(weighted_dists, (values = y_obs, weights = [25, 10, 15]))
+round(logpdf(weighted_dists, (values = y_obs, weights = [25, 10, 15])); digits = 4)
+
+# output
+
+-237.1359
 ```
 "
-function weight(dists::AbstractVector{<:UnivariateDistribution})
+function weight(dists::AbstractVector)
     return product_distribution(
         [Weighted(d, missing) for d in dists]
     )
@@ -228,10 +258,10 @@ end
 # Distributions.jl interface - basic properties.
 
 # Weight doesn't affect element type.
-Base.eltype(::Type{<:Weighted{D, T}}) where {D, T} = eltype(D)
+Base.eltype(::Type{<:Weighted{D, T}}) where {D, T} = _dist_eltype(D)
 minimum(d::Weighted) = minimum(get_dist(d))
 maximum(d::Weighted) = maximum(get_dist(d))
-insupport(d::Weighted, x::Real) = insupport(get_dist(d), x)
+insupport(d::Weighted, x::Real) = _insupport(get_dist(d), x)
 params(d::Weighted) = (params(get_dist(d))..., d.weight)
 
 # Probability density functions.
@@ -251,7 +281,7 @@ end
 # without evaluating the underlying logpdf.
 function _weight_sentinel(dist, weight)
     wtype = ismissing(weight) ? Bool : typeof(weight)
-    T = float(promote_type(wtype, eltype(dist)))
+    T = float(promote_type(wtype, _dist_eltype(typeof(dist))))
     return oftype(zero(T), -Inf)
 end
 
@@ -314,7 +344,8 @@ end
 # Product logpdf computation over a vector of `Weighted` components.
 function _logpdf_product(
         d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        values, obs_weights)
+        values, obs_weights
+    )
     logpdfs = _weighted_base_logpdfs(d.v, values)
     constructor_weights = [wd.weight for wd in d.v]
 
@@ -347,7 +378,7 @@ end
 # caches shared work across a batch of observations. Also feeds the modifier
 # leaves' batched observation methods through `_has_batched_method` /
 # `_batched_eval` (see interface.jl).
-_has_batched_logpdf(d::UnivariateDistribution) = _has_batched_method(logpdf, d)
+_has_batched_logpdf(d) = _has_batched_method(logpdf, d)
 
 # The single underlying distribution shared by every `Weighted` component, or
 # `nothing` when they are not all the same object. Identity (`===`) keeps the
@@ -374,7 +405,8 @@ See also: [`logpdf`](@ref)
 "
 function logpdf(
         d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        obs::NamedTuple{(:values, :weights)})
+        obs::NamedTuple{(:values, :weights)}
+    )
     return _logpdf_product(d, obs.values, obs.weights)
 end
 
@@ -387,7 +419,8 @@ See also: [`logpdf`](@ref)
 "
 function logpdf(
         d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        x::AbstractVector{<:Real})
+        x::AbstractVector{<:Real}
+    )
     return _logpdf_product(d, x, missing)  # No observation weights
 end
 
@@ -418,8 +451,10 @@ See also: [`logpdf`](@ref)
 "
 function loglikelihood(d::Weighted, obs::NamedTuple{(:values, :weights)})
     # For single distribution with multiple observations, sum logpdf results.
-    return sum(logpdf(d, (value = v, weight = w))
-    for (v, w) in zip(obs.values, obs.weights))
+    return sum(
+        logpdf(d, (value = v, weight = w))
+            for (v, w) in zip(obs.values, obs.weights)
+    )
 end
 
 @doc "
@@ -433,7 +468,8 @@ See also: [`logpdf`](@ref)
 "
 function loglikelihood(
         d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        obs::NamedTuple{(:values, :weights)})
+        obs::NamedTuple{(:values, :weights)}
+    )
     return logpdf(d, obs)
 end
 
@@ -527,7 +563,8 @@ See also: [`rand`](@ref)
 # distribution's specialised sampler directly. Re-wrapping it in `Weighted`
 # would crash for bases whose sampler is a dedicated sampler object rather
 # than a distribution (Gamma, Poisson).
-sampler(d::Weighted) = sampler(get_dist(d))
+sampler(d::Weighted{<:Distributions.Sampleable}) = sampler(get_dist(d))
+sampler(d::Weighted) = d
 
 # Helper functions for observation and weight processing.
 
@@ -575,7 +612,8 @@ end
 
 # Vector extensions for Product distributions.
 function combine_weights(
-        constructor_weights::AbstractVector, obs_weights::AbstractVector)
+        constructor_weights::AbstractVector, obs_weights::AbstractVector
+    )
     return combine_weights.(constructor_weights, obs_weights)
 end
 

@@ -35,11 +35,19 @@ AD.
 - `pmf`: the delay PMF over the grid `0:D`.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions
 
 pmf = [0.2, 0.3, 0.3, 0.2]
-ModifiedDistributions.delay_hazard(pmf)
+round.(ModifiedDistributions.delay_hazard(pmf); digits = 4)
+
+# output
+
+4-element Vector{Float64}:
+ 0.2
+ 0.375
+ 0.6
+ 1.0
 ```
 
 # See also
@@ -84,12 +92,20 @@ propagate under AD.
 - `h`: the discrete-time hazard over the grid `0:D`, each entry in ``[0, 1]``.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions
 
 pmf = [0.2, 0.3, 0.3, 0.2]
 h = ModifiedDistributions.delay_hazard(pmf)
-ModifiedDistributions.hazard_to_pmf(h)
+round.(ModifiedDistributions.hazard_to_pmf(h); digits = 4)
+
+# output
+
+4-element Vector{Float64}:
+ 0.2
+ 0.3
+ 0.3
+ 0.2
 ```
 
 # See also
@@ -133,13 +149,21 @@ The map is `logit -> add -> logistic -> reconstruct`, all AD-safe arithmetic, so
   length as `pmf`. Use zeros for no modification.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions
 
 pmf = [0.2, 0.3, 0.3, 0.2]
 # A positive early-delay effect speeds reporting at short delays.
 effects = [0.8, 0.4, 0.0, 0.0]
-ModifiedDistributions.apply_hazard_effects(pmf, effects)
+round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
+
+# output
+
+4-element Vector{Float64}:
+ 0.3575
+ 0.3035
+ 0.2034
+ 0.1356
 ```
 
 # See also
@@ -156,10 +180,14 @@ end
 # including a user callable. The final-bin hazard is pinned to one (the
 # maximum-delay constraint) so the reconstructed PMF stays normalised.
 function _apply_hazard_link(
-        pmf::AbstractVector, effects::AbstractVector, link::HazardLink)
-    length(pmf) == length(effects) || throw(DimensionMismatch(
-        "effects must have one entry per delay; got $(length(effects)) for " *
-        "a PMF of length $(length(pmf))"))
+        pmf::AbstractVector, effects::AbstractVector, link::HazardLink
+    )
+    length(pmf) == length(effects) || throw(
+        DimensionMismatch(
+            "effects must have one entry per delay; got $(length(effects)) for " *
+                "a PMF of length $(length(pmf))"
+        )
+    )
     h = delay_hazard(pmf)
     n = length(h)
     T = promote_type(eltype(h), eltype(effects))

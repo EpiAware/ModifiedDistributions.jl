@@ -12,34 +12,36 @@ module ADFixtures
 __precompile__(false)
 
 using ModifiedDistributions
-using Distributions: DiscreteNonParametric, Gamma, LogNormal, logpdf
+using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
+    cdf, logccdf, logpdf
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
 using ComposedDistributions: sequential
 # Loading ConvolvedDistributions activates
-# ModifiedDistributionsConvolvedDistributionsExt, whose series handshake
-# (a thinned convolved count series) is exercised below.
-using ConvolvedDistributions: convolve_series
+# ModifiedDistributionsConvolvedDistributionsExt, whose AD-safe Modified
+# survival and primal window reconstruction are exercised below.
+using ConvolvedDistributions: convolved
 # Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
 # exercised below.
 using QuadGK: QuadGK
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
-               AutoMooncakeForward, AutoEnzyme
+    AutoMooncakeForward, AutoEnzyme
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Mooncake, Enzyme
 
 export scenarios, backends, broken_scenario_names,
-       backend_broken_scenarios, backend_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios
 
 # ForwardDiff reference gradient for a scenario function. Data travels as a
 # `Constant` context rather than a closure capture, so the differentiated
 # function holds no active fields (faster, more portable across backends).
 function _reference(f, θ, contexts)
     return DifferentiationInterface.gradient(
-        f, AutoForwardDiff(), θ, contexts...)
+        f, AutoForwardDiff(), θ, contexts...
+    )
 end
 
 """
@@ -60,8 +62,8 @@ cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
 params and a clamped additive effect), the ComposedDistributions extension
 (`weight` of a `Sequential` chain, collapsing to the observed convolved
 total via the numeric quadrature), and the ConvolvedDistributions extension
-(a thinned convolved count series, whose interval masses differentiate
-through the delay params).
+(`cdf` of a `convolved` delay with a `modify` component, exercising both
+`primal_distribution` and the AD-safe `Modified` survival family).
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     out = DIT.Scenario{:gradient, :out}[]
@@ -72,13 +74,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         # `zero(x)` default would build e.g. `LogNormal(0, 0)` and trip a domain
         # assertion.
         prep_args = (; x = θ₀, contexts = contexts)
-        push!(out,
+        return push!(
+            out,
             res1 === nothing ?
-            DIT.Scenario{:gradient, :out}(
-                f, θ₀, contexts...; prep_args = prep_args, name = name) :
-            DIT.Scenario{:gradient, :out}(
-                f, θ₀, contexts...;
-                res1 = res1, prep_args = prep_args, name = name))
+                DIT.Scenario{:gradient, :out}(
+                    f, θ₀, contexts...; prep_args = prep_args, name = name
+                ) :
+                DIT.Scenario{:gradient, :out}(
+                    f, θ₀, contexts...;
+                    res1 = res1, prep_args = prep_args, name = name
+                )
+        )
     end
 
     # Affine transform. The change-of-variables logpdf is
@@ -87,34 +93,47 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # shift (θ[4]). Distributions are written as literals rather than captured
     # `Type`s so Enzyme forward differentiates cleanly.
     obs_aff = [2.0, 3.5, 5.0, 7.0]
-    _push!("Affine LogNormal scale+shift logpdf",
-        (θ,
-            obs) -> sum(
+    _push!(
+        "Affine LogNormal scale+shift logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
             x -> logpdf(
-                affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]), x),
-            obs),
-        [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff),))
+                affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]), x
+            ),
+            obs
+        ),
+        [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff),)
+    )
 
     # Weighted scalar logpdf: a count/aggregated-data likelihood term
     # `n * logpdf(dist, x)`. The count is an inactive `Constant` context; the
     # gradient flows through the delay parameters only.
     obs = [0.5, 1.2, 2.5, 3.8, 5.1]
     counts = [3.0, 1.0, 4.0, 2.0, 5.0]
-    _push!("Weighted LogNormal scalar logpdf",
-        (θ,
+    _push!(
+        "Weighted LogNormal scalar logpdf",
+        (
+            θ,
             obs,
-            cts) -> sum(
+            cts
+        ) -> sum(
             i -> logpdf(weight(LogNormal(θ[1], θ[2]), cts[i]), obs[i]),
-            eachindex(obs)),
-        [1.0, 0.75], (Constant(obs), Constant(counts)))
+            eachindex(obs)
+        ),
+        [1.0, 0.75], (Constant(obs), Constant(counts))
+    )
 
     # Product{Weighted} vector logpdf via `weight(dist, counts::Vector)`, which
     # builds a `Product` of `Weighted` and routes the vector observation through
     # `_logpdf_product`. Counts are the (inactive) constructor weights; the
     # gradient is w.r.t. the shared delay params.
-    _push!("Product{Weighted} LogNormal vector logpdf",
+    _push!(
+        "Product{Weighted} LogNormal vector logpdf",
         (θ, obs, cts) -> logpdf(weight(LogNormal(θ[1], θ[2]), cts), obs),
-        [1.0, 0.75], (Constant(obs), Constant(counts)))
+        [1.0, 0.75], (Constant(obs), Constant(counts))
+    )
 
     # Modified proportional-hazards (log-link) logpdf:
     # `β + logpdf(base, x) + (exp(β) - 1) * logccdf(base, x)`, so the gradient
@@ -122,12 +141,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # (θ[3]). The distribution is written as a literal so Enzyme differentiates
     # cleanly.
     obs_mod = [0.8, 1.6, 2.4, 4.0]
-    _push!("Modified LogNormal log-link logpdf",
-        (θ,
-            obs) -> sum(
+    _push!(
+        "Modified LogNormal log-link logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
             x -> logpdf(modify(LogNormal(θ[1], θ[2]), θ[3]), x),
-            obs),
-        [1.0, 0.5, 0.4], (Constant(obs_mod),))
+            obs
+        ),
+        [1.0, 0.5, 0.4], (Constant(obs_mod),)
+    )
 
     # Modified additive-hazards (identity-link) logpdf:
     # `log(f(x) + β S(x)) - β (x - m)` via `_logaddexp` with the accrual from
@@ -135,14 +159,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # params (θ[1], θ[2]) AND the additive effect. The effect is `exp(θ[3])`
     # (a positive transform), so the constructor's non-negativity check
     # cannot trip during finite perturbations of θ.
-    _push!("Modified LogNormal identity-link logpdf",
-        (θ,
-            obs) -> sum(
+    _push!(
+        "Modified LogNormal identity-link logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
             x -> logpdf(
                 modify(LogNormal(θ[1], θ[2]), exp(θ[3]); link = identity),
-                x),
-            obs),
-        [1.0, 0.5, -0.9], (Constant(obs_mod),))
+                x
+            ),
+            obs
+        ),
+        [1.0, 0.5, -0.9], (Constant(obs_mod),)
+    )
 
     # Modified discrete per-bin reporting-hazard logpdf (logit link): the
     # whole PMF -> hazard -> logit-effect -> PMF map (`reporting_hazard.jl`)
@@ -151,97 +181,183 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # `test/Modified.jl`'s ad hoc ForwardDiff-only check (#100).
     disc_base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
     obs_disc = [0.0, 1.0, 2.0, 3.0, 4.0]
-    _push!("Modified discrete logit-link per-bin logpdf",
-        (θ,
+    _push!(
+        "Modified discrete logit-link per-bin logpdf",
+        (
+            θ,
             base,
-            obs) -> sum(
-            x -> logpdf(modify(base, θ; link = :logit), x), obs),
+            obs
+        ) -> sum(
+            x -> logpdf(modify(base, θ; link = :logit), x), obs
+        ),
         [0.1, 0.2, -0.1, 0.3, 0.0],
-        (Constant(disc_base), Constant(obs_disc)))
+        (Constant(disc_base), Constant(obs_disc))
+    )
 
     # Modified numeric cumulative-hazard logpdf (QuadGK quadrature): a
     # constant *callable* additive effect forces the numeric path (a scalar
     # effect under `identity` would take the closed form instead), and the
-    # negative effect clamps the hazard, so the gradient must flow through
-    # `_scan_crossings`' clamp-knot bisection AND `quadgk`'s adaptive
-    # subdivision. This is the highest reverse-mode-AD-risk code in the
-    # package — control flow inside numerical integration (#100). The base
-    # is a fixed literal (not differentiated), matching the precedent in
-    # `test/Modified.jl`'s ad hoc ForwardDiff check of this same clamped
-    # path: differentiating a BASE param through a genuinely clamped numeric
-    # law trips a pre-existing `Vector{Float64}` knot-type bug in
-    # `_scan_crossings` (src/Modified.jl) — out of this PR's file scope,
-    # tracked as #154 rather than papered over here.
+    # negative effect clamps the hazard.
     base_quad = LogNormal(1.5, 0.5)
     obs_quad = [1.0, 2.5, 4.0, 6.0]
-    _push!("Modified numeric quadrature clamped additive LogNormal logpdf",
-        (θ,
+    _push!(
+        "Modified numeric quadrature clamped additive LogNormal logpdf",
+        (
+            θ,
             base,
-            obs) -> sum(
-            x -> logpdf(modify(base, _ -> θ[1]; link = identity), x), obs),
-        [-0.4], (Constant(base_quad), Constant(obs_quad)))
+            obs
+        ) -> sum(
+            x -> logpdf(modify(base, _ -> θ[1]; link = identity), x), obs
+        ),
+        [-0.4], (Constant(base_quad), Constant(obs_quad))
+    )
+
+    # Clamped additive LogNormal with differentiated base parameters (μ, σ)
+    # and negative effect β: closed-form path (obs strictly inside active band).
+    obs_clamped_ln = [4.5, 5.5, 6.5]
+    _push!(
+        "Modified clamped additive LogNormal base and effect logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(
+                modify(LogNormal(θ[1], θ[2]), θ[3]; link = identity),
+                x
+            ),
+            obs
+        ),
+        [1.5, 0.5, -0.3], (Constant(obs_clamped_ln),)
+    )
+
+    # Clamped additive LogNormal with differentiated base parameters (μ, σ)
+    # and negative callable effect: exercises numeric quadrature with
+    # differentiated base parameters under clamping across all backends.
+    _push!(
+        "Modified numeric quadrature clamped additive LogNormal base and effect logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(
+                modify(LogNormal(θ[1], θ[2]), _ -> θ[3]; link = identity),
+                x
+            ),
+            obs
+        ),
+        [1.5, 0.5, -0.3], (Constant(obs_clamped_ln),)
+    )
+
+    # Query-point and support-minimum Leibniz boundary derivatives on the
+    # numeric quadrature path across all backends (guarding against `iszero`
+    # dropping reverse-mode derivatives wrt `x` or `m`).
+    _push!(
+        "Modified numeric quadrature clamped additive LogNormal query logccdf",
+        (
+            θ,
+            base
+        ) -> logccdf(modify(base, _ -> -0.3; link = identity), θ[1]),
+        [4.5], (Constant(base_quad),)
+    )
+    _push!(
+        "Modified numeric quadrature clamped additive Uniform lower-bound logccdf",
+        θ -> logccdf(modify(Uniform(θ[1], 5.0), _ -> -0.3; link = identity), 2.5),
+        [0.5], ()
+    )
 
     # Transformed thin logpdf: the forward op is transparent to `logpdf`, so
     # the gradient flows through the inner delay params only. The thin factor
     # is data (a literal), not a differentiated parameter, since `thin`
     # validates p ∈ [0, 1].
-    _push!("Transformed thin LogNormal logpdf",
-        (θ,
-            obs) -> sum(
-            x -> logpdf(thin(LogNormal(θ[1], θ[2]), 0.3), x), obs),
-        [1.0, 0.75], (Constant(obs),))
+    _push!(
+        "Transformed thin LogNormal logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(thin(LogNormal(θ[1], θ[2]), 0.3), x), obs
+        ),
+        [1.0, 0.75], (Constant(obs),)
+    )
 
     # Transformed cumulative logpdf: the same transparent delegation with the
     # running-sum op carried for a downstream count series.
-    _push!("Transformed cumulative LogNormal logpdf",
-        (θ,
-            obs) -> sum(
-            x -> logpdf(cumulative(LogNormal(θ[1], θ[2])), x), obs),
-        [1.0, 0.75], (Constant(obs),))
+    _push!(
+        "Transformed cumulative LogNormal logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
+            x -> logpdf(cumulative(LogNormal(θ[1], θ[2])), x), obs
+        ),
+        [1.0, 0.75], (Constant(obs),)
+    )
 
     # Transformed series_transform logpdf: the generic forward-op escape
     # hatch (any `series -> series` callable) is the same transparent
     # delegation as `thin`/`cumulative`, so the gradient flows through the
     # inner delay params only. The op itself is data (a plain closure over
     # no differentiated state), not a differentiated parameter.
-    _push!("Transformed series_transform LogNormal logpdf",
-        (θ,
-            obs) -> sum(
+    _push!(
+        "Transformed series_transform LogNormal logpdf",
+        (
+            θ,
+            obs
+        ) -> sum(
             x -> logpdf(
-                series_transform(LogNormal(θ[1], θ[2]), s -> 0.5 .* s), x),
-            obs),
-        [1.0, 0.75], (Constant(obs),))
+                series_transform(LogNormal(θ[1], θ[2]), s -> 0.5 .* s), x
+            ),
+            obs
+        ),
+        [1.0, 0.75], (Constant(obs),)
+    )
 
     # Weighted observation-time weight path: the constructor weight is
     # `missing`, so the joint observation `(value = x, weight = w)` supplies
     # the weight. The weights are inactive `Constant` data; the gradient
     # flows through the inner delay params only.
-    _push!("Weighted LogNormal observation-time weight logpdf",
-        (θ,
+    _push!(
+        "Weighted LogNormal observation-time weight logpdf",
+        (
+            θ,
             obs,
-            cts) -> sum(
-            i -> logpdf(weight(LogNormal(θ[1], θ[2])),
-                (value = obs[i], weight = cts[i])),
-            eachindex(obs)),
-        [1.0, 0.75], (Constant(obs), Constant(counts)))
+            cts
+        ) -> sum(
+            i -> logpdf(
+                weight(LogNormal(θ[1], θ[2])),
+                (value = obs[i], weight = cts[i])
+            ),
+            eachindex(obs)
+        ),
+        [1.0, 0.75], (Constant(obs), Constant(counts))
+    )
 
     # Nested modifier stack: a likelihood weight over an affine transform, so
     # the gradient flows through both wrappers at once — the inner delay
     # params (θ[1], θ[2]) and the affine scale (θ[3]) and shift (θ[4]). The
     # weights stay inactive `Constant` data.
     wts_nest = [3.0, 1.0, 4.0, 2.0]
-    _push!("Weighted Affine LogNormal nested logpdf",
-        (θ,
+    _push!(
+        "Weighted Affine LogNormal nested logpdf",
+        (
+            θ,
             obs,
-            cts) -> sum(
+            cts
+        ) -> sum(
             i -> logpdf(
                 weight(
-                    affine(LogNormal(θ[1], θ[2]);
-                        scale = θ[3], shift = θ[4]),
-                    cts[i]),
-                obs[i]),
-            eachindex(obs)),
-        [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff), Constant(wts_nest)))
+                    affine(
+                        LogNormal(θ[1], θ[2]);
+                        scale = θ[3], shift = θ[4]
+                    ),
+                    cts[i]
+                ),
+                obs[i]
+            ),
+            eachindex(obs)
+        ),
+        [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff), Constant(wts_nest))
+    )
 
     # ComposedDistributions extension: `weight(seq, w)` collapses a
     # `Sequential` chain to its observed convolved total and weights that
@@ -250,30 +366,39 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # quadrature; the trailing LogNormal is the integration component (its
     # window quantile stays off the AD path) and the weights are data. This
     # mirrors ConvolvedDistributions' own Gamma+LogNormal AD scenario.
-    _push!("Weighted Sequential observed-total logpdf",
-        (θ,
+    _push!(
+        "Weighted Sequential observed-total logpdf",
+        (
+            θ,
             obs,
-            cts) -> sum(
+            cts
+        ) -> sum(
             i -> logpdf(
                 weight(
-                    sequential(:a => Gamma(θ[1], θ[2]),
-                        :b => LogNormal(0.5, 0.4)),
-                    cts[i]),
-                obs[i]),
-            eachindex(obs)),
-        [2.0, 1.0], (Constant(obs), Constant(counts)))
+                    sequential(
+                        :a => Gamma(θ[1], θ[2]),
+                        :b => LogNormal(0.5, 0.4)
+                    ),
+                    cts[i]
+                ),
+                obs[i]
+            ),
+            eachindex(obs)
+        ),
+        [2.0, 1.0], (Constant(obs), Constant(counts))
+    )
 
-    # ConvolvedDistributions extension: the series handshake peels the thin
-    # op off the wrapper, convolves the series with the inner Gamma delay's
-    # discretised PMF (interval masses through the AD-safe CDF helpers, so
-    # the gradient flows through the delay params), then thins the counts.
-    # The thin factor is data (a literal), as in the thin logpdf scenario.
-    series_conv = [0.0, 5.0, 12.0, 20.0, 15.0, 8.0, 3.0]
-    _push!("Thinned convolved series sum",
-        (θ,
-            series) -> sum(convolve_series(
-            thin(Gamma(θ[1], θ[2]), 0.3), series)),
-        [2.0, 1.0], (Constant(series_conv),))
+    # ConvolvedDistributions extension: `cdf(convolved(modify(...), ...), x)`
+    # routes the Modified component's survival through the AD-safe CDF family
+    # while reconstructing primal integration windows via `primal_distribution`.
+    _push!(
+        "Convolved Modified Gamma+LogNormal cdf",
+        (θ, x_eval) -> cdf(
+            convolved(modify(Gamma(θ[1], θ[2]), θ[3]), LogNormal(0.5, 0.4)),
+            x_eval
+        ),
+        [2.0, 1.0, 0.4], (Constant(6.0),)
+    )
 
     return out
 end
@@ -287,50 +412,38 @@ the `test/ad/scenarios.jl` test items.
 function backends()
     return [
         (name = "ForwardDiff", backend = AutoForwardDiff()),
-        (name = "ReverseDiff (tape)",
-            backend = AutoReverseDiff(compile = false)),
-        (name = "Mooncake reverse",
-            backend = AutoMooncake(config = nothing)),
+        (
+            name = "ReverseDiff (tape)",
+            backend = AutoReverseDiff(compile = false),
+        ),
+        (
+            name = "Mooncake reverse",
+            backend = AutoMooncake(config = nothing),
+        ),
         (name = "Mooncake forward", backend = AutoMooncakeForward()),
         # `set_runtime_activity` is the only user-facing Enzyme setting
         # needed; no `function_annotation = Duplicated`, because the
         # differentiated functions capture no data (see `scenarios`).
-        (name = "Enzyme reverse",
+        (
+            name = "Enzyme reverse",
             backend = AutoEnzyme(
-                mode = Enzyme.set_runtime_activity(Enzyme.Reverse))),
-        (name = "Enzyme forward",
+                mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
+            ),
+        ),
+        (
+            name = "Enzyme forward",
             backend = AutoEnzyme(
-                mode = Enzyme.set_runtime_activity(Enzyme.Forward)))
+                mode = Enzyme.set_runtime_activity(Enzyme.Forward)
+            ),
+        ),
     ]
 end
 
 "Scenario names broken on every backend."
 broken_scenario_names() = String[]
 
-# The QuadGK numeric-quadrature scenario differentiates through `quadgk`
-# (ModifiedDistributionsQuadGKExt), which neither reverse-mode backend
-# supports here:
-#
-# - Mooncake reverse: `QuadGK.cachedrule` uses a `try/catch`, which
-#   Mooncake.jl's reverse mode does not support (a documented Mooncake
-#   limitation, not something this package's code can route around).
-# - Enzyme reverse: `QuadGKEnzymeExt`'s custom `quadgk` reverse rule does
-#   not match the call signature reached through the clamp-knot
-#   subdivision path (`quadgk(f, m, knots..., xf)` with a runtime-length
-#   knot splat), so Enzyme falls through to plain source differentiation
-#   and hits an unsupported `reverse` method.
-#
-# Both are genuine per-backend gaps, not package bugs (#100): the forward
-# variants of the same two backends (Mooncake forward, Enzyme forward),
-# ForwardDiff, and ReverseDiff all differentiate this scenario correctly.
 "Per-backend broken scenario names (`Dict{String, Set{String}}`)."
-function backend_broken_scenarios()
-    quadgk_scenario = "Modified numeric quadrature clamped additive LogNormal logpdf"
-    return Dict{String, Set{String}}(
-        "Mooncake reverse" => Set([quadgk_scenario]),
-        "Enzyme reverse" => Set([quadgk_scenario])
-    )
-end
+backend_broken_scenarios() = Dict{String, Set{String}}()
 
 "Per-backend scenario names too unstable to run at all."
 backend_skip_scenarios() = Dict{String, Set{String}}()

@@ -14,20 +14,22 @@ const QA_CONFIG = (
     jet_env = joinpath(@__DIR__, "..", "jet"),
 
     # Path to the isolated formatter environment (see test/formatter/
-    # Project.toml), which pins JuliaFormatter exactly so the check does not
+    # Project.toml), which pins Runic so the check does not
     # float with the CI Julia in use.
     formatter_env = joinpath(@__DIR__, "..", "formatter"),
 
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
     aqua = (;),
 
-    # ExplicitImports `ignore`: symbols an extension legitimately imports
+    # ExplicitImports `ignore`: symbols extensions legitimately import
     # non-publicly. The ConvolvedDistributions extension imports this
-    # package's own internal forward-op peeling and batched-evaluation
-    # traits. The AD-safe hook family and primal helpers it extends are
-    # public exports of EpiAwareADTools (#137), so they need no ignore entry.
-    ei_ignore = (:_IdentityModified, :_LogModified, :_NumericModified,
-        :_apply_forward_ops, :_has_batched_method, :_log1mexp, :_peel_forward),
+    # package's internal batched-evaluation trait and internal Modified
+    # subtypes. The AD-safe hook family and primal helpers it extends are
+    # public exports of EpiAwareADTools, so they need no ignore entry.
+    ei_ignore = (
+        :_IdentityModified, :_LogModified, :_NumericModified,
+        :_has_batched_method, :_log1mexp,
+    ),
 
     # Docstring `crossref_ignore`: upstream names docstrings link to via
     # `[`name`](@ref)`, e.g. (:pdf, :cdf, :logpdf).
@@ -51,13 +53,20 @@ const QA_CONFIG = (
     #      expect_phantoms = false,    # true if a third party adds phantoms
     #      broken = false)             # true to quarantine a known ambiguity
     extensions = (
-        (; name = :ModifiedDistributionsComposedDistributionsExt,
+        (;
+            name = :ModifiedDistributionsComposedDistributionsExt,
             triggers = ("ComposedDistributions",),
-            prefixes = ("ModifiedDistributions", "ComposedDistributions")),
-        (; name = :ModifiedDistributionsConvolvedDistributionsExt,
+            prefixes = ("ModifiedDistributions", "ComposedDistributions"),
+        ),
+        (;
+            name = :ModifiedDistributionsConvolvedDistributionsExt,
             triggers = ("ConvolvedDistributions",),
-            prefixes = ("ModifiedDistributions", "ConvolvedDistributions")),
-        (; name = :ModifiedDistributionsQuadGKExt,
+            prefixes = ("ModifiedDistributions", "ConvolvedDistributions"),
+        ),
+        (;
+            name = :ModifiedDistributionsQuadGKExt,
             triggers = ("QuadGK",),
-            prefixes = ("ModifiedDistributions", "QuadGK")))
+            prefixes = ("ModifiedDistributions", "QuadGK"),
+        ),
+    ),
 )

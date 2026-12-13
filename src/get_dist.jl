@@ -14,7 +14,7 @@ distribution unchanged.
 The underlying distribution. For base distributions, returns `d` unchanged.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Base distribution - returns unchanged
@@ -24,6 +24,13 @@ get_dist(d1)
 # Affine-transformed distribution
 d2 = affine(LogNormal(1.5, 0.5); scale = 2.0)
 get_dist(d2)
+
+# output
+
+LogNormal distribution
+Parameters:
+  μ = 1.5
+  σ = 0.5
 ```
 "
 function get_dist(d)
@@ -100,7 +107,7 @@ doesn't have a specialised method, meaning no further unwrapping is possible.
 The deeply underlying distribution after all unwrapping is complete.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Single wrapper - same as get_dist
@@ -113,6 +120,13 @@ get_dist_recursive(nested)
 
 # Base distribution - returns unchanged
 get_dist_recursive(Normal(0, 1))
+
+# output
+
+Normal distribution
+Parameters:
+  μ = 0.0
+  σ = 1.0
 ```
 
 # Note

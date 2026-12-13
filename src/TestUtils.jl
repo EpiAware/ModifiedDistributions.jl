@@ -28,7 +28,7 @@ to verify conformance against the package's leaf contract.
 `test_modified_interface` is exported from this submodule.
 
 # Examples
-```@example
+```julia
 using ModifiedDistributions, Distributions
 using ModifiedDistributions.TestUtils: test_modified_interface
 
@@ -52,7 +52,7 @@ contract.
 `test_modified_interface(d)` checks `d` subtypes
 `AbstractModifiedDistribution` and exposes the leaf-modifier interface:
 `get_dist` returns the inner
-`Distribution` (not `d` itself), `params` is a `Tuple`, `show` is non-empty,
+distribution (not `d` itself), `params` is a `Tuple`, `show` is non-empty,
 `logpdf` at the in-support point `x` is a `Real`, and `insupport` /
 `minimum` / `maximum` do not throw. Returns the `@testset` object.
 
@@ -75,12 +75,14 @@ providing them is loaded.
 
 function test_modified_interface(
         d; name::AbstractString = string(nameof(typeof(d))), x::Real = 1.0,
-        roundtrip::Union{Nothing, Tuple} = nothing)
+        roundtrip::Union{Nothing, Tuple} = nothing
+    )
     return @testset "modified interface: $name" begin
         @test d isa AbstractModifiedDistribution
         # Inner accessor: the wrapped base, never the wrapper itself.
         inner = get_dist(d)
-        @test inner isa Distributions.Distribution
+        @test !(inner isa Number)
+        @test !(inner isa AbstractArray)
         @test inner !== d
         # The universal distribution interface.
         @test params(d) isa Tuple
@@ -93,7 +95,8 @@ function test_modified_interface(
         if roundtrip !== nothing
             free, rewrap = roundtrip
             leaf = free(d)
-            @test leaf isa Distributions.Distribution
+            @test !(leaf isa Number)
+            @test !(leaf isa AbstractArray)
             rebuilt = rewrap(d, leaf)
             @test rebuilt isa AbstractModifiedDistribution
             @test logpdf(rebuilt, x) ≈ logpdf(d, x)

@@ -20,11 +20,15 @@ The positive factor `scale` in `Y = scale * X + shift`.
 - `d`: an [`Affine`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-get_scale(d)
+ModifiedDistributions.get_scale(d)
+
+# output
+
+2.0
 ```
 
 # See also
@@ -42,11 +46,15 @@ The offset `shift` in `Y = scale * X + shift`.
 - `d`: an [`Affine`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-get_shift(d)
+ModifiedDistributions.get_shift(d)
+
+# output
+
+1.0
 ```
 
 # See also
@@ -65,11 +73,15 @@ when the weight is supplied at observation time (see [`weight`](@ref)).
 - `d`: a [`Weighted`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = weight(Normal(2.0, 1.0), 10.0)
-get_weight(d)
+ModifiedDistributions.get_weight(d)
+
+# output
+
+10.0
 ```
 "
 get_weight(d::Weighted) = d.weight
@@ -86,11 +98,15 @@ returned as stored.
 - `d`: a [`Modified`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = modify(LogNormal(1.5, 0.5), -log(2.0); link = log)
-get_effect(d)
+round(ModifiedDistributions.get_effect(d); digits = 4)
+
+# output
+
+-0.6931
 ```
 
 # See also
@@ -109,11 +125,15 @@ The [`HazardLink`](@ref) pairing the link `g` with its inverse (see
 - `d`: a [`Modified`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = modify(LogNormal(1.5, 0.5), 0.2; link = identity)
-get_link(d)
+ModifiedDistributions.get_link(d)
+
+# output
+
+IdentityLink
 ```
 
 # See also
@@ -133,11 +153,15 @@ The op applied to a downstream count series — a [`ThinOp`](@ref), a
 - `d`: a [`Transformed`](@ref) distribution.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-get_op(d)
+ModifiedDistributions.get_op(d)
+
+# output
+
+ModifiedDistributions.ThinOp{Float64}(0.3)
 ```
 
 # See also
@@ -157,11 +181,15 @@ reaching struct fields.
 - `op`: a [`ThinOp`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-get_factor(get_op(d))
+ModifiedDistributions.get_factor(ModifiedDistributions.get_op(d))
+
+# output
+
+0.3
 ```
 
 # See also

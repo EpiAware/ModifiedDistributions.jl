@@ -2,8 +2,10 @@
     using Distributions
 
     # Unwrapped distributions return themselves.
-    for d in (Normal(0, 1), Exponential(2.0), Gamma(2.0, 3.0),
-        LogNormal(1.5, 0.75), Uniform(0, 1), Poisson(5), Binomial(10, 0.3))
+    for d in (
+            Normal(0, 1), Exponential(2.0), Gamma(2.0, 3.0),
+            LogNormal(1.5, 0.75), Uniform(0, 1), Poisson(5), Binomial(10, 0.3),
+        )
         @test get_dist(d) === d
         @test get_dist_recursive(d) === d
     end

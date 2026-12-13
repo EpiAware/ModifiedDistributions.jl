@@ -1,4 +1,4 @@
-@testitem "Affine constructor and validation" setup=[BaseDistFixture] begin
+@testitem "Affine constructor and validation" setup = [BaseDistFixture] begin
     using Distributions
 
     d = affine(base_dist(); scale = 2.0, shift = 1.0)
@@ -20,12 +20,14 @@
     # constructor that started throwing ArgumentError for an unrelated
     # reason would no longer pass silently.
     @test_throws ArgumentError("scale must be positive") affine(
-        Normal(0.0, 1.0); scale = 0.0)
+        Normal(0.0, 1.0); scale = 0.0
+    )
     @test_throws ArgumentError("scale must be positive") affine(
-        Normal(0.0, 1.0); scale = -1.0)
+        Normal(0.0, 1.0); scale = -1.0
+    )
 end
 
-@testitem "Affine change-of-variables logpdf/cdf" setup=[BaseDistFixture] begin
+@testitem "Affine change-of-variables logpdf/cdf" setup = [BaseDistFixture] begin
     using Distributions
 
     inner = base_dist()
@@ -168,11 +170,11 @@ end
     using Distributions
 
     @test affine(Normal(0.0, 1.0); scale = 2.0) isa
-          ContinuousUnivariateDistribution
+        ContinuousUnivariateDistribution
     @test affine(Poisson(2.0); scale = 2.0) isa DiscreteUnivariateDistribution
 end
 
-@testitem "Affine eltype and get_dist" setup=[BaseDistFixture] begin
+@testitem "Affine eltype and get_dist" setup = [BaseDistFixture] begin
     using Distributions
 
     inner = base_dist()
@@ -182,8 +184,9 @@ end
     @test get_dist_recursive(d) === inner
 end
 
-@testitem "Affine pdf integrates to one and matches cdf derivative" setup=[
-    BaseDistFixture] begin
+@testitem "Affine pdf integrates to one and matches cdf derivative" setup = [
+    BaseDistFixture,
+] begin
     using Distributions
 
     d = affine(base_dist(); scale = 2.0, shift = 1.0)
@@ -191,12 +194,12 @@ end
     ts = range(1.0, 80.0; length = 200_000)
     h = step(ts)
     integral = sum(pdf(d, t) for t in ts) * h
-    @test isapprox(integral, 1.0; atol = 1e-3)
+    @test isapprox(integral, 1.0; atol = 1.0e-3)
 
     y = 4.0
-    ε = 1e-6
+    ε = 1.0e-6
     fd = (cdf(d, y + ε) - cdf(d, y - ε)) / (2ε)
-    @test isapprox(pdf(d, y), fd; rtol = 1e-4)
+    @test isapprox(pdf(d, y), fd; rtol = 1.0e-4)
 end
 
 @testitem "Affine rand mean and quantile coverage" begin
@@ -209,7 +212,7 @@ end
     @test isapprox(std(xs), sqrt(var(d)); atol = 0.05)
 end
 
-@testitem "Affine batched vector observations" setup=[BaseDistFixture] begin
+@testitem "Affine batched vector observations" setup = [BaseDistFixture] begin
     using Distributions
 
     inner = base_dist()
@@ -235,8 +238,9 @@ end
     @test batched_d[3] == -Inf
 end
 
-@testitem "Affine delegates a whole batch to the inner distribution" setup=[
-    BaseDistFixture] begin
+@testitem "Affine delegates a whole batch to the inner distribution" setup = [
+    BaseDistFixture,
+] begin
     using Distributions
 
     # A spy inner distribution counting scalar vs batched calls. When the
@@ -255,18 +259,21 @@ end
             return Distributions.$f(d.dist, x)
         end
         @eval function Distributions.$f(
-                d::SpyDist, x::AbstractVector{<:Real})
+                d::SpyDist, x::AbstractVector{<:Real}
+            )
             d.nvector[] += 1
             return map(Base.Fix1(Distributions.$f, d.dist), x)
         end
     end
     function ModifiedDistributions._has_batched_method(
-            ::typeof(Distributions.logpdf), ::SpyDist)
+            ::typeof(Distributions.logpdf), ::SpyDist
+        )
         return true
     end
     for f in (:cdf, :logcdf, :ccdf, :logccdf)
         @eval function ModifiedDistributions._has_batched_method(
-                ::typeof(Distributions.$f), ::SpyDist)
+                ::typeof(Distributions.$f), ::SpyDist
+            )
             return true
         end
     end

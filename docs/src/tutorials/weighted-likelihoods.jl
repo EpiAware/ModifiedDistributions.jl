@@ -63,16 +63,20 @@ wd = weight(base, 25)          # an observation recorded 25 times
 # constructor weight did.
 
 wd_obs = weight(base)
-(observation_time = logpdf(wd_obs, (value = 3.5, weight = 25)),
-    manual = 25 * logpdf(base, 3.5))
+(
+    observation_time = logpdf(wd_obs, (value = 3.5, weight = 25)),
+    manual = 25 * logpdf(base, 3.5),
+)
 
 # When both a constructor weight and an observation weight are present they
 # multiply.
 # A distribution fixed at weight `2` and an observation weight `3` together
 # contribute six times the base log-density, as the printed pair shows.
 
-(combined = logpdf(weight(base, 2), (value = 3.5, weight = 3)),
-    manual = 6 * logpdf(base, 3.5))
+(
+    combined = logpdf(weight(base, 2), (value = 3.5, weight = 3)),
+    manual = 6 * logpdf(base, 3.5),
+)
 
 # ### Vectorised `Product` forms
 #
@@ -84,8 +88,10 @@ wd_obs = weight(base)
 counts = [3, 1, 4]
 values = [1.9, 2.1, 2.3]
 wds = weight(base, counts)
-(product = logpdf(wds, values),
-    manual = sum(counts .* logpdf.(base, values)))
+(
+    product = logpdf(wds, values),
+    manual = sum(counts .* logpdf.(base, values)),
+)
 
 # The observation-time form vectorises the same way.
 # Building the `Product` with missing weights and supplying a
@@ -93,8 +99,10 @@ wds = weight(base, counts)
 # reproducing the same weighted sum.
 
 wds_obs = weight(fill(base, 3))
-(product = logpdf(wds_obs, (values = values, weights = counts)),
-    manual = sum(counts .* logpdf.(base, values)))
+(
+    product = logpdf(wds_obs, (values = values, weights = counts)),
+    manual = sum(counts .* logpdf.(base, values)),
+)
 
 # ### Per-point vector scoring on a single weighted distribution
 #
@@ -136,8 +144,10 @@ rand(Random.Xoshiro(42), wd, 5)
 # The sample mean over many draws sits at the base mean, unmoved by the
 # weight of 25, while the log-density at the same point is scaled.
 
-(sample_mean = mean(rand(Random.Xoshiro(42), wd, 10_000)),
-    base_mean = mean(base))
+(
+    sample_mean = mean(rand(Random.Xoshiro(42), wd, 10_000)),
+    base_mean = mean(base),
+)
 
 # ## Why zero and missing weights give `-Inf`
 #
@@ -195,11 +205,11 @@ surface_curve = (μ = collect(μ_grid), loglik = surface)
 peak_point = (μ = [μ_grid[best]], loglik = [surface[best]])
 draw(
     data(surface_curve) *
-    mapping(:μ => "μ", :loglik => "Weighted log-likelihood") *
-    visual(Lines, linewidth = 2) +
-    data(peak_point) *
-    mapping(:μ => "μ", :loglik => "Weighted log-likelihood") *
-    visual(Scatter, markersize = 12, color = :black);
+        mapping(:μ => "μ", :loglik => "Weighted log-likelihood") *
+        visual(Lines, linewidth = 2) +
+        data(peak_point) *
+        mapping(:μ => "μ", :loglik => "Weighted log-likelihood") *
+        visual(Scatter, markersize = 12, color = :black);
     figure = (size = (600, 350),)
 )
 

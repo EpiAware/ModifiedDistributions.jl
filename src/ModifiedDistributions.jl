@@ -1,9 +1,10 @@
 """
     ModifiedDistributions
 
-Unary modifiers that wrap exactly one `UnivariateDistribution` from
-Distributions.jl: an affine transform ([`affine`](@ref)), a likelihood weight
-([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
+Unary modifiers that wrap one univariate distribution (either a
+`Distributions.UnivariateDistribution` or any object implementing the
+univariate interface): an affine transform ([`affine`](@ref)), a likelihood
+weight ([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
 [`cumulative`](@ref)). Also owns the generic [`get_dist`](@ref) unwrap protocol.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
@@ -11,12 +12,16 @@ the modifier verbs apply across a composed `Sequential` chain by modifying the
 univariate scalar the chain observes (its convolved total).
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 d = affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
 wd = weight(d, 10.0)
 get_dist(wd) === d
+
+# output
+
+true
 ```
 """
 module ModifiedDistributions
@@ -25,21 +30,21 @@ using Random: AbstractRNG
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
-                           TYPEDFIELDS, TYPEDSIGNATURES
+    TYPEDFIELDS, TYPEDSIGNATURES
 
 # Functions we extend (for method extension). `std`/`median`/`mode`/`skewness`/
 # `kurtosis`/`entropy` are extended by qualified name in Affine.jl, Weighted.jl
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
-                      ccdf, logccdf, quantile, mean, var, sampler,
-                      loglikelihood
+    ccdf, logccdf, quantile, mean, var, sampler,
+    loglikelihood
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
-using Distributions: Distributions, Distribution, UnivariateDistribution,
-                     DiscreteUnivariateDistribution,
-                     VariateForm, Univariate, Continuous, Discrete,
-                     ValueSupport, Product, product_distribution
+using Distributions: Distributions, Distribution,
+    VariateForm, Univariate, Continuous, Discrete,
+    ValueSupport, Product, product_distribution
+using EpiAwareADTools: primal, primal_distribution, logccdf_ad_safe
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
@@ -95,10 +100,6 @@ include("accessors.jl")
 include("TestUtils.jl")
 
 # Public API - types that are part of the public interface but not exported.
-@static if VERSION >= v"1.11"
-    include("public.jl")
-else
-    # Julia 1.10 compatibility - no public keyword, but structs are accessible.
-end
+include("public.jl")
 
 end # module ModifiedDistributions
