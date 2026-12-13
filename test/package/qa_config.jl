@@ -59,11 +59,6 @@ const QA_CONFIG = (
             prefixes = ("ModifiedDistributions", "ComposedDistributions"),
         ),
         (;
-            name = :ModifiedDistributionsConvolvedDistributionsExt,
-            triggers = ("ConvolvedDistributions",),
-            prefixes = ("ModifiedDistributions", "ConvolvedDistributions"),
-        ),
-        (;
             name = :ModifiedDistributionsQuadGKExt,
             triggers = ("QuadGK",),
             prefixes = ("ModifiedDistributions", "QuadGK"),

@@ -7,13 +7,14 @@ Releases are documented using Github releases.
 - The `convolve_series` forwarding methods have been removed from the ConvolvedDistributions extension, with no deprecation.
   Count-series convolution with ascertainment (`gain = p`) or cumulative counts (`cumsum(Convolution(...)(x))`) now lives in ComposableRecurrences.jl.
   Modified distributions still serve as convolution components in ConvolvedDistributions.jl.
-- `get_dist`, `get_dist_recursive` and `occurrence_probability` are now the generic functions owned by EpiAwareADTools (at least 0.2.6), and this package adds methods for its wrappers and re-exports the names.
-  The `get_dist(::Product)` method is dropped, since extending a foreign function on a foreign type is type piracy, and so is the extension's `get_dist(::Shared)`, which ComposedDistributions now owns.
+- ConvolvedDistributions (0.5) is now a dependency, and `get_dist`, `get_dist_recursive` and `occurrence_probability` are its generic functions: this package adds methods for its wrappers and re-exports the names.
+  The `get_dist(::Product)` method is dropped (ConvolvedDistributions owns the Product unwrap), and so is the extension's `get_dist(::Shared)`, which ComposedDistributions owns.
+  The ConvolvedDistributions extension is gone: its batched-evaluation traits live in the package itself.
 - `total_mass` is renamed `occurrence_probability`, matching ComposedDistributions, with no alias.
 - Sampling a defective `Modified` law with `rand` returns `missing` for non-occurrence instead of throwing.
   A batch draw is then a `Vector{Union{Missing, Float64}}`.
 - The minimum supported Julia version is now 1.12.
-- Compatibility: ComposedDistributions `0.2`, ConvolvedDistributions `0.4.2, 0.5`, EpiAwareADTools `0.2.6`.
+- Compatibility: ComposedDistributions `0.2`, ConvolvedDistributions `0.5`, EpiAwareADTools `0.2.4`.
   The `register_leaf_wrapper!` registration is removed, as ComposedDistributions 0.2 resolves leaf names at runtime (closes #137 and #143).
 
 ### Fixes

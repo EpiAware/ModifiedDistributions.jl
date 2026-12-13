@@ -50,7 +50,6 @@ pages = [
         "Extensions" => [
             "ComposableRecurrences" => "extensions/composable-recurrences.md",
             "ComposedDistributions" => "extensions/composed-distributions.md",
-            "ConvolvedDistributions" => "extensions/convolved-distributions.md",
             "Enzyme" => "extensions/enzyme.md",
             "Mooncake" => "extensions/mooncake.md",
             "QuadGK" => "extensions/quad-gk.md",

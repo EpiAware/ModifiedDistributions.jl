@@ -117,6 +117,15 @@ end
 # already opts into for the Product{Weighted} fast path.
 _has_batched_method(f, dist) = false
 
+# A `Convolved` provides specialised whole-batch `logpdf`, `pdf` and `cdf` (one
+# quadrature solve for the batch), so a modifier wrapping one delegates vector
+# observations in a single call rather than a scalar map. The remaining
+# cdf-family functions have no batched `Convolved` methods, so they keep the
+# default scalar-map path.
+_has_batched_method(::typeof(Distributions.logpdf), ::Convolved) = true
+_has_batched_method(::typeof(Distributions.pdf), ::Convolved) = true
+_has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
+
 # Evaluate `f` over a whole batch through a wrapped distribution: one
 # batched call when the distribution declares a specialised method,
 # otherwise a per-point scalar map (never Distributions' deprecated array
