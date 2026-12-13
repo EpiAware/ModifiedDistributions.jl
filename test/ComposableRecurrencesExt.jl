@@ -188,12 +188,15 @@ end
     for _ in 1:n
         td = rand(rng, dead)
         tr = rand(rng, rec)
-        if !ismissing(td) && td < tr && td < 40
-            counts[floor(Int, td) + 1] += 1
+        # The kernel censors the primary event as uniform within its day, so
+        # the observed lag is the delay plus that offset, floored.
+        k = ismissing(td) ? 0 : floor(Int, td + rand(rng)) + 1
+        if !ismissing(td) && td < tr && k <= 40
+            counts[k] += 1
         end
     end
-    @test kernel ≈ counts ./ n atol = 0.006
-    @test sum(kernel) ≈ sum(counts) / n atol = 0.006
+    @test kernel ≈ counts ./ n atol = 0.003
+    @test sum(kernel) ≈ sum(counts) / n atol = 0.003
 end
 
 @testitem "Shared generics: no export clash with Composed and Censored" begin
