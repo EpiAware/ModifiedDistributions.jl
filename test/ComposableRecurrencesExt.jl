@@ -148,6 +148,39 @@ end
     race = compete(:death => thin(Gamma(2.0, 3.0), 0.5), :recover => Gamma(3.0, 2.0))
     @test_throws ArgumentError event_convolutions(race; lags = 10)
     @test_throws ArgumentError delay_masses(race, 10)
+
+    # A plain race compiles, and so do races whose causes are wrappers that
+    # keep their own hazard (affine, weight) through `primal_distribution`.
+    @test event_convolutions(
+        compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0)); lags = 10
+    ) isa NamedTuple
+    for cause in (
+            affine(Gamma(2.0, 3.0); scale = 2.0),
+            ModifiedDistributions.weight(Gamma(2.0, 3.0), 2.0),
+        )
+        wrapped = compete(:death => cause, :recover => Gamma(3.0, 2.0))
+        @test event_convolutions(wrapped; lags = 10) isa NamedTuple
+    end
+end
+
+@testitem "Shared generics: no export clash with Composed and Censored" begin
+    using Distributions
+    using ModifiedDistributions
+    using ComposedDistributions
+    using CensoredDistributions
+    import ConvolvedDistributions
+
+    # Packages that export a same-named function raise an ambiguity error on
+    # use. Each name must resolve to the ConvolvedDistributions generic.
+    @test occurrence_probability(Normal(0, 1)) == 1.0
+    @test get_dist(Normal(0, 1)) isa Normal
+    @test get_dist_recursive(affine(Normal(0, 1); scale = 2.0)) isa Normal
+    for name in (:occurrence_probability, :get_dist, :get_dist_recursive)
+        generic = getproperty(ConvolvedDistributions, name)
+        @test getproperty(ModifiedDistributions, name) === generic
+        @test getproperty(ComposedDistributions, name) === generic
+        @test getproperty(CensoredDistributions, name) === generic
+    end
 end
 
 @testitem "ComposableRecurrences: thin over a CensoredDistributions law" begin
