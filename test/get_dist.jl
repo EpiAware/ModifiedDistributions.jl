@@ -134,3 +134,27 @@ end
     @test unwrapped_w isa AbstractVector
     @test all(c -> c isa Normal, unwrapped_w)
 end
+
+@testitem "ConvolvedDistributions generics unwrap this package's wrappers" begin
+    using Distributions
+    using ConvolvedDistributions
+
+    # Every wrapper extends ConvolvedDistributions' own generics, so the
+    # shared names work whichever package they are called through.
+    g = Gamma(2.0, 1.0)
+    @test ConvolvedDistributions.get_dist(weight(g, 2.0)) === g
+    @test ConvolvedDistributions.get_dist(thin(g, 0.5)) === g
+    @test ConvolvedDistributions.get_dist(affine(g; scale = 2.0)) === g
+    @test ConvolvedDistributions.get_dist(modify(g, 0.3)) === g
+    @test ConvolvedDistributions.get_dist_recursive(weight(g, 2.0)) === g
+    @test ConvolvedDistributions.get_dist_recursive(thin(g, 0.5)) === g
+    @test ConvolvedDistributions.get_dist_recursive(
+        weight(thin(affine(g; scale = 2.0), 0.5), 3.0)
+    ) === g
+    @test ModifiedDistributions.get_dist === ConvolvedDistributions.get_dist
+    @test ModifiedDistributions.occurrence_probability ===
+        ConvolvedDistributions.occurrence_probability
+    @test ConvolvedDistributions.occurrence_probability(
+        modify(Exponential(2.0), -0.4; link = identity)
+    ) < 1
+end
