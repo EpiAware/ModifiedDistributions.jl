@@ -3,9 +3,9 @@
 
 Unary modifiers that wrap one univariate distribution (either a
 `Distributions.UnivariateDistribution` or any object implementing the
-univariate interface): an affine transform ([`affine`](@ref)), a hazard
-modification ([`modify`](@ref)), and forward-series transforms ([`thin`](@ref) /
-[`cumulative`](@ref)). Adds methods for the generic [`get_dist`](@ref) unwrap
+univariate interface): an affine transform ([`affine`](@ref)), a likelihood
+weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), and
+forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)). Adds methods for the generic [`get_dist`](@ref) unwrap
 protocol owned by EpiAwareADTools.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
@@ -34,16 +34,17 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
     TYPEDFIELDS, TYPEDSIGNATURES
 
 # Functions we extend (for method extension). `std`/`median`/`mode`/`skewness`/
-# `kurtosis`/`entropy` are extended by qualified name in Affine.jl
+# `kurtosis`/`entropy` are extended by qualified name in Affine.jl, Weighted.jl
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
-    ccdf, logccdf, quantile, invlogccdf, mean, var, sampler
+    ccdf, logccdf, quantile, invlogccdf, mean, var, sampler,
+    loglikelihood
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
-    ValueSupport
+    ValueSupport, Product, product_distribution
 import EpiAwareADTools: primal, primal_distribution, get_dist, get_dist_recursive,
     occurrence_probability
 using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
@@ -53,10 +54,12 @@ using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
 # docstrings are defined (see src/docstrings.jl).
 include("docstrings.jl")
 
-# Exported user-facing constructors. The wrapper types (`Affine`,
+# Exported user-facing constructors. The wrapper types (`Affine`, `Weighted`,
 # `Transformed`) are marked public (see public.jl) rather than exported.
 # `affine`: a deterministic scale + shift of a distribution.
 export affine
+# `weight`: a likelihood weight applied to `logpdf`.
+export weight
 # Forward-series transforms (transparent to `logpdf`): `series_transform` is
 # the generic verb, `thin`/`cumulative` the specialisations. Renamed from
 # `transform` to avoid the DataFrames.transform clash (#35); the distinctive
@@ -84,6 +87,7 @@ export get_dist, get_dist_recursive
 include("interface.jl")
 
 include("Affine.jl")
+include("Weighted.jl")
 include("Transformed.jl")
 include("Modified.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
@@ -94,7 +98,7 @@ include("ad_safe.jl")
 include("get_dist.jl")
 
 # Public field accessors for the modifier payloads (get_scale/get_shift,
-# get_effect/get_link, get_op/get_factor). Included after the
+# get_weight, get_effect/get_link, get_op/get_factor). Included after the
 # wrapper types they read (see accessors.jl).
 include("accessors.jl")
 

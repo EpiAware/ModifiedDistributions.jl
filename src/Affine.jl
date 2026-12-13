@@ -149,7 +149,7 @@ See also: [`ccdf`](@ref)
 logccdf(d::Affine, y::Real) = logccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 # Batched observations. A vector observation on a modifier is per-point (the
-# result is a vector), unlike a product distribution's joint-scalar convention.
+# result is a vector), unlike the Product{Weighted} joint-scalar convention.
 # The whole batch is transformed and handed to `_batched_eval`, which makes
 # one inner call when the inner distribution declares a specialised batched
 # method (e.g. a convolved distribution's single-solve quadrature) and a
@@ -162,7 +162,7 @@ Compute the log probability density for a vector of observations, per point.
 The whole transformed batch reaches the inner distribution in one call when
 it provides a batched `logpdf`, then the log-Jacobian `-log(scale)` applies
 elementwise (continuous inner distributions only). A vector observation on
-a modifier is per-point (a vector result), unlike a product distribution's
+a modifier is per-point (a vector result), unlike the `Product{<:Weighted}`
 joint-scalar convention.
 
 See also: [`pdf`](@ref)

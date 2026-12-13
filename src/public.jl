@@ -1,6 +1,6 @@
 # Public API declarations for Julia 1.11+.
 #
-# Policy: the constructor verbs (`affine`, `thin`/`cumulative`,
+# Policy: the constructor verbs (`affine`, `weight`, `thin`/`cumulative`,
 # `series_transform`, `modify`) are exported; the wrapper types and link
 # machinery below are public but not exported. This follows
 # CensoredDistributions.jl's sparse-surface precedent
@@ -17,6 +17,7 @@ public AbstractModifiedDistribution
 # The wrapper types, public so downstream code can dispatch on them
 # (e.g. `get_dist(d::ModifiedDistributions.Affine)` extensions).
 public Affine
+public Weighted
 public Transformed
 # The forward-op types carried by thin/cumulative: public so downstream
 # packages (CensoredDistributions' convolution and reporting layers) can
@@ -56,6 +57,7 @@ public apply_hazard_effects
 # `get_dist`.
 public get_scale
 public get_shift
+public get_weight
 public get_effect
 public get_link
 public get_op

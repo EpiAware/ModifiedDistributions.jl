@@ -20,7 +20,7 @@ julia> using ModifiedDistributions
 # Start using the package
 julia> using Distributions
 julia> affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0)
-julia> thin(Gamma(2.0, 1.0), 0.3)
+julia> weight(Normal(2.0, 1.0), 10.0)
 ```
 
 ### Working with the tutorials

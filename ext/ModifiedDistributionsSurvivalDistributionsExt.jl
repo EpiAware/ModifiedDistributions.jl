@@ -12,7 +12,7 @@ module ModifiedDistributionsSurvivalDistributionsExt
 using Distributions: Continuous, Discrete, UnivariateDistribution, insupport, logccdf
 using SurvivalDistributions: SurvivalDistributions
 import SurvivalDistributions: cumhazard, hazard, loghazard
-using ModifiedDistributions: Affine, Modified, Transformed, get_dist,
+using ModifiedDistributions: Affine, Modified, Transformed, Weighted, get_dist,
     _LogModified, _IdentityModified, _NumericModified, _affine_inv,
     _base_hazard, _base_loghazard, _mod_hazard,
     _PiecewiseModified, _piecewise_segment
@@ -113,17 +113,17 @@ function cumhazard(d::Affine, y::Real)
     return cumhazard(d.dist, _affine_inv(d, y))
 end
 
-# Transformed only touches downstream series; hazards
+# Weighted and Transformed only touch logpdf / downstream series; hazards
 # delegate transparently to the wrapped distribution.
-function hazard(d::Transformed, t::Real)
+function hazard(d::Union{Weighted, Transformed}, t::Real)
     return hazard(get_dist(d), t)
 end
 
-function loghazard(d::Transformed, t::Real)
+function loghazard(d::Union{Weighted, Transformed}, t::Real)
     return loghazard(get_dist(d), t)
 end
 
-function cumhazard(d::Transformed, t::Real)
+function cumhazard(d::Union{Weighted, Transformed}, t::Real)
     return cumhazard(get_dist(d), t)
 end
 

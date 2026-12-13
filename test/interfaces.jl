@@ -20,6 +20,14 @@
                 name = "affine",
                 d = affine(base; scale = 2.0, shift = 1.0), x = 5.0,
             ),
+            (;
+                name = "weight (constructor weight)",
+                d = weight(base, 2.5), x = 2.0,
+            ),
+            (;
+                name = "weight (missing weight)",
+                d = weight(base), x = 2.0,
+            ),
             (; name = "thin", d = thin(base, 0.3), x = 2.0),
             (; name = "cumulative", d = cumulative(base), x = 2.0),
             (;
@@ -69,8 +77,8 @@ end
             push!(modifier_types, T)
         end
     end
-    # The three built-in wrappers must all be found on the public surface.
-    @test length(modifier_types) >= 3
+    # The four built-in wrappers must all be found on the public surface.
+    @test length(modifier_types) >= 4
     for T in modifier_types
         @test any(fix -> fix.d isa T, fixtures)
     end
@@ -88,4 +96,11 @@ end
     rewrap = (td, inner) -> thin(inner, 0.3)
     ts = test_modified_interface(d; x = 2.0, roundtrip = (free, rewrap))
     @test ts isa Test.AbstractTestSet
+
+    # A weight leaf frees to its inner distribution and rewraps with the
+    # same weight.
+    dw = weight(base_dist(), 3.0)
+    rewrap_w = (wd, inner) -> weight(inner, wd.weight)
+    ts_w = test_modified_interface(dw; x = 2.0, roundtrip = (free, rewrap_w))
+    @test ts_w isa Test.AbstractTestSet
 end

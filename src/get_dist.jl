@@ -32,6 +32,16 @@ end
 
 @doc "
 
+Extract the underlying distribution from a weighted distribution.
+
+Returns the base distribution before weighting was applied.
+"
+function get_dist(d::Weighted)
+    return d.dist
+end
+
+@doc "
+
 Extract the underlying distribution from a forward-transformed distribution.
 
 Returns the inner distribution before the forward op (`thin`, `cumulative`,
