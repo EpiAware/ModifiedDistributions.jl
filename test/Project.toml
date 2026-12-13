@@ -33,7 +33,7 @@ ModifiedDistributions = {path = ".."}
 ADTypes = "1"
 Aqua = "0.8"
 BenchmarkTools = "1"
-CensoredDistributions = "0.2.22"
+CensoredDistributions = "0.2.22, 0.3"
 ComposableRecurrences = "0.2"
 ComposedDistributions = "0.2"
 ConvolvedDistributions = "0.4.2, 0.5"
