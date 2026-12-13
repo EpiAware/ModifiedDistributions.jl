@@ -368,6 +368,7 @@ the parameter-table rows of nested thin layers are derived from.
 # Examples
 ```jldoctest
 using ModifiedDistributions, Distributions
+using ModifiedDistributions: thin_factors
 
 thin_factors(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7))
 
