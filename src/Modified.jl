@@ -661,6 +661,21 @@ function _bisect_monotone(less_than_target, lo::Real, hi::Real)
     return (lo + hi) / 2
 end
 
+# Quantile of a defective-capable `Modified` law by bracketing its `cdf`
+# (ConvolvedDistributions' `cdf_bracket_quantile`). A `p` above the total mass
+# has no quantile, so it is refused up front rather than bracketed.
+function _cdf_quantile(d::Modified, p::Real)
+    p <= occurrence_probability(d) || throw(
+        DomainError(
+            p,
+            "the modified law is defective (sub-stochastic) for this effect " *
+                "and base: its total probability mass is below $(p), so the " *
+                "$(p)-quantile is undefined."
+        )
+    )
+    return cdf_bracket_quantile(d, p)
+end
+
 function _expand_upper_bracket(
         d::Modified, lo::Real, hi_init::Real, less_than_target, val::Real,
         target_desc::AbstractString; max_steps::Int = 200
@@ -850,12 +865,7 @@ function quantile(d::_IdentityModified, p::Real)
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
     p == one(p) && return float(maximum(d))
-    lo = float(minimum(d))
-    hi = _expand_upper_bracket(
-        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p, p,
-        "its total probability mass is below $(p), so the $(p)-quantile is undefined",
-    )
-    return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
+    return _cdf_quantile(d, p)
 end
 
 @doc "
@@ -998,12 +1008,7 @@ function quantile(d::_NumericModified, p::Real)
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
     p == one(p) && return float(maximum(d))
-    lo = float(minimum(d))
-    hi = _expand_upper_bracket(
-        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p, p,
-        "its total probability mass is below $(p), so the $(p)-quantile is undefined",
-    )
-    return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
+    return _cdf_quantile(d, p)
 end
 
 @doc "
