@@ -99,6 +99,7 @@ end
 
 
     # A thin leaf in a Recurrence (lag 1 onwards).
+    g = Gamma(2.0, 1.0)
     r = Recurrence(thin(g, 0.5); lags = 5)
     r_full = Recurrence(g; lags = 5)
     @test r.kernel ≈ 0.5 .* r_full.kernel
