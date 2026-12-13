@@ -16,7 +16,7 @@ Releases are documented using Github releases.
 - Sampling a defective `Modified` law with `rand` returns `missing` for non-occurrence instead of throwing.
   A batch draw is then a `Vector{Union{Missing, Float64}}`.
 - The minimum supported Julia version is now 1.12.
-- Compatibility: ComposedDistributions `0.2`, ConvolvedDistributions `0.5`, EpiAwareADTools `0.2.4`.
+- Compatibility: ComposedDistributions `0.2`, ConvolvedDistributions `0.5`, EpiAwareADTools `0.2.5`.
   The `register_leaf_wrapper!` registration is removed, as ComposedDistributions 0.2 resolves leaf names at runtime (closes #137 and #143).
 
 ### Fixes

@@ -377,15 +377,43 @@ function effective_intensity(tree, path::Tuple)
     )
 end
 
-# --- Thin-factor peeling (internal) -----------------------------------------
+# --- Thin-factor peeling ---------------------------------------------------
 
-# The product of every `thin` factor reachable through nested wrappers, so a
-# `thin` buried under `affine`/`weight`/`modify` (e.g. `affine(thin(d, p))`)
-# is not lost by a consumer that reads only the outermost wrapper. A leaf with
-# no `thin` contributes the multiplicative identity.
-_thin_factor(d::Transformed) = _op_thin_factor(get_op(d)) * _thin_factor(get_dist(d))
-_thin_factor(d::Union{Affine, Weighted}) = _thin_factor(get_dist(d))
-_thin_factor(d) = 1.0
+@doc "
 
-_op_thin_factor(op::ThinOp) = get_factor(op)
-_op_thin_factor(op) = 1.0
+The `thin` factors of a distribution, outermost first, as a tuple.
+
+Every `thin` layer reachable through nested wrappers (`affine`, `weight`,
+`modify`, `thin`) contributes one factor, so a `thin` buried under another
+wrapper is not lost.
+A distribution with no `thin` layer gives the empty tuple.
+This is the one accessor that the thin product (`prod(thin_factors(d))`) and
+the parameter-table rows of nested thin layers are derived from.
+
+# Arguments
+- `d`: a (possibly wrapped) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+using ModifiedDistributions: thin_factors
+
+thin_factors(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7))
+
+# output
+
+(0.7, 0.4)
+```
+
+See also: [`thin`](@ref)
+"
+thin_factors(d::Transformed) = (_op_thin_factors(get_op(d))..., thin_factors(get_dist(d))...)
+thin_factors(d::Union{Affine, Weighted}) = thin_factors(get_dist(d))
+thin_factors(d) = ()
+
+_op_thin_factors(op::ThinOp) = (get_factor(op),)
+_op_thin_factors(op) = ()
+
+# The product of every `thin` factor; a leaf with no `thin` contributes the
+# multiplicative identity.
+_thin_factor(d) = prod(thin_factors(d); init = 1.0)

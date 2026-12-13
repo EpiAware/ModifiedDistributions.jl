@@ -31,8 +31,8 @@ ComposableRecurrences = {url = "https://github.com/EpiAware/ComposableRecurrence
 # yet registered. Remove this pin once it is.
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "fe6bb14ccb66ef9952381cf93ef035228dd9f2d4"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b0d1d5baddb28cf334eb1f090438dc85ac951780"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "65268a7a5aed46f7dff037a23ea4bca64d5897bf"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "efd09ae5e82297a88c9230deaa1060b44d191e3d"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}
 ModifiedDistributions = {path = ".."}
 
 [compat]
@@ -48,7 +48,7 @@ DifferentiationInterface = "0.6, 0.7"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25"
 Documenter = "1"
-EpiAwareADTools = "0.2.4"
+EpiAwareADTools = "0.2.5"
 EpiAwarePackageTools = "0.5.3"
 ExplicitImports = "1"
 ForwardDiff = "0.10, 1"

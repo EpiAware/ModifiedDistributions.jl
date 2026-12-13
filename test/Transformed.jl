@@ -274,3 +274,23 @@ end
         node, (:death,)
     )
 end
+
+@testitem "thin_factors lists every thin layer, outermost first" begin
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: thin_factors, _thin_factor
+
+    g = Gamma(2.0, 1.0)
+    @test thin_factors(g) == ()
+    @test thin_factors(thin(g, 0.4)) == (0.4,)
+    @test thin_factors(thin(thin(g, 0.4), 0.7)) == (0.7, 0.4)
+
+    # Other wrappers are peeled through, in layer order.
+    wrapped = affine(weight(thin(modify(thin(g, 0.2), 0.3), 0.5), 2.0); scale = 2.0)
+    @test thin_factors(wrapped) == (0.5, 0.2)
+    @test _thin_factor(wrapped) ≈ 0.1
+    @test _thin_factor(g) === 1.0
+
+    # The empty and single-layer cases infer concretely.
+    @test @inferred(thin_factors(thin(thin(g, 0.4), 0.7))) == (0.7, 0.4)
+    @test @inferred(thin_factors(g)) == ()
+end

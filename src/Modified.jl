@@ -840,6 +840,23 @@ function _bisect_monotone(less_than_target, lo::Real, hi::Real)
     return (lo + hi) / 2
 end
 
+# Quantile of a `Modified` law by bracketing its `cdf` (ConvolvedDistributions'
+# `cdf_bracket_quantile`). A `p` above the total mass has no quantile: the
+# bracket never reaches it, so the cdf at the returned point stays below `p`
+# and the quantile is refused rather than returned.
+function _cdf_quantile(d::Modified, p::Real)
+    q = cdf_bracket_quantile(d, p)
+    (isfinite(q) && cdf(d, q) >= p - 1.0e-9) || throw(
+        DomainError(
+            p,
+            "the modified law is defective (sub-stochastic) for this effect " *
+                "and base: its total probability mass is below $(p), so the " *
+                "$(p)-quantile is undefined."
+        )
+    )
+    return q
+end
+
 function _expand_upper_bracket(
         d::Modified, lo::Real, hi_init::Real, less_than_target, val::Real,
         target_desc::AbstractString; max_steps::Int = 200
@@ -1029,12 +1046,7 @@ function quantile(d::_IdentityModified, p::Real)
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
     p == one(p) && return float(maximum(d))
-    lo = float(minimum(d))
-    hi = _expand_upper_bracket(
-        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p, p,
-        "its total probability mass is below $(p), so the $(p)-quantile is undefined",
-    )
-    return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
+    return _cdf_quantile(d, p)
 end
 
 @doc "
@@ -1351,12 +1363,7 @@ function quantile(d::_NumericModified, p::Real)
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
     p == one(p) && return float(maximum(d))
-    lo = float(minimum(d))
-    hi = _expand_upper_bracket(
-        d, lo, float(quantile(d.dist, p)), x -> cdf(d, x) < p, p,
-        "its total probability mass is below $(p), so the $(p)-quantile is undefined",
-    )
-    return _bisect_monotone(x -> cdf(d, x) < p, lo, hi)
+    return _cdf_quantile(d, p)
 end
 
 @doc "
@@ -1720,5 +1727,5 @@ function _defective_occurrence_probability(d)
 end
 
 # `Modified` wraps its base, so a `thin` beneath it is peeled too (see
-# `_thin_factor` in Transformed.jl).
-_thin_factor(d::Modified) = _thin_factor(get_dist(d))
+# `thin_factors` in Transformed.jl).
+thin_factors(d::Modified) = thin_factors(get_dist(d))

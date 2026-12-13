@@ -27,6 +27,8 @@ public Transformed
 # dispatch on Transformed{D, <:ThinOp} and read ThinOp's factor field
 # without reaching into internals (#43).
 public ThinOp
+# The thin factors of a wrapped distribution, outermost first.
+public thin_factors
 # Name of the i-th of n nested thin factors in a parameter table.
 public thin_layer_key
 public CumulativeOp

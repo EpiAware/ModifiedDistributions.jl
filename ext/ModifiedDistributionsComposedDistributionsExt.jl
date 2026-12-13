@@ -39,8 +39,8 @@
 # owner is ComposedDistributions (`inner_dist`/`rewrap_leaf`/
 # `extra_leaf_params`/`set_extra_leaf_params`/`node_attributes`/`from_table`/
 # `leaf_mean`/`leaf_var`/`instantiate`/`has_varying`), and `get_dist` is
-# EpiAwareADTools'. Either way the extension depends on both packages' types,
-# so there is no piracy.
+# ConvolvedDistributions'. Either way the extension depends on both packages'
+# types, so there is no piracy.
 #
 # 3. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
 # (read by ModifiedDistributions' own `intensity`) scaled by the reach
