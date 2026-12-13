@@ -29,8 +29,8 @@ Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) 
 - Hazard-scale changes, such as an intervention that shifts risk, have no
   Distributions.jl counterpart and are given here in closed form.
 - The same wrappers apply across ComposedDistributions.jl chains and
-  ConvolvedDistributions.jl count series, so a delay modified once carries
-  that change through the rest of the pipeline.
+  ConvolvedDistributions.jl distribution convolutions, so a delay modified once
+  carries that change through the rest of the pipeline.
 
 ## Getting started
 
@@ -70,8 +70,8 @@ get_dist_recursive(pipeline) == admission
 ```
 
 The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/)
-carries this same pipeline further: what `thin` does once it meets a real
-count series, and how modifiers apply across a composed chain.
+carries this same pipeline further: how modifiers work inside convolved delays
+and how modifiers apply across a composed chain.
 
 ## Relationship to Distributions.jl
 
@@ -82,7 +82,7 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 ## Related packages
 
 - [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) composes distributions into event-tree chains; a package extension here lets the modifier verbs apply across a chain's observed total, and hosts the leaf protocol that lets a modified leaf compose inside a chain.
-- [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/) sums independent delays and convolves count series; a package extension applies `thin`/`cumulative` to the convolved counts and lets modified distributions serve as convolution components.
+- [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/) sums independent delays; a package extension lets modified distributions serve as convolution components (for count-series convolutions with ascertainment `gain = p` or cumulative counts `cumsum(Convolution(...)(x))`, use [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)).
 - [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
   Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.

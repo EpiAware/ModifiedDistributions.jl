@@ -20,11 +20,12 @@ ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "main"}
 ModifiedDistributions = {path = "../.."}
 
 [compat]
 ComposedDistributions = "0.1, 0.2"
 ConvolvedDistributions = "0.2, 0.3, 0.4"
 Distributions = "0.25"
-EpiAwareADTools = "0.1, 0.2.4"
+EpiAwareADTools = "0.2.4"
 QuadGK = "2"

@@ -41,6 +41,53 @@ abstract type AbstractModifiedDistribution{
     S <: ValueSupport,
 } <: Distribution{F, S} end
 
+# Support inference for wrapped leaves. `Sampleable` subtypes supply
+# `Distributions.value_support(D)` directly (preserving non-integer discrete
+# laws such as `DiscreteNonParametric{Float64}`); duck-typed leaves with no
+# `Sampleable` supertype read their support from `Base.eltype`, reading
+# `Integer` element types as `Discrete` and anything else (including `Any`) as
+# `Continuous`. Dispatch ensures `S` folds at compile time inside each
+# wrapper's inner constructor.
+function _value_support(::Type{D}) where {D <: Distributions.Sampleable}
+    return Distributions.value_support(D)
+end
+_value_support(::Type{D}) where {D} = _duck_value_support(Base.eltype(D))
+_duck_value_support(::Type{<:Integer}) = Discrete
+_duck_value_support(::Type) = Continuous
+
+# Element type helper for duck-typed bases. A leaf omitting `Base.eltype`
+# defaults to `Any`, which breaks `float(promote_type(..., Any))` and allocates
+# `Vector{Any}` during batch sampling; map `Any` to `Float64` while keeping any
+# declared element type (e.g. `Int`, `Float32`) intact.
+_dist_eltype(::Type{D}) where {D} = _safe_eltype(Base.eltype(D))
+_safe_eltype(::Type{Any}) = Float64
+_safe_eltype(::Type{T}) where {T} = T
+
+# Support-membership helper for duck-typed bases. `Distributions.insupport` has
+# no generic fallback on arbitrary structs, so fall back to bounds (and integer
+# grid check when discrete) when a duck leaf omits `insupport`.
+_insupport(d::Distributions.Sampleable, x::Real) = insupport(d, x)
+function _insupport(d, x::Real)
+    applicable(insupport, d, x) && return insupport(d, x)
+    _value_support(typeof(d)) === Discrete && !isinteger(x) && return false
+    return minimum(d) <= x <= maximum(d)
+end
+
+# Reject non-distribution scalars and collections that implement enough of Base
+# / Statistics (`minimum`, `maximum`, `eltype`) to construct silently and fail
+# downstream.
+function _check_base_dist(d)
+    if d isa Number || d isa AbstractArray
+        throw(
+            ArgumentError(
+                "base distribution cannot be a Number or AbstractArray: " *
+                    "got $(typeof(d))"
+            )
+        )
+    end
+    return nothing
+end
+
 # The inner base a modifier wraps, used by the default `show`. Every current
 # subtype stores it as `.dist`; a subtype that does not overrides this
 # accessor.

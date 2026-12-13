@@ -52,7 +52,7 @@ contract.
 `test_modified_interface(d)` checks `d` subtypes
 `AbstractModifiedDistribution` and exposes the leaf-modifier interface:
 `get_dist` returns the inner
-`Distribution` (not `d` itself), `params` is a `Tuple`, `show` is non-empty,
+distribution (not `d` itself), `params` is a `Tuple`, `show` is non-empty,
 `logpdf` at the in-support point `x` is a `Real`, and `insupport` /
 `minimum` / `maximum` do not throw. Returns the `@testset` object.
 
@@ -81,7 +81,8 @@ function test_modified_interface(
         @test d isa AbstractModifiedDistribution
         # Inner accessor: the wrapped base, never the wrapper itself.
         inner = get_dist(d)
-        @test inner isa Distributions.Distribution
+        @test !(inner isa Number)
+        @test !(inner isa AbstractArray)
         @test inner !== d
         # The universal distribution interface.
         @test params(d) isa Tuple
@@ -94,7 +95,8 @@ function test_modified_interface(
         if roundtrip !== nothing
             free, rewrap = roundtrip
             leaf = free(d)
-            @test leaf isa Distributions.Distribution
+            @test !(leaf isa Number)
+            @test !(leaf isa AbstractArray)
             rebuilt = rewrap(d, leaf)
             @test rebuilt isa AbstractModifiedDistribution
             @test logpdf(rebuilt, x) ≈ logpdf(d, x)

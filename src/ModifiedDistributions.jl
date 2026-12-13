@@ -1,9 +1,10 @@
 """
     ModifiedDistributions
 
-Unary modifiers that wrap exactly one `UnivariateDistribution` from
-Distributions.jl: an affine transform ([`affine`](@ref)), a likelihood weight
-([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
+Unary modifiers that wrap one univariate distribution (either a
+`Distributions.UnivariateDistribution` or any object implementing the
+univariate interface): an affine transform ([`affine`](@ref)), a likelihood
+weight ([`weight`](@ref)), and forward-series transforms ([`thin`](@ref) /
 [`cumulative`](@ref)). Also owns the generic [`get_dist`](@ref) unwrap protocol.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
@@ -40,10 +41,10 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
-using Distributions: Distributions, Distribution, UnivariateDistribution,
-    DiscreteUnivariateDistribution,
+using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
+using EpiAwareADTools: primal, primal_distribution, logccdf_ad_safe
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
@@ -95,10 +96,6 @@ include("accessors.jl")
 include("TestUtils.jl")
 
 # Public API - types that are part of the public interface but not exported.
-@static if VERSION >= v"1.11"
-    include("public.jl")
-else
-    # Julia 1.10 compatibility - no public keyword, but structs are accessible.
-end
+include("public.jl")
 
 end # module ModifiedDistributions
