@@ -20,14 +20,6 @@
                 name = "affine",
                 d = affine(base; scale = 2.0, shift = 1.0), x = 5.0,
             ),
-            (;
-                name = "weight (constructor weight)",
-                d = weight(base, 2.5), x = 2.0,
-            ),
-            (;
-                name = "weight (missing weight)",
-                d = weight(base), x = 2.0,
-            ),
             (; name = "thin", d = thin(base, 0.3), x = 2.0),
             (; name = "cumulative", d = cumulative(base), x = 2.0),
             (;
@@ -77,8 +69,8 @@ end
             push!(modifier_types, T)
         end
     end
-    # The four built-in wrappers must all be found on the public surface.
-    @test length(modifier_types) >= 4
+    # The three built-in wrappers must all be found on the public surface.
+    @test length(modifier_types) >= 3
     for T in modifier_types
         @test any(fix -> fix.d isa T, fixtures)
     end
@@ -89,11 +81,11 @@ end
     using ModifiedDistributions.TestUtils: test_modified_interface
 
     # The `roundtrip` keyword injects a `(free, rewrap)` pair, standing in
-    # for ComposedDistributions' `free_leaf` / `rewrap_leaf` verbs. A weight
-    # leaf frees to its inner distribution and rewraps with the same weight.
-    d = weight(base_dist(), 3.0)
+    # for ComposedDistributions' `free_leaf` / `rewrap_leaf` verbs. A thin
+    # leaf frees to its inner distribution and rewraps with the same factor.
+    d = thin(base_dist(), 0.3)
     free = get_dist
-    rewrap = (wd, inner) -> weight(inner, wd.weight)
+    rewrap = (td, inner) -> thin(inner, 0.3)
     ts = test_modified_interface(d; x = 2.0, roundtrip = (free, rewrap))
     @test ts isa Test.AbstractTestSet
 end

@@ -132,8 +132,7 @@ end
     xs = [0.5, 1.0, 2.5]
 
     # Per-point results equal the scalar map, with a stable eltype. A vector
-    # observation on a modifier is per-point (vector result), unlike the
-    # Product{Weighted} joint-scalar convention.
+    # observation on a modifier is per-point (vector result).
     for d in (
             thin(inner, 0.3), cumulative(inner),
             series_transform(inner, s -> 2.0 .* s),

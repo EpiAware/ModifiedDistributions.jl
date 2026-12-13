@@ -26,7 +26,7 @@ task benchmark-compare
 
 # Filter to specific benchmarks
 task benchmark -- --filter=Modified
-task benchmark-compare -- --filter=Weighted
+task benchmark-compare -- --filter=Affine
 ```
 
 ## Benchmark Structure
@@ -37,10 +37,6 @@ Baseline/
 
 Affine/
   LogNormal/       (construction, logpdf, pdf, cdf, ccdf, quantile, rand)
-
-Weighted/
-  scalar/          (construction, logpdf)
-  Product/         (construction, vectorised logpdf)
 
 Transformed/
   thin/            (construction, logpdf, cdf, rand)
