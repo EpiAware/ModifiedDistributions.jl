@@ -27,9 +27,10 @@ Required methods a concrete subtype implements (the leaf interface):
   `minimum` / `maximum` / `insupport` / `params`), forwarded or specialised;
 - optionally `Base.show`; the default below prints `Name(inner)`.
 
-The `free_leaf` / `rewrap_leaf` round-trip verbs are ComposedDistributions.jl's
-generics, so they are not part of this package's contract. Their methods for
-modifier leaves live in this package's own
+The `inner_dist` / `rewrap_leaf` round-trip verbs (and the table hooks
+`node_attributes` / `from_table`) are ComposedDistributions.jl's generics, so
+they are not part of this package's contract. Their methods for modifier
+leaves live in this package's own
 `ModifiedDistributionsComposedDistributionsExt`, which loads automatically when
 ComposedDistributions.jl is present.
 
