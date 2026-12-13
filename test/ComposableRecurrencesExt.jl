@@ -171,6 +171,28 @@ end
         )
         @test EpiAwareADTools.primal_distribution(cause) isa UnivariateDistribution
     end
+
+    # A defective Modified cause in a race: the death kernel matches a Monte
+    # Carlo race on the same laws. `rand` of the defective cause is `missing`
+    # when the event never occurs, so it never wins the race.
+    using Random
+    dead = modify(LogNormal(1.5, 0.5), -0.2; link = identity)
+    @test is_defective(dead)
+    rec = Gamma(3.0, 2.0)
+    race_d = compete(:death => dead, :recover => rec)
+    kernel = event_convolutions(race_d; lags = 40).death(vcat(1.0, zeros(39)))
+    rng = Xoshiro(20261213)
+    n = 200_000
+    counts = zeros(40)
+    for _ in 1:n
+        td = rand(rng, dead)
+        tr = rand(rng, rec)
+        if !ismissing(td) && td < tr && td < 40
+            counts[floor(Int, td) + 1] += 1
+        end
+    end
+    @test kernel ≈ counts ./ n atol = 0.006
+    @test sum(kernel) ≈ sum(counts) / n atol = 0.006
 end
 
 @testitem "Shared generics: no export clash with Composed and Censored" begin
