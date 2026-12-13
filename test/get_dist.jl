@@ -151,6 +151,15 @@ end
     @test ConvolvedDistributions.get_dist_recursive(
         weight(thin(affine(g; scale = 2.0), 0.5), 3.0)
     ) === g
+    # A mixed-support weighted product (a ProductDistribution, not a Product)
+    # unwraps component-wise through ConvolvedDistributions' own methods.
+    mixed = weight([Normal(), Poisson(2.0)])
+    comps = ConvolvedDistributions.get_dist_recursive(mixed)
+    @test comps isa AbstractVector
+    @test comps[1] isa Normal
+    @test comps[2] isa Poisson
+    plain = product_distribution([Normal(), Poisson(2.0)])
+    @test ConvolvedDistributions.get_dist(plain)[2] isa Poisson
     @test ModifiedDistributions.get_dist === ConvolvedDistributions.get_dist
     @test ModifiedDistributions.occurrence_probability ===
         ConvolvedDistributions.occurrence_probability
