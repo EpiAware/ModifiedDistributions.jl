@@ -69,8 +69,7 @@ export weight
 # `cumulative` its running-sum specialisation, both transparent to the law;
 # `thin` also makes the law defective (mass = the thinning probability).
 # Renamed from `transform` to avoid the DataFrames.transform clash; the
-# distinctive
-# name keeps it safely exportable.
+# distinctive name keeps it safely exportable.
 export series_transform, thin, cumulative
 # `modify`: a hazard modification through a link (proportional or additive).
 export modify
