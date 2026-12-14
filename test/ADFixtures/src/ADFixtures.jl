@@ -22,6 +22,7 @@ using ComposedDistributions: sequential
 # AD-safe Modified survival and primal window reconstruction are exercised
 # below.
 using ConvolvedDistributions: convolved
+using CensoredDistributions: primary_censored, interval_censored
 # Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
 # exercised below.
@@ -424,6 +425,38 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x_eval
         ),
         [2.0, 1.0, 0.4], (Constant(6.0),)
+    )
+
+    # CensoredDistributions interop, in both directions. A censored law over a
+    # modified delay (the gradient flows through the base params and the
+    # effect) and a modifier over a censored law.
+    _push!(
+        "PrimaryCensored Modified Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            primary_censored(modify(Gamma(θ[1], θ[2]), θ[3]), Uniform(0.0, 1.0)), x_eval
+        ),
+        [2.0, 1.5, 0.4], (Constant(3.0),)
+    )
+    _push!(
+        "IntervalCensored Modified Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            interval_censored(modify(Gamma(θ[1], θ[2]), θ[3]), 1.0), x_eval
+        ),
+        [2.0, 1.5, 0.4], (Constant(3.0),)
+    )
+    _push!(
+        "Modified PrimaryCensored Gamma cdf",
+        (θ, x_eval) -> cdf(
+            modify(primary_censored(Gamma(θ[1], θ[2]), Uniform(0.0, 1.0)), θ[3]), x_eval
+        ),
+        [2.0, 1.5, 0.4], (Constant(3.0),)
+    )
+    _push!(
+        "Weighted PrimaryCensored Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            weight(primary_censored(Gamma(θ[1], θ[2]), Uniform(0.0, 1.0)), θ[3]), x_eval
+        ),
+        [2.0, 1.5, 3.0], (Constant(3.0),)
     )
 
     return out

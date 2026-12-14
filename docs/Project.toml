@@ -7,6 +7,7 @@ ADFixtures = "114781d2-3049-4c58-b3ab-bb4a1376abee"
 AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
+CensoredDistributions = "b2eeebe4-5992-4301-9193-7ebc9f62c855"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 DataFramesMeta = "1313f7d8-7da2-5740-9ea0-a2ca25f37964"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
@@ -28,6 +29,7 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 # TEMPORARY: ConvolvedDistributions needs EpiAwareADTools 0.2.5, which is not
 # yet registered. Remove this pin once it is.
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "b679ce3cb4200065d6570c5a0aee23aff5047f9a"}  # pragma: allowlist secret
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "46f1348cc9fb57af77bcba55acc709e6b47f31fc"}  # pragma: allowlist secret
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "84c323a009be3f111fd9ac2f4b3cf0bfe57b0fab"}  # pragma: allowlist secret
 ModifiedDistributions = {path = ".."}
@@ -37,6 +39,7 @@ ADFixtures = {path = "../test/ADFixtures"}
 AlgebraOfGraphics = "0.12, 0.13"
 CairoMakie = "0.15"
 Chairmarks = "1"
+CensoredDistributions = "0.2.22, 0.3"
 ComposedDistributions = "0.2"
 ConvolvedDistributions = "0.5"
 DataFramesMeta = "0.15"
