@@ -184,3 +184,44 @@ end
         end
     end
 end
+
+@testitem "A likelihood weight stays outside censoring" begin
+    using ModifiedDistributions, Distributions, CensoredDistributions
+    using ModifiedDistributions: Weighted, get_dist, get_weight
+
+    g = Gamma(2.0, 1.5)
+    u = Uniform(0.0, 1.0)
+    w = weight(g, 2.0)
+
+    # Primary censoring: the weight scores the record, the law is the censored
+    # base.
+    p = primary_censored(w, u)
+    pref = primary_censored(g, u)
+    @test p isa Weighted
+    @test get_weight(p) == 2.0
+    @test get_dist(p) == pref
+    @test logpdf(p, 3.0) ≈ 2.0 * logpdf(pref, 3.0)
+    @test cdf(p, 3.0) == cdf(pref, 3.0)
+    @test logpdf(primary_censored(w; primary_event = u), 3.0) ≈ logpdf(p, 3.0)
+
+    # Interval censoring, regular and arbitrary intervals.
+    q = interval_censored(w, 1.0)
+    qref = interval_censored(g, 1.0)
+    @test q isa Weighted
+    @test logpdf(q, 2.0) ≈ 2.0 * logpdf(qref, 2.0)
+    b = interval_censored(w, [0.0, 1.0, 2.5, 6.0])
+    bref = interval_censored(g, [0.0, 1.0, 2.5, 6.0])
+    @test b isa Weighted
+    @test logpdf(b, 1.0) ≈ 2.0 * logpdf(bref, 1.0)
+
+    # Double interval censoring.
+    dd = double_interval_censored(w; primary_event = u, interval = 1.0)
+    ddref = double_interval_censored(g; primary_event = u, interval = 1.0)
+    @test dd isa Weighted
+    @test logpdf(dd, 2.0) ≈ 2.0 * logpdf(ddref, 2.0)
+
+    # A missing weight (an unweighted observation slot) is kept as missing.
+    m = primary_censored(weight(g), u)
+    @test m isa Weighted
+    @test ismissing(get_weight(m))
+end
