@@ -43,7 +43,7 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
-using Distributions: Distributions, Distribution,
+using Distributions: Distributions, Distribution, Gamma, Exponential, Normal,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
 import EpiAwareADTools: primal, primal_distribution
@@ -74,6 +74,8 @@ export weight
 export series_transform, thin, cumulative
 # `modify`: a hazard modification through a link (proportional or additive).
 export modify
+# `tilt`: an exponentially tilted continuous law, density ∝ pdf(d, t) exp(rate t).
+export tilt
 # `piecewise_effect`: a piecewise-constant proportional-hazards multiplier,
 # closed-form under the log link; `gate` its finite-window special case,
 # producing a deliberately defective law.
@@ -98,6 +100,7 @@ include("Affine.jl")
 include("Weighted.jl")
 include("Transformed.jl")
 include("Modified.jl")
+include("Tilted.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
 include("reporting_hazard.jl")

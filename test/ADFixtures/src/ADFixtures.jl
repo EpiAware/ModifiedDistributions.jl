@@ -14,7 +14,7 @@ __precompile__(false)
 using ModifiedDistributions
 import Distributions
 using Distributions: DiscreteNonParametric, Exponential, Gamma, LogNormal,
-    Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf, pdf,
+    Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf, pdf,
     quantile
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
@@ -825,6 +825,34 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ), θ[1]
         ),
         [1.0], ()
+    )
+
+    # Exponential tilting: closed forms stay in their family, other bases take
+    # a numeric normaliser and cdf (QuadGK).
+    _push!(
+        "Tilted Gamma closed-form logpdf",
+        (θ, x_eval) -> logpdf(tilt(Gamma(θ[1], θ[2]), θ[3]), x_eval),
+        [2.5, 2.0, -0.15], (Constant(3.0),)
+    )
+    _push!(
+        "Tilted Normal closed-form cdf",
+        (θ, x_eval) -> cdf(tilt(Normal(θ[1], θ[2]), θ[3]), x_eval),
+        [1.0, 0.8, 0.3], (Constant(1.5),)
+    )
+    _push!(
+        "Tilted LogNormal numeric normaliser logpdf",
+        (θ, x_eval) -> logpdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [1.0, 0.5, -0.15], (Constant(2.0),)
+    )
+    _push!(
+        "Tilted Weibull numeric cdf",
+        (θ, x_eval) -> cdf(tilt(Weibull(θ[1], θ[2]), θ[3]), x_eval),
+        [2.0, 3.0, 0.1], (Constant(3.0),)
+    )
+    _push!(
+        "Tilted Weibull numeric quantile",
+        (θ, p) -> quantile(tilt(Weibull(θ[1], θ[2]), θ[3]), p),
+        [2.0, 3.0, 0.1], (Constant(0.6),)
     )
 
     return out

@@ -125,6 +125,27 @@ md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
 
 The default `log` link gives proportional hazards; `link = identity` gives additive hazards for non-negative effects.
 
+## Exponential tilting
+
+[`tilt`](@ref) weights a continuous density by `exp(rate * t)` and renormalises.
+Forward and backward generation times during growth at rate `r` are the tilts by `+r` and `-r`.
+A `Gamma`, `Exponential` or `Normal` stays in its own family:
+
+```@example quickstart
+d = tilt(Gamma(2.5, 2.0), -0.15)
+(shape = shape(d), scale = scale(d))
+```
+
+Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals (this needs QuadGK.jl loaded):
+
+```@example quickstart
+using QuadGK
+tl = tilt(LogNormal(1.0, 0.5), -0.15)
+(median = quantile(tl, 0.5), cdf_at_median = cdf(tl, quantile(tl, 0.5)))
+```
+
+A rate at which the moment generating function is not finite throws a `DomainError`.
+
 ## Unwrapping
 
 Modifiers nest, and [`get_dist`](@ref) / `get_dist_recursive` (from ConvolvedDistributions) peel them back off:

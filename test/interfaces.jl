@@ -43,6 +43,7 @@
                 name = "modify (identity link)",
                 d = modify(base, 0.2; link = identity), x = 2.0,
             ),
+            (; name = "tilt", d = tilt(base, -0.1), x = 2.0),
         )
     end
 end
