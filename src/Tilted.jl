@@ -18,7 +18,8 @@ The tilted law is proper, even when the base is defective.
 
 The `cdf` is a numeric integral (QuadGK.jl) of the tilted density, and the
 `quantile` inverts it.
-The `ccdf` is `1 - cdf`, so it loses precision in the far upper tail.
+The `ccdf` integrates the upper tail directly, so it keeps its relative
+precision far into the tail.
 
 # Fields
 - `dist`: the base distribution.
@@ -141,6 +142,15 @@ function _numeric_tilt_mgf(dist, rate)
     )
 end
 
+function _numeric_tilt_ccdf(d, x)
+    throw(
+        ArgumentError(
+            "the ccdf of a tilted $(nameof(typeof(d.dist))) is a numeric " *
+                "integral; load QuadGK.jl"
+        )
+    )
+end
+
 function _numeric_tilt_cdf(d, x)
     throw(
         ArgumentError(
@@ -202,11 +212,17 @@ logcdf(d::Tilted, x::Real) = log(cdf(d, x))
 
 @doc "
 
-Compute the complementary cumulative distribution function, `1 - cdf`.
+Compute the complementary cumulative distribution function by integrating the
+tilted density over the upper tail (needs QuadGK.jl), so the far tail keeps its
+relative precision.
 
 See also: [`cdf`](@ref)
 "
-ccdf(d::Tilted, x::Real) = 1 - cdf(d, x)
+function ccdf(d::Tilted, x::Real)
+    x <= minimum(d) && return one(float(x) * d.rate * exp(d.logmgf))
+    x >= maximum(d) && return zero(float(x) * d.rate * exp(d.logmgf))
+    return _numeric_tilt_ccdf(d, x)
+end
 
 @doc "
 
@@ -214,7 +230,7 @@ Compute the log complementary cumulative distribution function.
 
 See also: [`ccdf`](@ref)
 "
-logccdf(d::Tilted, x::Real) = log1p(-cdf(d, x))
+logccdf(d::Tilted, x::Real) = log(ccdf(d, x))
 
 @doc "
 

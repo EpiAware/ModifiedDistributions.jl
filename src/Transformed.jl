@@ -136,6 +136,8 @@ or `Recurrence` in
 so a kernel built from a thinned law sums to `p` times that of `d`.
 `thin(d, nothing)` returns `d` unchanged. To score a record with a weight and
 leave the law unchanged, use [`weight`](@ref) instead.
+A function `p` of the event time gives a [`TimeThinned`](@ref) law with density
+`p(t) * pdf(d, t)`.
 
 # Arguments
 - `d`: the inner distribution.

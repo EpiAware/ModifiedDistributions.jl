@@ -101,6 +101,7 @@ include("Weighted.jl")
 include("Transformed.jl")
 include("Modified.jl")
 include("Tilted.jl")
+include("TimeThinned.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
 include("reporting_hazard.jl")

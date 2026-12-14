@@ -34,6 +34,7 @@ public thin_layer_key
 public CumulativeOp
 public Modified
 public Tilted
+public TimeThinned
 # The hazard-link machinery: `HazardLink` for dispatch, the named link
 # constants for explicit `link =` arguments, and `hazard_link` to wrap a
 # custom link pair. Qualified access (`ModifiedDistributions.LogLink`) is

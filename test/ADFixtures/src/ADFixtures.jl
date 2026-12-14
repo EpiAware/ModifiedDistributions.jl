@@ -855,6 +855,51 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 3.0, 0.1], (Constant(0.6),)
     )
 
+    # Thinning by a detection probability that depends on the event time: the
+    # mass and the cdf are numeric integrals (QuadGK).
+    _push!(
+        "TimeThinned LogNormal occurrence_probability",
+        θ -> occurrence_probability(
+            thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t))
+        ),
+        [1.0, 0.5, 0.9], ()
+    )
+    _push!(
+        "TimeThinned LogNormal logpdf",
+        (θ, x_eval) -> logpdf(
+            thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)), x_eval
+        ),
+        [1.0, 0.5, 0.9], (Constant(2.0),)
+    )
+    _push!(
+        "TimeThinned LogNormal cdf",
+        (θ, x_eval) -> cdf(
+            thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)), x_eval
+        ),
+        [1.0, 0.5, 0.9], (Constant(2.0),)
+    )
+    _push!(
+        "TimeThinned Weibull quantile",
+        (θ, q) -> quantile(
+            thin(Weibull(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)), q
+        ),
+        [2.0, 3.0, 0.9], (Constant(0.3),)
+    )
+
+    # The upper tail is integrated directly.
+    _push!(
+        "Tilted Weibull numeric ccdf",
+        (θ, x_eval) -> ccdf(tilt(Weibull(θ[1], θ[2]), θ[3]), x_eval),
+        [2.0, 3.0, 0.1], (Constant(3.0),)
+    )
+    _push!(
+        "TimeThinned LogNormal ccdf",
+        (θ, x_eval) -> ccdf(
+            thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)), x_eval
+        ),
+        [1.0, 0.5, 0.9], (Constant(2.0),)
+    )
+
     return out
 end
 
