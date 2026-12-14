@@ -1448,22 +1448,56 @@ end
 # link, including a user callable, since each bin is the cheap scalar map. See
 # `reporting_hazard.jl` for the vector helpers.
 #
-# Scope note: this covers a plain discrete `UnivariateDistribution` (integer
-# grid from its support minimum, unit width). CensoredDistributions' epinowcast
-# reference-by-report expected-count MATRIX layer and interval-censoring
-# discretisation stay upstream.
+# Scope note: the grid is the law's own support points, one per effect entry,
+# so a non-unit or irregular lattice works as well as the integers. The points
+# come from the law's `Distributions.support` when that is a finite vector or
+# range, else from the support minimum at the law's lattice step (1 for an
+# integer-valued law, or the interval width of an interval-censored law).
+# CensoredDistributions' epinowcast reference-by-report expected-count MATRIX
+# layer stays upstream.
 
 const _DiscreteModified = Modified{
     <:Any, <:AbstractVector, <:HazardLink, Discrete,
 }
 
-# The integer grid `m, m+1, ...` from the base support minimum, one grid point
-# per effect entry.
+# The first `n` support points of a discrete law. A law that lists its support
+# (a finite vector or range, e.g. `DiscreteNonParametric`, which may be
+# irregular) is used as given; otherwise the points step from the support
+# minimum by the law's lattice step.
+function _support_points(dist, n::Int)
+    s = _listed_support(dist)
+    if s !== nothing && length(s) >= n
+        return [float(s[i]) for i in 1:n]
+    end
+    m = minimum(dist)
+    step = _lattice_step(dist)
+    return [float(m + (i - 1) * step) for i in 1:n]
+end
+
+# `Distributions.support` for a finite listing, `nothing` otherwise (an
+# unbounded law has no finite listing and a duck-typed one may not define it).
+function _listed_support(dist)
+    s = try
+        Distributions.support(dist)
+    catch
+        return nothing
+    end
+    return (s isa AbstractVector || s isa AbstractRange) &&
+        all(isfinite, (first(s), last(s))) ? s : nothing
+end
+
+# The spacing of a regular lattice: the interval width of a law that carries
+# one (interval censoring), 1 for the integers.
+_lattice_step(dist) = 1
+function _lattice_step(dist::Distributions.UnivariateDistribution)
+    b = hasproperty(dist, :boundaries) ? getproperty(dist, :boundaries) : nothing
+    return b isa Real ? b : 1
+end
+
+# The grid, one support point per effect entry, and its first point.
 function _discrete_grid(d::_DiscreteModified)
-    m = minimum(d.dist)
-    n = length(d.effect)
-    grid = [m + (i - 1) for i in 1:n]
-    return grid, m
+    grid = _support_points(d.dist, length(d.effect))
+    return grid, first(grid)
 end
 
 # The baseline PMF over the grid, then the link-modified PMF. Built once per
@@ -1474,12 +1508,16 @@ function _modified_pmf(d::_DiscreteModified)
     return _apply_hazard_link(base, d.effect, d.link)
 end
 
-# Index of the grid bin containing `x` (1-based), or 0 if outside the grid.
+# Index of the grid bin containing `x` (1-based), or 0 if outside the grid. A
+# bin runs from its support point to the next one; the last runs one lattice
+# width past its point.
 function _discrete_bin(d::_DiscreteModified, x::Real)
-    _, m = _discrete_grid(d)
-    n = length(d.effect)
-    b = floor(Int, x - m) + 1
-    return (x < m || b < 1 || b > n) ? 0 : b
+    grid, _ = _discrete_grid(d)
+    n = length(grid)
+    b = searchsortedlast(grid, x)
+    b == 0 && return 0
+    width = n >= 2 ? grid[n] - grid[n - 1] : float(_lattice_step(d.dist))
+    return (b == n && x >= grid[n] + width) ? 0 : b
 end
 
 @doc "
@@ -1556,17 +1594,16 @@ See also: [`logccdf`](@ref)
 function invlogccdf(d::_DiscreteModified, lp::Real)
     _check_invlogccdf_arg(lp)
     p = _modified_pmf(d)
-    _, m = _discrete_grid(d)
+    grid, m = _discrete_grid(d)
     n = length(p)
-    T = float(typeof(m))
-    lp == zero(lp) && return T(m)
-    isinf(lp) && return T(m + (n - 1))
+    lp == zero(lp) && return m
+    isinf(lp) && return grid[n]
     rem = sum(p)
     for b in 1:(n - 1)
         rem -= p[b]
-        (rem <= zero(rem) || log(rem) <= lp) && return T(m + (b - 1))
+        (rem <= zero(rem) || log(rem) <= lp) && return grid[b]
     end
-    return T(m + (n - 1))
+    return grid[n]
 end
 
 @doc "
@@ -1577,14 +1614,20 @@ See also: [`pdf`](@ref), `invlogccdf`
 "
 function Base.rand(rng::AbstractRNG, d::_DiscreteModified)
     p = _modified_pmf(d)
-    _, m = _discrete_grid(d)
+    grid, _ = _discrete_grid(d)
     u = rand(rng)
     acc = zero(eltype(p))
     @inbounds for b in eachindex(p)
         acc += p[b]
-        u <= acc && return float(m + (b - 1))
+        u <= acc && return grid[b]
     end
-    return float(m + (length(p) - 1))
+    return grid[length(p)]
+end
+
+# The draws are support points, which are floats on a non-integer lattice, so a
+# batch must not allocate the integer `eltype` a discrete law defaults to.
+function Base.rand(rng::AbstractRNG, d::_DiscreteModified, n::Int)
+    return [rand(rng, d) for _ in 1:n]
 end
 
 # ============================================================================
