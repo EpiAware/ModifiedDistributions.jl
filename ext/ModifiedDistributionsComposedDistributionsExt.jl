@@ -94,6 +94,7 @@ end
 
 # Forward-series transforms on the chain's observed total.
 thin(d::Sequential, p::Real) = thin(observed_distribution(d), p)
+thin(d::Sequential, p::Function) = thin(observed_distribution(d), p)
 thin(d::Sequential, ::Nothing) = d
 cumulative(d::Sequential) = cumulative(observed_distribution(d))
 series_transform(d::Sequential, op) = series_transform(observed_distribution(d), op)
@@ -152,6 +153,7 @@ end
 
 # Forward-series transforms on each branch endpoint.
 thin(d::Parallel, p::Real) = _map_branches(b -> thin(b, p), d)
+thin(d::Parallel, p::Function) = _map_branches(b -> thin(b, p), d)
 thin(d::Parallel, ::Nothing) = d
 cumulative(d::Parallel) = _map_branches(cumulative, d)
 series_transform(d::Parallel, op) = _map_branches(b -> series_transform(b, op), d)
