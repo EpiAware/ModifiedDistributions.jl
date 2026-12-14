@@ -292,11 +292,15 @@ sub-stochastic (defective) law, queryable through [`occurrence_probability`](@re
   proportional-hazards multiplier for its segment.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Hazard multiplier 1 before t=1, 2 on [1, 3), 0.5 from t=3 onward.
 piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+
+# output
+
+ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.0], [1.0, 2.0, 0.5])
 ```
 
 # See also
@@ -1018,12 +1022,14 @@ intensity(node)
 
 
 
-Report whether a [`Modified`](@ref) law is sub-stochastic (defective).
+Report whether a law is sub-stochastic (defective).
 
 `true` when [`occurrence_probability`](@ref)`(d) < 1`.
 
 # Arguments
-- `d`: a [`Modified`](@ref) distribution.
+- `d`: a [`Modified`](@ref) distribution, or any wrapper around one
+  (`affine`, `weight`, `thin`) or a distribution that defines
+  [`occurrence_probability`](@ref).
 
 # Examples
 ```jldoctest

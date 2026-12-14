@@ -41,7 +41,7 @@ Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc 
 - `hazard_link`: Wrap a link and its inverse as a `HazardLink`.
 - `hazard_to_pmf`: Delay PMF reconstructed from a discrete-time hazard.
 - `intensity`: Return the declared intensity (expected-count factor) a `thin` node carries.
-- `is_defective`: Report whether a `Modified` law is sub-stochastic (defective).
+- `is_defective`: Report whether a law is sub-stochastic (defective).
 - `modify`: Modify the hazard of a distribution through a link.
 - `occurrence_probability`: Return the total probability mass a `Modified` law holds.
 - `piecewise_effect`: Build a `PiecewiseEffect`: a piecewise-constant proportional-hazards multiplier, for `modify` under the log link.

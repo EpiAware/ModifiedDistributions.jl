@@ -299,7 +299,7 @@ draw(
 )
 ```
 
-![](dfurxnn.png){width=600px height=350px}
+![](hwudwfh.png){width=600px height=350px}
 
 The grid estimate matches the count-weighted sample mean, the closed-form maximiser for a Normal mean, up to the grid spacing. The two printed values agree to within half a grid step.
 
