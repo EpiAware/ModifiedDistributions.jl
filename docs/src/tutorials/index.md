@@ -107,6 +107,14 @@ td = thin(Gamma(2.0, 1.0), 0.3)
 ```
 
 A draw from a thinned law is `missing` with probability `1 - p`.
+A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals (this needs QuadGK.jl loaded):
+
+```@example quickstart
+using QuadGK
+tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
+(mass = occurrence_probability(tt), cdf_at_3 = cdf(tt, 3.0))
+```
+
 Use [`weight`](@ref) to score a record with a weight and leave the law unchanged.
 
 The generic [`series_transform`](@ref) accepts any callable `series -> series` as an escape hatch.

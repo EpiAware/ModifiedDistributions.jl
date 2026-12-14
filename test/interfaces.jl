@@ -44,6 +44,10 @@
                 d = modify(base, 0.2; link = identity), x = 2.0,
             ),
             (; name = "tilt", d = tilt(base, -0.1), x = 2.0),
+            (;
+                name = "thin (time-varying)",
+                d = thin(base, t -> 0.8 * exp(-0.1 * t)), x = 2.0,
+            ),
         )
     end
 end

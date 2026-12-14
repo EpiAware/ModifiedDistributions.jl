@@ -67,6 +67,14 @@ end
             @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-7
         end
         @test ccdf(d, 2.0) ≈ 1 - cdf(d, 2.0)
+        @test exp(logccdf(d, 2.0)) ≈ ccdf(d, 2.0)
+
+        # The upper tail is integrated directly, so it keeps its relative
+        # precision where `1 - cdf` has none left.
+        far = quantile(d, 1 - 1.0e-9)
+        @test ccdf(d, far) ≈ quadgk(y -> pdf(d, y), far, Inf)[1] rtol = 1.0e-5
+        @test ccdf(d, 4 * far) > 0
+        @test isfinite(logccdf(d, 4 * far))
         @test invlogccdf(d, log(0.3)) ≈ quantile(d, 0.7)
 
         # Draws follow the tilted law.
