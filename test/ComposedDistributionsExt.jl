@@ -661,8 +661,7 @@ end
     # call), and `update` collapses the wrapped uncertainty, keeping the
     # modifier's fixed structure.
     tree = compose((onset_admit = au,))
-    # (a thinned leaf is defective, so its draw can be `missing`).
-    @test all(x -> ismissing(x) || isfinite(x), values(rand(Xoshiro(1), tree)))
+    @test all(isfinite, values(rand(Xoshiro(1), tree)))
     collapsed = update(tree, (onset_admit = (alpha = 3.0, theta = 1.0),))
     leaf = event(collapsed, :onset_admit)
     @test !has_uncertain(leaf)
@@ -1013,7 +1012,12 @@ end
     # The marginal `rand` draws the spec'd native param and rebuilds the leaf,
     # keeping `:thin`: exercises `_uncertain_leaf`.
     tree = compose((cases = u,))
-    @test all(isfinite, values(rand(Xoshiro(1), tree)))
+    # (A thinned leaf is defective, so its draw can be `missing`; a unit factor
+    # keeps the tree draw finite while exercising the same rebuild.)
+    u1 = uncertain(
+        thin(Gamma(2.0, 1.0), 1.0); alpha = LogNormal(log(2.0), 0.2), theta = 1.5
+    )
+    @test all(isfinite, values(rand(Xoshiro(1), compose((cases = u1,)))))
 
     # `update` in merge mode (a distribution value) re-pins one native param
     # and makes another uncertain while `:thin` is untouched: exercises
