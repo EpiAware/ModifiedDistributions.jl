@@ -22,13 +22,12 @@ const QA_CONFIG = (
     aqua = (;),
 
     # ExplicitImports `ignore`: symbols extensions legitimately import
-    # non-publicly. The ConvolvedDistributions extension imports this
-    # package's internal batched-evaluation trait and internal Modified
-    # subtypes. The AD-safe hook family and primal helpers it extends are
-    # public exports of EpiAwareADTools, so they need no ignore entry.
+    # non-publicly. The QuadGK and SurvivalDistributions extensions import
+    # this package's internal `Modified` subtypes. The AD-safe hook family and
+    # primal helpers the package extends are public exports of
+    # EpiAwareADTools, so they need no ignore entry.
     ei_ignore = (
         :_IdentityModified, :_LogModified, :_NumericModified,
-        :_has_batched_method, :_log1mexp,
     ),
 
     # Docstring `crossref_ignore`: upstream names docstrings link to via

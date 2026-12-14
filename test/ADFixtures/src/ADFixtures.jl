@@ -156,7 +156,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # Modified additive-hazards (identity-link) logpdf:
-    # `log(f(x) + β S(x)) - β (x - m)` via `_logaddexp` with the accrual from
+    # `log(f(x) + β S(x)) - β (x - m)` via `logaddexp` with the accrual from
     # the support minimum `m`, so the gradient flows through the inner delay
     # params (θ[1], θ[2]) AND the additive effect. The effect is `exp(θ[3])`
     # (a positive transform), so the constructor's non-negativity check

@@ -14,7 +14,7 @@ This page covers only what is specific to ModifiedDistributions.jl.
 
 ```julia-repl
 julia> ]
-(@v1.11) pkg> add ModifiedDistributions
+(@v1.12) pkg> add ModifiedDistributions
 julia> using ModifiedDistributions
 
 # Start using the package
