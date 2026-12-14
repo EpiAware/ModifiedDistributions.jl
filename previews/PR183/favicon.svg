@@ -1,0 +1,11 @@
+<!-- ModifiedDistributions.jl favicon: the dashed baseline curve warped into
+     the sky-blue modified curve with an amber accent, drawn for 16 to 48 px.
+     Regenerate favicon.ico after editing:
+       for s in 16 32 48; do rsvg-convert -w $s favicon.svg -o $s.png; done
+       convert 16.png 32.png 48.png favicon.ico && rm 16.png 32.png 48.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="ModifiedDistributions.jl favicon">
+  <title>ModifiedDistributions.jl favicon</title>
+  <path d="M 2,25 C 8,25 10,8 16,8 C 22,8 24,25 30,25" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2.5 2" stroke-linecap="round"/>
+  <path d="M 2,25 C 8,25 10,8 15,8 C 17.5,8 18.5,16 20,16 C 22,16 23,10.5 24.5,10.5 C 27,10.5 27.5,25 30,25" fill="none" stroke="#0ea5e9" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="22.5" cy="9.5" r="2.5" fill="#f59e0b"/>
+</svg>
