@@ -19,7 +19,7 @@ using Distributions: DiscreteNonParametric, Exponential, Gamma, LogNormal,
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
-using ComposedDistributions: event, sequential
+using ComposedDistributions: compete, event, resolve, sequential
 # ConvolvedDistributions is a dependency of ModifiedDistributions; its
 # AD-safe Modified survival and primal window reconstruction are exercised
 # below.
@@ -898,6 +898,29 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)), x_eval
         ),
         [1.0, 0.5, 0.9], (Constant(2.0),)
+    )
+
+    # A time-thinned leaf inside a composed tree: a race and a mixture read its
+    # model density, which carries the detection probability `p(t)`.
+    _push!(
+        "Compete TimeThinned Gamma cdf",
+        (θ, x_eval) -> cdf(
+            compete(
+                :death => thin(Gamma(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)),
+                :recover => Gamma(3.0, 2.0)
+            ), x_eval
+        ),
+        [2.0, 3.0, 0.9], (Constant(5.0),)
+    )
+    _push!(
+        "Resolve TimeThinned Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            resolve(
+                :a => (thin(Gamma(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t)), 0.3),
+                :b => Gamma(2.0, 1.5)
+            ), x_eval
+        ),
+        [2.0, 3.0, 0.9], (Constant(3.0),)
     )
 
     return out
