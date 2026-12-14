@@ -1,4 +1,4 @@
-# Shared fixtures for the modifier test suite (#100 gap 7).
+# Shared fixtures for the modifier test suite.
 #
 # `LogNormal(1.5, 0.5)` was reconstructed as a literal dozens of times across
 # `test/Modified.jl`, `test/Weighted.jl`, `test/Affine.jl` and

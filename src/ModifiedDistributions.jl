@@ -67,7 +67,7 @@ export affine
 export weight
 # Forward-series transforms (transparent to `logpdf`): `series_transform` is
 # the generic verb, `thin`/`cumulative` the specialisations. Renamed from
-# `transform` to avoid the DataFrames.transform clash (#35); the distinctive
+# `transform` to avoid the DataFrames.transform clash; the distinctive
 # name keeps it safely exportable.
 export series_transform, thin, cumulative
 # `modify`: a hazard modification through a link (proportional or additive).
@@ -77,10 +77,10 @@ export modify
 # producing a deliberately defective law.
 export piecewise_effect, gate
 # The queryable sub-stochastic-law surface: the mass a `modify`d law holds,
-# and whether any is missing (#107).
+# and whether any is missing.
 export occurrence_probability, is_defective
 # The declared/effective intensity readers over a `thin` node's factor
-# (#106): `intensity` reads it plain; `effective_intensity` scales it by a
+# `intensity` reads it plain; `effective_intensity` scales it by a
 # composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
 export intensity, effective_intensity

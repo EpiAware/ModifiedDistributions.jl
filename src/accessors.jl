@@ -5,7 +5,7 @@
 # pair, the likelihood weight, the hazard effect/link, and the forward op. A
 # downstream package (notably ComposedDistributions' modifier extension, which
 # peels and rebuilds leaves) reads these instead of reaching struct fields, so
-# a field rename here does not silently break it (#61). The `get_` prefix
+# a field rename here does not silently break it. The `get_` prefix
 # mirrors `get_dist`; the names avoid the constructor verbs (`affine`,
 # `weight`, `thin`, `cumulative`, `modify`). Public but not exported, matching
 # the wrapper types (see public.jl).

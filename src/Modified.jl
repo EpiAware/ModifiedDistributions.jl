@@ -1601,7 +1601,7 @@ for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
 end
 
 # ============================================================================
-# Sub-stochastic laws: occurrence_probability and is_defective (#107)
+# Sub-stochastic laws: occurrence_probability and is_defective
 # ============================================================================
 #
 # A negative additive-hazard effect (the identity-link clamped closed form)
@@ -1617,12 +1617,9 @@ end
 # clamped survival the closed forms and the quadrature extension compute; no
 # separate bookkeeping is needed.
 #
-# Scope: defined for `Modified` only. The other modifier leaves (`Affine`,
-# `Weighted`, `Transformed`) are either a reparameterisation or logpdf-
-# transparent and never introduce a deficit of their own; peeling
-# `occurrence_probability` through a modifier stack (e.g. a `weight`-wrapped `Modified`)
-# is left to the cross-org defective-law epic (ComposedDistributions#252)
-# alongside its general accessor surface, rather than guessed here.
+# Scope: a `Modified` law can hold less than unit mass. `affine`, `weight` and
+# `thin` forward the mass of the law they wrap (a `thin` also multiplies by its
+# factor), so a stack over a `Modified` law reports the same deficit.
 
 const _DEFECTIVE_TOL = 1.0e-9
 

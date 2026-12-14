@@ -123,7 +123,7 @@ end
     )
 end
 
-@testitem "ComposableRecurrences: thin leaf inside ComposedDistributions trees (#412 rule)" begin
+@testitem "ComposableRecurrences: thin leaf inside ComposedDistributions trees" begin
     using ModifiedDistributions, Distributions
     using ComposableRecurrences, CensoredDistributions, ComposedDistributions
     using ComposableRecurrences: delay_masses

@@ -57,7 +57,7 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 | Continuous | Scalar | `log` | Closed form: proportional hazards, survival raised to `exp(effect)`. |
 | Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A non-monotone base hazard can go sub-stochastic (defective) under a strong negative effect, and `quantile`/`rand` above the total mass then throw. |
 | Discrete | Per-bin vector | any (including `:logit` or a user callable) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
-| Continuous | Callable `effect(t)` | any | Deferred: a time-varying hazard has no closed-form cumulative hazard, so it needs numeric integration. Tracked in [issue #77](https://github.com/EpiAware/ModifiedDistributions.jl/issues/77) part (b); such a `Modified` constructs, but evaluating it throws until the path lands. |
+| Continuous | Callable `effect(t)` | any | Numeric: a time-varying hazard has no closed-form cumulative hazard, so it is integrated numerically, which needs a quadrature backend loaded (`using QuadGK`); without one, evaluating such a `Modified` throws an `ArgumentError` naming the backend. |
 
 The epinowcast reference-by-report expected-count matrix layer stays upstream in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
 

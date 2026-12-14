@@ -203,7 +203,7 @@ end
     @test draw > 0
 end
 
-@testitem "value support propagates through Transformed (#46)" setup = [
+@testitem "value support propagates through Transformed" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions
@@ -230,7 +230,7 @@ end
     @test value_support(typeof(nested)) === Continuous
 end
 
-@testitem "intensity reads a thin node's declared factor (#106)" begin
+@testitem "intensity reads a thin node's declared factor" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
@@ -255,7 +255,7 @@ end
     )
 end
 
-@testitem "effective_intensity base case: an empty path reads the node itself (#106)" begin
+@testitem "effective_intensity base case: an empty path reads the node itself" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)

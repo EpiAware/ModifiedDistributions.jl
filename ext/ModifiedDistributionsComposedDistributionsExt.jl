@@ -1,8 +1,7 @@
 # ModifiedDistributions × ComposedDistributions
 #
 # This extension is the ONE seam between the two packages (ComposedDistributions
-# no longer carries a reverse extension of its own, #170): it owns both
-# directions of interop.
+# carries no reverse extension of its own): it owns both directions of interop.
 #
 # 1. A modifier applied to a composed tree. A composed `Sequential` chain
 #    observes one scalar quantity — `observed_distribution`, the convolved
@@ -30,7 +29,7 @@
 #    entry, surfacing as a `:thin` row in `composed_to_table` and
 #    round-tripping through `update`. The modifier payloads are read through
 #    our own public accessors (`get_dist`/`get_scale`/`get_shift`/
-#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`, #61) rather than struct
+#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`) rather than struct
 #    fields, so a field rename here cannot silently break this seam.
 #
 # Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
@@ -42,7 +41,7 @@
 # ConvolvedDistributions'. Either way the extension depends on both packages'
 # types, so there is no piracy.
 #
-# 3. `effective_intensity`'s tree walk (#106): a `thin` node's declared factor
+# 3. `effective_intensity`'s tree walk: a `thin` node's declared factor
 # (read by ModifiedDistributions' own `intensity`) scaled by the reach
 # probability of the tree path leading to it. Function owner is
 # ModifiedDistributions (`effective_intensity`'s base case lives in
@@ -71,7 +70,7 @@ using ComposedDistributions: Sequential, Parallel, observed_distribution,
 # `name => branch` pairs, preserving the branch names and order.
 using ComposedDistributions: parallel, component_names, event
 # The one_of abstract supertype and the data-selected disjunction, needed by
-# `effective_intensity`'s tree walk (#106).
+# `effective_intensity`'s tree walk.
 using ComposedDistributions: AbstractOneOf, Choose
 using ComposedDistributions: ComposedDistributions
 using Distributions: mean, var, probs, Continuous, Discrete
@@ -233,19 +232,19 @@ end
 leaf_mean(d::Affine) = mean(d)
 leaf_var(d::Affine) = var(d)
 
-# `Modified` has no analytic moment yet (blocked on ModifiedDistributions#44's
-# numeric cumulative-hazard path), and the peel reaches the inner delay, so the
+# `Modified` has no analytic moment (the modified moment needs numeric
+# cumulative-hazard integration), and the peel reaches the inner delay, so the
 # default `mean(free_leaf(d))` would silently return the UNMODIFIED delay's
 # moment, understating the hazard modification. Error informatively instead:
-# a chain containing a hazard-modified step has no overall moment until #44
-# lands (draw the marginal with `rand` meanwhile).
+# a chain containing a hazard-modified step has no overall moment (draw the
+# marginal with `rand` instead).
 function leaf_mean(d::Modified)
     throw(
         ArgumentError(
             "a hazard-modified (`Modified`) leaf has no analytic mean; the " *
-                "modified moment needs numeric cumulative-hazard integration " *
-                "(ModifiedDistributions#44). Draw the marginal with `rand` for a " *
-                "Monte-Carlo moment, or exclude the modified step."
+                "modified moment needs numeric cumulative-hazard integration. " *
+                "Draw the marginal with `rand` for a Monte-Carlo moment, or " *
+                "exclude the modified step."
         )
     )
 end
@@ -253,9 +252,9 @@ function leaf_var(d::Modified)
     throw(
         ArgumentError(
             "a hazard-modified (`Modified`) leaf has no analytic variance; the " *
-                "modified moment needs numeric cumulative-hazard integration " *
-                "(ModifiedDistributions#44). Draw the marginal with `rand` for a " *
-                "Monte-Carlo moment, or exclude the modified step."
+                "modified moment needs numeric cumulative-hazard integration. " *
+                "Draw the marginal with `rand` for a Monte-Carlo moment, or " *
+                "exclude the modified step."
         )
     )
 end
@@ -367,7 +366,7 @@ end
 
 has_varying(d::_ModifierLeaf) = has_varying(get_dist(d))
 
-# === Direction 3: effective_intensity's tree walk (#106) ===================
+# === Direction 3: effective_intensity's tree walk ==========================
 #
 # `effective_intensity(tree, path)` descends `path` one name per step,
 # recursing into the named child and multiplying in the reach probability of

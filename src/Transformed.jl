@@ -10,9 +10,6 @@
 # specialised constructors over it with typed ops (so the factor stays
 # introspectable and validated); the generic `series_transform(d, f)` accepts any
 # callable `series -> series` as an escape hatch.
-#
-# `thin` is mid-migration upstream to a `resolve` + `NoEvent` special case
-# (CensoredDistributions.jl#626); the modifier form is kept here.
 
 # The ops.
 
@@ -271,11 +268,11 @@ function _apply_forward_ops(series, ops)
 end
 
 # ============================================================================
-# Declared and effective intensity (#106)
+# Declared and effective intensity
 # ============================================================================
 #
-# A `thin(d, p)` node's factor `p` already reads through `get_factor(get_op(d))`
-# (#61); `intensity` is a plain reader of the same declared factor under its
+# A `thin(d, p)` node's factor `p` already reads through `get_factor(get_op(d))`;
+# `intensity` is a plain reader of the same declared factor under its
 # own name, so "declared" is a first-class idea distinguishable from the
 # derived `effective_intensity` below. Reuses the existing `ThinOp` factor
 # rather than adding a second, parallel intensity concept on tree nodes.

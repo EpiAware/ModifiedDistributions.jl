@@ -180,7 +180,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # whole PMF -> hazard -> logit-effect -> PMF map (`reporting_hazard.jl`)
     # is AD-safe vector arithmetic, so the gradient flows through the per-bin
     # effect vector θ. The base PMF is inactive `Constant` data. Mirrors
-    # `test/Modified.jl`'s ad hoc ForwardDiff-only check (#100).
+    # `test/Modified.jl`'s ad hoc ForwardDiff-only check.
     disc_base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
     obs_disc = [0.0, 1.0, 2.0, 3.0, 4.0]
     _push!(
