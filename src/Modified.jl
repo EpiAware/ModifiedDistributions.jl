@@ -1,14 +1,12 @@
-# The logit link pair for `LogitLink`. Defined locally so the package stays
-# Distributions-only (no LogExpFunctions dependency). `_logit` clamps its
-# argument away from the open-interval endpoints so a hazard that has saturated
-# to exactly 0 or 1 (e.g. a numerically exhausted survival bin on the discrete
-# reporting-hazard path) maps to a large finite logit rather than ±Inf, keeping
-# the downstream `+ effect` and its gradient finite.
+# The logit link pair for `LogitLink`. `_logit` clamps its argument away from
+# the open-interval endpoints so a hazard that has saturated to exactly 0 or 1
+# (e.g. a numerically exhausted survival bin on the discrete reporting-hazard
+# path) maps to a large finite logit rather than ±Inf, keeping the downstream
+# `+ effect` and its gradient finite.
 function _logit(p::Real)
     T = float(typeof(p))
     e = T(1.0e-12)
-    q = clamp(p, e, one(T) - e)
-    return log(q) - log(one(T) - q)
+    return logit(clamp(p, e, one(T) - e))
 end
 _logistic(x::Real) = inv(one(x) + exp(-x))
 
@@ -19,22 +17,6 @@ _logistic(x::Real) = inv(one(x) + exp(-x))
 # constant `_logit` would return. `log` and `log1p` throw `DomainError` for a
 # negative argument, which covers both `p < 0` and `p > 1` here.
 _logit_strict(p::Real) = log(p) - log1p(-p)
-
-# log(1 - exp(x)) for x <= 0, numerically stable (Maechler 2012). Local
-# equivalent of LogExpFunctions.log1mexp, kept here so Distributions stays the
-# only dependency.
-function _log1mexp(x::Real)
-    return x > -oftype(float(x), log(2)) ? log(-expm1(x)) : log1p(-exp(x))
-end
-
-# log(exp(a) + exp(b)), numerically stable, tolerating -Inf inputs. Local
-# equivalent of LogExpFunctions.logaddexp, kept here for the same reason.
-function _logaddexp(a::Real, b::Real)
-    isinf(a) && a < 0 && return b
-    isinf(b) && b < 0 && return a
-    m = max(a, b)
-    return m + log1p(exp(-abs(a - b)))
-end
 
 @doc """
 
@@ -255,11 +237,15 @@ sub-stochastic (defective) law, queryable through [`occurrence_probability`](@re
   proportional-hazards multiplier for its segment.
 
 # Examples
-```@example
+```jldoctest
 using ModifiedDistributions, Distributions
 
 # Hazard multiplier 1 before t=1, 2 on [1, 3), 0.5 from t=3 onward.
 piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+
+# output
+
+ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.0], [1.0, 2.0, 0.5])
 ```
 
 # See also
@@ -1026,7 +1012,7 @@ function logpdf(d::_IdentityModified, x::Real)
     # f*(x) = (f(x) + β S(x)) e^{-β (x - m)}, evaluated in log space so an upper
     # support edge (S -> 0, base hazard -> Inf) stays finite instead of Inf-Inf.
     # β >= 0 here, so log(β) is well defined (-Inf at β = 0, dropping the term).
-    return _logaddexp(logpdf(d.dist, x), log(β) + logS) - β * (x - m)
+    return logaddexp(logpdf(d.dist, x), log(β) + logS) - β * (x - m)
 end
 
 @doc "
@@ -1352,7 +1338,7 @@ Compute the log cumulative distribution function.
 
 See also: [`cdf`](@ref)
 "
-logcdf(d::_ContinuousModified, x::Real) = _log1mexp(logccdf(d, x))
+logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
 
 # The identity and numeric paths sample by quantile inversion of a uniform
 # draw; the log link overrides `rand` with its closed form above. The bracketed

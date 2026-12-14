@@ -28,6 +28,7 @@ true
 module ModifiedDistributions
 
 using Random: AbstractRNG, randexp
+using LogExpFunctions: logit, log1mexp, logaddexp
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,

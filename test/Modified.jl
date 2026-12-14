@@ -1232,3 +1232,18 @@ end
         @test mean(xs .<= q) ≈ cdf(d, q) / p atol = 0.02
     end
 end
+
+@testitem "The hazard-link Symbol check rejects unknown names eagerly" begin
+    using ModifiedDistributions, Distributions
+    using EpiAwarePackageTools: test_option_validation
+
+    # Valid link names resolve; any other name is refused with an error that
+    # names it and lists every valid entry.
+    for s in (:log, :identity, :logit)
+        @test ModifiedDistributions._as_hazard_link(s) isa ModifiedDistributions.HazardLink
+    end
+    test_option_validation(
+        ModifiedDistributions._as_hazard_link, (:log, :identity, :logit)
+    )
+    @test_throws ArgumentError modify(Exponential(1.0), 0.5; link = :nope)
+end
