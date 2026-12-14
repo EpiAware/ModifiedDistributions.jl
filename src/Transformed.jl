@@ -1,18 +1,21 @@
 # Forward-transform leaves: a generic transform with thin / cumulative.
 #
 # A forward transform carries a deterministic operation intended for the count
-# series a downstream convolution layer produces. It is the forward dual of
-# `Weighted` (which touches `logpdf` only): a forward transform is transparent to
-# `logpdf`, delegating every distribution method to the inner distribution, and
-# materialises only when a series is passed through its op.
+# series a downstream convolution layer produces. `series_transform` and
+# `cumulative` are transparent: they delegate every distribution method to the
+# inner distribution and materialise only when a series is passed through
+# their op.
+#
+# `thin` is the exception. Thinning by `p` means the event is observed with
+# probability `p`, so a thinned law is defective: it holds mass `p`, and its
+# density, cdf and draws follow the defective-law convention (the cdf is `p`
+# times the inner cdf and tops out at `p`, a draw is `missing` with probability
+# `1 - p`). The factor also scales a downstream count series through the op.
 #
 # One node type, `Transformed`, carries an op. `thin` and `cumulative` are
 # specialised constructors over it with typed ops (so the factor stays
 # introspectable and validated); the generic `series_transform(d, f)` accepts any
 # callable `series -> series` as an escape hatch.
-#
-# `thin` is mid-migration upstream to a `resolve` + `NoEvent` special case
-# (CensoredDistributions.jl#626); the modifier form is kept here.
 
 # The ops.
 
@@ -55,9 +58,11 @@ _op_params(op) = ()
 @doc "
 
 A distribution carrying a forward-transform op, intended for a count series a
-downstream convolution layer produces. Transparent to `logpdf` and to every
-other distribution method (they delegate to the inner distribution). Construct
-with the generic [`series_transform`](@ref) or the specialised [`thin`](@ref) /
+downstream convolution layer produces. A generic or [`cumulative`](@ref) op is
+transparent to every distribution method (they delegate to the inner
+distribution). A [`thin`](@ref) op makes the law defective: it holds the
+thinning probability as its total mass. Construct with the generic
+[`series_transform`](@ref) or the specialised [`thin`](@ref) /
 [`cumulative`](@ref).
 
 # See also
@@ -110,14 +115,27 @@ series_transform(d, op) = Transformed(d, op)
 
 @doc "
 
-Thin a distribution's forward count by a probability `p`.
+Thin a distribution by a probability `p`: the event occurs with probability `p`.
 
-`thin(d, p)` is [`series_transform`](@ref) with a fixed factor `p ∈ [0, 1]` intended to
-be multiplied into a downstream count series (e.g. ascertainment of cases, the
-infection fatality ratio for deaths). Transparent to `logpdf`. `thin(d, nothing)`
-returns `d` unchanged. For count-series convolutions directly, pass
-`gain = p` on `Convolution` or `Recurrence` in
-[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
+`thin(d, p)` carries a fixed factor `p ∈ [0, 1]` (e.g. ascertainment of cases,
+the infection fatality ratio for deaths). The thinned law is defective, with
+the standard convention for a law that holds less than unit mass:
+
+- [`occurrence_probability`](@ref) is `p` times that of `d`, so `is_defective`
+  is `true` for `p < 1`, and `cdf(d, Inf) == p`;
+- `pdf` and `cdf` are `p` times those of `d`, and `logpdf` is
+  `log(p) + logpdf(d)`;
+- `rand` returns `missing` with probability `1 - p`, and a batch draw is then a
+  `Vector{Union{Missing, Float64}}`;
+- `quantile` and `invlogccdf` are undefined above the mass `p` and throw a
+  `DomainError` there.
+
+The same factor scales a downstream count series (`gain = p` on `Convolution`
+or `Recurrence` in
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)),
+so a kernel built from a thinned law sums to `p` times that of `d`.
+`thin(d, nothing)` returns `d` unchanged. To score a record with a weight and
+leave the law unchanged, use [`weight`](@ref) instead.
 
 # Arguments
 - `d`: the inner distribution.
@@ -128,16 +146,17 @@ returns `d` unchanged. For count-series convolutions directly, pass
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-logpdf(d, 2.0) == logpdf(LogNormal(1.5, 0.5), 2.0)
+(occurrence_probability(d), is_defective(d), cdf(d, Inf))
 
 # output
 
-true
+(0.3, true, 0.3)
 ```
 
 # See also
 - [`series_transform`](@ref): the generic forward transform
 - [`cumulative`](@ref): cumulative-sum a series
+- [`weight`](@ref): score a record with a weight and leave the law unchanged
 "
 function thin(dist, p::Real)
     (zero(p) <= p <= one(p)) ||
@@ -223,6 +242,74 @@ Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
 for f in (:cdf, :logcdf, :ccdf, :logccdf)
     hook = Symbol(f, :_ad_safe)
     @eval Distributions.$f(d::Transformed, x::Real) = $hook(d.dist, x)
+end
+
+# A thinned law is defective: it holds the thinning probability as its total
+# mass. The density and cdf scale by `p`, the survival is `1 - p F`, and the
+# quantile is undefined above `p`.
+const _Thinned = Transformed{<:Any, <:ThinOp}
+
+_thin_prob(d::_Thinned) = d.op.factor
+
+Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * pdf(d.dist, x)
+Distributions.logpdf(d::_Thinned, x::Real) = log(_thin_prob(d)) + logpdf(d.dist, x)
+Distributions.cdf(d::_Thinned, x::Real) = _thin_prob(d) * cdf_ad_safe(d.dist, x)
+Distributions.logcdf(d::_Thinned, x::Real) = log(_thin_prob(d)) + logcdf_ad_safe(d.dist, x)
+function Distributions.ccdf(d::_Thinned, x::Real)
+    p = _thin_prob(d)
+    return (one(p) - p) + p * ccdf_ad_safe(d.dist, x)
+end
+function Distributions.logccdf(d::_Thinned, x::Real)
+    p = _thin_prob(d)
+    return _logaddexp(log1p(-p), log(p) + logccdf_ad_safe(d.dist, x))
+end
+
+function Distributions.quantile(d::_Thinned, q::Real)
+    p = _thin_prob(d)
+    zero(q) <= q <= one(q) || throw(DomainError(q, "quantile requires q in [0, 1]"))
+    q <= p || throw(_thin_mass_error(q, p))
+    return quantile(d.dist, p > zero(p) ? q / p : zero(q))
+end
+
+# Invert the log-survival `log(1 - p F)`: the survival never falls below
+# `1 - p`, so a level at or below `log(1 - p)` is never reached.
+function Distributions.invlogccdf(d::_Thinned, lp::Real)
+    p = _thin_prob(d)
+    p == one(p) && return _invlogccdf(d.dist, lp)
+    lp <= log1p(-p) && throw(_thin_mass_error(lp, p))
+    lq = lp + _log1mexp(log1p(-p) - lp) - log(p)
+    return _invlogccdf(d.dist, lq)
+end
+
+function _thin_mass_error(val, p)
+    return DomainError(
+        val,
+        "the thinned law holds probability mass $(p), so this level is never " *
+            "reached and the quantile is undefined."
+    )
+end
+
+# The event occurs with probability `p`: otherwise the draw is `missing`.
+function Base.rand(rng::AbstractRNG, d::_Thinned)
+    return rand(rng) < _thin_prob(d) ? rand(rng, d.dist) : missing
+end
+
+# Batched observations scale the inner batch the same way.
+Distributions.pdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    _thin_prob(d) .* _batched_eval(Distributions.pdf, d.dist, x)
+Distributions.logpdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    log(_thin_prob(d)) .+ _batched_eval(Distributions.logpdf, d.dist, x)
+Distributions.cdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    _thin_prob(d) .* _batched_eval(Distributions.cdf, d.dist, x)
+Distributions.logcdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    log(_thin_prob(d)) .+ _batched_eval(Distributions.logcdf, d.dist, x)
+function Distributions.ccdf(d::_Thinned, x::AbstractVector{<:Real})
+    p = _thin_prob(d)
+    return (one(p) - p) .+ p .* _batched_eval(Distributions.ccdf, d.dist, x)
+end
+function Distributions.logccdf(d::_Thinned, x::AbstractVector{<:Real})
+    p = _thin_prob(d)
+    return _logaddexp.(log1p(-p), log(p) .+ _batched_eval(Distributions.logccdf, d.dist, x))
 end
 
 # Batched observations delegate the whole vector to the inner distribution

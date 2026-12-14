@@ -979,7 +979,10 @@ end
     m = modify(LogNormal(1.0, 0.5), 0.3; link = log)
     @test logccdf(affine(m; scale = 2.0, shift = 1.0), invlogccdf(affine(m; scale = 2.0, shift = 1.0), -100.0)) ≈ -100.0 atol = 1.0e-6
     @test invlogccdf(weight(m, 3.0), -50.0) ≈ invlogccdf(m, -50.0)
-    @test invlogccdf(thin(m, 0.4), -50.0) ≈ invlogccdf(m, -50.0)
+    # A thin is defective: the level must sit above the survival floor log(1 - p),
+    # and inverts to the inner level.
+    @test invlogccdf(thin(m, 0.4), -0.2) ≈ invlogccdf(m, log((exp(-0.2) - 0.6) / 0.4))
+    @test_throws DomainError invlogccdf(thin(m, 0.4), -50.0)
 
     # ForwardDiff derivative through invlogccdf on LogLink matches implicit identity.
     lp0 = -2.0

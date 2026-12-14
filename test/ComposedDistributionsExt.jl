@@ -42,7 +42,7 @@
     # thin: the observed total is the wrapped distribution.
     th = thin(seq, 0.5)
     @test get_dist(th) isa typeof(obs)
-    @test logpdf(th, x) ≈ logpdf(obs, x)
+    @test logpdf(th, x) ≈ log(0.5) + logpdf(obs, x)
 
     # nothing threads through unchanged, mirroring the univariate forms.
     @test weight(seq, nothing) === seq
@@ -60,12 +60,14 @@ end
     obs = observed_distribution(seq)
     x = 3.0
 
-    # thin / cumulative / series_transform stay transparent to logpdf of the observed
-    # total and carry their ops for a downstream series.
+    # thin makes the observed total defective (mass 0.3, the log-density gains
+    # log 0.3); cumulative / series_transform stay transparent to logpdf. All carry
+    # their ops for a downstream series.
     th = thin(seq, 0.3)
     @test th isa ModifiedDistributions.Transformed
     @test th.op isa ModifiedDistributions.ThinOp
-    @test logpdf(th, x) ≈ logpdf(obs, x)
+    @test logpdf(th, x) ≈ log(0.3) + logpdf(obs, x)
+    @test occurrence_probability(th) ≈ 0.3
     @test_throws ArgumentError thin(seq, 1.5)
 
     cu = cumulative(seq)
@@ -99,7 +101,7 @@ end
 
     th = thin(r, 0.5)
     @test get_dist(th) === r
-    @test logpdf(th, x) == logpdf(r, x)
+    @test logpdf(th, x) ≈ log(0.5) + logpdf(r, x)
 end
 
 @testitem "Composed extension: modify collapses a Sequential chain" begin
@@ -659,7 +661,8 @@ end
     # call), and `update` collapses the wrapped uncertainty, keeping the
     # modifier's fixed structure.
     tree = compose((onset_admit = au,))
-    @test all(isfinite, values(rand(Xoshiro(1), tree)))
+    # (a thinned leaf is defective, so its draw can be `missing`).
+    @test all(x -> ismissing(x) || isfinite(x), values(rand(Xoshiro(1), tree)))
     collapsed = update(tree, (onset_admit = (alpha = 3.0, theta = 1.0),))
     leaf = event(collapsed, :onset_admit)
     @test !has_uncertain(leaf)
