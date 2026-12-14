@@ -31,3 +31,9 @@ function primal_distribution(d::Modified)
         get_link(d)
     )
 end
+
+# A tilt moves quantiles, so it rebuilds around the primal inner distribution
+# and rate.
+function primal_distribution(d::Tilted)
+    return Tilted(primal_distribution(get_dist(d)), primal(d.rate))
+end
