@@ -138,6 +138,7 @@ end
 
 @testitem "forward transforms surface op params and get_dist" begin
     using ModifiedDistributions, Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     inner = Gamma(2.0, 1.0)
     d = thin(inner, 0.3)

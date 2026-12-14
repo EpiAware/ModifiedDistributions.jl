@@ -1,5 +1,8 @@
 # ModifiedDistributions × CensoredDistributions
 #
+# The interval width of a regularly interval-censored law sets the lattice that
+# a discrete `modify` steps over.
+#
 # A likelihood weight scores the record, so it has to stay on the outside of a
 # censored law. Censoring a `Weighted` law through its `cdf` would drop the
 # weight, because the `cdf` and `pdf` of a `Weighted` are the base's. These
@@ -13,7 +16,17 @@ module ModifiedDistributionsCensoredDistributionsExt
 
 import CensoredDistributions: primary_censored, interval_censored,
     double_interval_censored
+using CensoredDistributions: IntervalCensored, interval_width,
+    is_regular_intervals
+import ModifiedDistributions: _lattice_step
 using ModifiedDistributions: Weighted, get_dist, get_weight
+
+# The support points of a regularly interval-censored law step by its interval
+# width. Arbitrary boundaries list their support, which `Distributions.support`
+# returns, so they need no lattice step.
+function _lattice_step(d::IntervalCensored)
+    return is_regular_intervals(d) ? interval_width(d) : 1
+end
 
 # Rebuild the weight, with its (possibly missing) value, around a new inner law.
 _reweight(d::Weighted, inner) = Weighted(inner, get_weight(d))

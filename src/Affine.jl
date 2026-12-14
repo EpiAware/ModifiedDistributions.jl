@@ -112,10 +112,14 @@ See also: [`pdf`](@ref), [`cdf`](@ref)
 "
 logpdf(d::Affine, y::Real) = logpdf(d.dist, _affine_inv(d, y)) - log(d.scale)
 
-# Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. Off-lattice
-# points map to non-support inner values, which the inner logpdf sends to -Inf.
+# Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. A point
+# that maps off the inner law's support points carries no mass. Most laws send
+# such a point to `-Inf` themselves, but an interval-censored law reads a value
+# inside a bin as that bin, so the lattice is checked here.
 function logpdf(d::Affine{<:Any, <:Real, Discrete}, y::Real)
-    return logpdf(d.dist, _affine_inv(d, y))
+    x = _affine_inv(d, y)
+    lp = logpdf(d.dist, x)
+    return _on_support_points(d.dist, x) ? lp : oftype(lp, -Inf)
 end
 
 @doc "

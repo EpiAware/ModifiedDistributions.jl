@@ -50,7 +50,7 @@ julia = "1.12"
 
 [sources]
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "84c323a009be3f111fd9ac2f4b3cf0bfe57b0fab"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e0fa58ed7e87d05e6a13fbfa9952056d21601564"}  # pragma: allowlist secret
 
 [workspace]
 projects = ["test", "docs"]

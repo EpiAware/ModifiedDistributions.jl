@@ -826,37 +826,6 @@ end
     @test logpdf(seq, [1.5, 2.0]) isa Real
 end
 
-@testitem "Modified extension: AD through an affine modifier" begin
-    using Distributions
-    using ComposedDistributions
-    using ModifiedDistributions: affine
-    using ForwardDiff
-
-    # logpdf of a chain whose first step is an affine-modified Gamma, as a
-    # function of the inner Gamma's (alpha, theta). The affine scale/shift are
-    # fixed structure, so the gradient flows through the inner delay's own
-    # logpdf via the change of variables the affine applies.
-    x = [3.2, 1.1]
-    f = θ -> logpdf(
-        sequential(
-            :a => affine(Gamma(θ[1], θ[2]); scale = 2.0, shift = 1.0),
-            :b => LogNormal(0.5, 0.4)
-        ), x
-    )
-    θ0 = [2.0, 1.0]
-    g = ForwardDiff.gradient(f, θ0)
-    @test all(isfinite, g)
-
-    # Matches central finite differences.
-    h = 1.0e-6
-    fd = map(eachindex(θ0)) do i
-        e = zeros(length(θ0))
-        e[i] = h
-        (f(θ0 .+ e) - f(θ0 .- e)) / (2h)
-    end
-    @test g ≈ fd rtol = 1.0e-4
-end
-
 @testitem "Modified extension: observed_distribution keeps an affine chain step" begin
     using Distributions
     using ComposedDistributions

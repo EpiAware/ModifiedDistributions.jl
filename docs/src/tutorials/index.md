@@ -50,6 +50,7 @@ only 60% of events occur and the survival never falls below 0.4.
 Unwrapping recovers the baseline delay underneath every layer.
 
 ```@example quickstart
+using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
@@ -126,7 +127,7 @@ The default `log` link gives proportional hazards; `link = identity` gives addit
 
 ## Unwrapping
 
-Modifiers nest, and [`get_dist`](@ref) / [`get_dist_recursive`](@ref) peel them back off:
+Modifiers nest, and [`get_dist`](@ref) / `get_dist_recursive` (from ConvolvedDistributions) peel them back off:
 
 ```@example quickstart
 nested = weight(affine(Normal(0, 1); scale = 2.0), 3.0)

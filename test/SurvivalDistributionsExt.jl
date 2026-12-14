@@ -8,7 +8,6 @@ end
 
 @testitem "SurvivalDistributions extension: hazard, loghazard, and cumhazard on Modified" begin
     using Distributions
-    using ForwardDiff
     using QuadGK
     using SurvivalDistributions
 
@@ -73,14 +72,6 @@ end
     @test hazard(tr, 2.0) == hazard(dexp, 2.0)
     @test loghazard(tr, 2.0) == loghazard(dexp, 2.0)
     @test cumhazard(tr, 2.0) == cumhazard(dexp, 2.0)
-
-    # ForwardDiff through hazard, loghazard, and cumhazard wrt β.
-    dh = ForwardDiff.derivative(β -> hazard(modify(Exponential(2.0), β; link = log), 1.5), 0.3)
-    dlh = ForwardDiff.derivative(β -> loghazard(modify(Exponential(2.0), β; link = log), 1.5), 0.3)
-    dch = ForwardDiff.derivative(β -> cumhazard(modify(Exponential(2.0), β; link = log), 1.5), 0.3)
-    @test dh ≈ exp(0.3) / 2.0 rtol = 1.0e-12
-    @test dlh ≈ 1.0 rtol = 1.0e-12
-    @test dch ≈ exp(0.3) * 0.75 rtol = 1.0e-12
 end
 
 @testitem "SurvivalDistributions: piecewise hazard, loghazard and cumhazard" begin

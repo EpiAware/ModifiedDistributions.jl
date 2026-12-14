@@ -91,3 +91,39 @@ end
     @test all(x -> x in 0:(n - 1), xs)
     @test invlogccdf(d, -Inf) == n - 1
 end
+
+@testitem "Discrete modify: interval-censored law" begin
+    using ModifiedDistributions, Distributions, CensoredDistributions, Random
+
+    logit = ModifiedDistributions.LogitLink
+
+    # A regular interval width steps the support points by that width.
+    ic = interval_censored(Gamma(2.0, 1.0), 0.5)
+    n = 12
+    grid = 0.5 .* (0:(n - 1))
+    d0 = modify(ic, zeros(n); link = logit)
+    for x in grid[1:4]
+        @test pdf(d0, x) ≈ pdf(ic, x) rtol = 1.0e-6
+    end
+    d = modify(ic, fill(0.4, n); link = logit)
+    @test sum(pdf(d, g) for g in grid) ≈ 1.0
+    @test cdf(d, grid[end]) ≈ 1.0
+    xs = rand(MersenneTwister(1), d, 2_000)
+    @test all(x -> x in grid, xs)
+
+    # Arbitrary boundaries list their own support points.
+    ic2 = interval_censored(Gamma(2.0, 1.0), [0.0, 1.0, 2.5, 4.0])
+    pts = support(ic2)
+    @test pts == [0.0, 1.0, 2.5, 4.0]
+    d2 = modify(ic2, zeros(length(pts)); link = logit)
+    for b in pts
+        @test pdf(d2, b) ≈ pdf(ic2, b) rtol = 1.0e-6
+    end
+    d3 = modify(ic2, fill(0.3, length(pts)); link = logit)
+    @test sum(pdf(d3, b) for b in pts) ≈ 1.0
+
+    # An affine map keeps the mass of a bin on its mapped point only.
+    a = affine(ic; scale = 2.0)
+    @test logpdf(a, 1.0) ≈ logpdf(ic, 0.5)
+    @test logpdf(a, 0.5) == -Inf
+end

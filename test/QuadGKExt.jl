@@ -153,30 +153,6 @@ end
     @test cdf(d, q) ≈ 0.7 rtol = 1.0e-4
 end
 
-@testitem "QuadGK numeric path: ForwardDiff through the quadrature" begin
-    using Distributions
-    using QuadGK
-    using ForwardDiff
-
-    base = Gamma(2.0, 1.5)
-    x = 2.0
-
-    # d/dβ of the numeric proportional-hazard logccdf must match the closed
-    # form: logccdf*(x) = exp(β) logccdf(base, x), so the derivative is
-    # exp(β) logccdf(base, x).
-    g(β) = logccdf(modify(base, _ -> β; link = log), x)
-    β0 = 0.3
-    @test ForwardDiff.derivative(g, β0) ≈
-        exp(β0) * logccdf(base, x) rtol = 1.0e-5
-
-    # Differentiating with respect to a BASE parameter through the quadrature
-    # must match the same derivative through the closed form.
-    gnum(μ) = logccdf(modify(LogNormal(μ, 0.5), _ -> 0.3; link = log), x)
-    gclosed(μ) = logccdf(modify(LogNormal(μ, 0.5), 0.3; link = log), x)
-    @test ForwardDiff.derivative(gnum, 0.4) ≈
-        ForwardDiff.derivative(gclosed, 0.4) rtol = 1.0e-5
-end
-
 @testitem "QuadGK numeric path: :logit on a continuous base errors above one" begin
     using Distributions
     using QuadGK

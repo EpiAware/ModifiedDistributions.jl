@@ -176,6 +176,7 @@ end
 
 @testitem "Affine eltype and get_dist" setup = [BaseDistFixture] begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     inner = base_dist()
     d = affine(inner; scale = 2.0, shift = 1.0)

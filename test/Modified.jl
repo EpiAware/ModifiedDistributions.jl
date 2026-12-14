@@ -81,6 +81,7 @@ end
 
 @testitem "Modified support, params, get_dist and nothing passthrough" begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     base = LogNormal(1.5, 0.5)
     d = modify(base, 0.5)
@@ -533,43 +534,6 @@ end
     end
 end
 
-@testitem "Modified ForwardDiff gradients (callable/vector and negative additive)" begin
-    using Distributions
-    using ForwardDiff
-
-    # Negative additive effect: the clamped closed form differentiates through
-    # the effect β. The moving clamp knots carry no gradient (at a knot the
-    # integrand is zero), so the AD gradient must match a central finite
-    # difference of the same closed form, for both logpdf and cdf. Evaluated
-    # at each base's own 90th-percentile point rather than a shared x: a fixed
-    # x can fall inside a clamped-to-zero band for some (base, beta) pairs,
-    # where the density is identically zero and its log is -Inf.
-    fdcheck(f, x; h = 1.0e-6) = (f(x + h) - f(x - h)) / (2h)
-    for b in (LogNormal(1.5, 0.5), Weibull(2.0, 3.0)), beta in (-0.1, -0.3, 0.2)
-
-        x = quantile(b, 0.9)
-        lp(bb) = logpdf(modify(b, bb; link = identity), x)
-        cd(bb) = cdf(modify(b, bb; link = identity), x)
-        g_lp = ForwardDiff.derivative(lp, beta)
-        g_cdf = ForwardDiff.derivative(cd, beta)
-        @test g_lp ≈ fdcheck(lp, beta) atol = 1.0e-6 rtol = 1.0e-4
-        @test g_cdf ≈ fdcheck(cd, beta) atol = 1.0e-6 rtol = 1.0e-4
-    end
-
-    # Per-bin vector effect on a discrete base: the whole PMF-hazard-PMF map is
-    # AD-safe arithmetic, so the gradient wrt the effect vector is finite and
-    # matches finite differences. (The final-bin effect carries a zero gradient
-    # since its hazard is pinned to one.)
-    ic = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
-    obs = [0.0, 1.0, 2.0, 3.0, 4.0]
-    f(θ) = sum(x -> logpdf(modify(ic, θ; link = :logit), x), obs)
-    θ0 = [0.1, 0.2, -0.1, 0.3, 0.0]
-    g = ForwardDiff.gradient(f, θ0)
-    @test all(isfinite, g)
-    g_fdv = [fdcheck(t -> (θ = copy(θ0); θ[i] = t; f(θ)), θ0[i]) for i in 1:5]
-    @test g ≈ g_fdv atol = 1.0e-4
-end
-
 @testitem "Modified occurrence_probability and is_defective: proper laws are never defective" begin
     using Distributions
 
@@ -826,45 +790,6 @@ end
     @test_throws ArgumentError gate(base, 1.0, 1.0)
 end
 
-@testitem "piecewise-modified ForwardDiff gradients (multipliers and breaks)" begin
-    using Distributions
-    using ForwardDiff
-
-    base = Weibull(1.5, 2.0)
-
-    g_mult = ForwardDiff.gradient(
-        m -> logpdf(
-            modify(
-                base, piecewise_effect(; breaks = [1.0, 3.0], multipliers = m);
-                link = ModifiedDistributions.LogLink
-            ),
-            2.0
-        ),
-        [1.0, 2.0, 0.5]
-    )
-    @test all(isfinite, g_mult)
-
-    fdcheck(f, x; h = 1.0e-6) = (f(x + h) - f(x - h)) / (2h)
-    f_break(b) = logpdf(
-        modify(
-            base,
-            piecewise_effect(; breaks = [b, 3.0], multipliers = [1.0, 2.0, 0.5]);
-            link = ModifiedDistributions.LogLink
-        ),
-        2.0
-    )
-    g_ad = ForwardDiff.derivative(f_break, 1.0)
-    g_fd = fdcheck(f_break, 1.0)
-    @test isfinite(g_ad)
-    @test g_ad ≈ g_fd atol = 1.0e-4 rtol = 1.0e-3
-
-    # gate's residual mass differentiates through the window bounds too.
-    g_gate = ForwardDiff.derivative(
-        opens -> occurrence_probability(gate(base, opens, 3.0)), 1.0
-    )
-    @test isfinite(g_gate)
-end
-
 @testitem "piecewise-modified boundary, support, params, and degenerate edge cases" begin
     using Distributions
 
@@ -921,7 +846,6 @@ end
 
 @testitem "Modified invlogccdf across analytic, numeric, discrete, and wrapped forms" begin
     using Distributions
-    using ForwardDiff
     using QuadGK
 
     bases = (Exponential(2.0), LogNormal(1.0, 0.5), Weibull(2.0, 3.0))
@@ -983,11 +907,6 @@ end
     # and inverts to the inner level.
     @test invlogccdf(thin(m, 0.4), -0.2) ≈ invlogccdf(m, log((exp(-0.2) - 0.6) / 0.4))
     @test_throws DomainError invlogccdf(thin(m, 0.4), -50.0)
-
-    # ForwardDiff derivative through invlogccdf on LogLink matches implicit identity.
-    lp0 = -2.0
-    g = ForwardDiff.derivative(β -> invlogccdf(modify(Exponential(2.0), β; link = log), lp0), 0.3)
-    @test g ≈ 2.0 * lp0 * exp(-0.3) rtol = 1.0e-6
 end
 
 @testitem "Modified rand hazard inversion covers numeric and closed-form tails" begin
@@ -1002,65 +921,6 @@ end
     for q in (1.0, 2.0, 3.0)
         @test isapprox(mean(xs .<= q), cdf(d, q); atol = 0.03)
     end
-end
-
-@testitem "Modified ForwardDiff gradients through base parameters under clamping" begin
-    using Distributions
-    using ForwardDiff
-    using QuadGK
-
-    fdgrad(f, θ; h = 1.0e-6) = [
-        let tp = copy(θ), tm = copy(θ)
-            tp[i] += h
-            tm[i] -= h
-            (f(tp) - f(tm)) / (2h)
-        end for i in eachindex(θ)
-    ]
-
-    # Clamped additive LogNormal: base params (μ, σ) AND negative effect β,
-    # both closed form and numeric QuadGK path, using obs strictly in the
-    # active band while the clamp crossing lies inside (0, obs[1]).
-    obs_ln = [4.5, 5.5, 6.5]
-    f_closed_ln(θ) = sum(
-        x -> logpdf(modify(LogNormal(θ[1], θ[2]), θ[3]; link = identity), x),
-        obs_ln
-    )
-    f_quad_ln(θ) = sum(
-        x -> logpdf(modify(LogNormal(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
-        obs_ln
-    )
-    θ_ln = [1.5, 0.5, -0.3]
-    @test ForwardDiff.gradient(f_closed_ln, θ_ln) ≈ fdgrad(f_closed_ln, θ_ln) atol = 1.0e-5
-    @test ForwardDiff.gradient(f_quad_ln, θ_ln) ≈ fdgrad(f_quad_ln, θ_ln) atol = 1.0e-5
-
-    # Clamped additive Gamma base params: tests quantile/logccdf primal/AD safety
-    # on a distribution whose CDF lacks native ForwardDiff support in Distributions.
-    obs_ga = [2.5, 3.5, 5.0, 6.5]
-    f_closed_ga(θ) = sum(
-        x -> logpdf(modify(Gamma(θ[1], θ[2]), θ[3]; link = identity), x),
-        obs_ga
-    )
-    f_quad_ga(θ) = sum(
-        x -> logpdf(modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
-        obs_ga
-    )
-    θ_ga = [3.0, 1.0, -0.4]
-    @test ForwardDiff.gradient(f_closed_ga, θ_ga) ≈ fdgrad(f_closed_ga, θ_ga) atol = 1.0e-5
-    @test ForwardDiff.gradient(f_quad_ga, θ_ga) ≈ fdgrad(f_quad_ga, θ_ga) atol = 1.0e-5
-
-    # Boundary 0 * Inf = NaN guard: Gamma(0.5, 1.0) has singular base hazard at
-    # m = 0, and Differentiating x directly via Leibniz correction must not NaN.
-    g_singular(x) = logccdf(modify(Gamma(0.5, 1.0), _ -> -0.1; link = identity), x)
-    @test isfinite(ForwardDiff.derivative(g_singular, 1.5))
-    @test ForwardDiff.gradient(
-        θ -> logccdf(modify(Gamma(θ[1], 1.0), _ -> -0.1; link = identity), 0.0),
-        [0.5]
-    ) == [0.0]
-
-    # Float32 parameters differentiate cleanly through clamped quadrature.
-    g32 = ForwardDiff.gradient(f_quad_ln, Float32[1.5, 0.5, -0.3])
-    @test all(isfinite, g32)
-    @test g32 ≈ ForwardDiff.gradient(f_quad_ln, θ_ln) rtol = 1.0e-4
 end
 
 @testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete rejection" begin
@@ -1086,7 +946,6 @@ end
         link = ModifiedDistributions.LogLink
     )
     @test isfinite(logccdf(d_min, 1.0))
-    @test isfinite(ForwardDiff.derivative(x -> logccdf(d_min, x), 1.0))
 
     # `primal` strips AD wrappers from a piecewise effect.
     eff = piecewise_effect(;

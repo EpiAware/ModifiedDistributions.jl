@@ -12,6 +12,7 @@ module ADFixtures
 __precompile__(false)
 
 using ModifiedDistributions
+import Distributions
 using Distributions: DiscreteNonParametric, Exponential, Gamma, LogNormal,
     Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf, pdf,
     quantile
@@ -28,11 +29,67 @@ using CensoredDistributions: primary_censored, interval_censored
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
 # exercised below.
 using QuadGK: QuadGK
+# Loading SurvivalDistributions activates the package's hazard-family extension.
+using SurvivalDistributions: cumhazard, hazard, loghazard
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
     AutoMooncakeForward, AutoEnzyme
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Mooncake, Enzyme
+
+# Minimal duck-typed leaves (no `Distributions` supertype) matching
+# `Uniform(a, b)` and `Exponential(1 / rate)`: the modifiers differentiate
+# through leaves that only provide the scalar distribution functions.
+struct _DuckUniform{T <: Real}
+    a::T
+    b::T
+end
+Distributions.minimum(d::_DuckUniform) = d.a
+Distributions.maximum(d::_DuckUniform) = d.b
+Distributions.params(d::_DuckUniform) = (d.a, d.b)
+function Distributions.pdf(d::_DuckUniform, x::Real)
+    return (d.a <= x <= d.b) ? inv(d.b - d.a) : zero(float(x))
+end
+function Distributions.logpdf(d::_DuckUniform, x::Real)
+    return (d.a <= x <= d.b) ? -log(d.b - d.a) : oftype(float(x), -Inf)
+end
+function Distributions.cdf(d::_DuckUniform, x::Real)
+    x <= d.a && return zero(float(x))
+    x >= d.b && return one(float(x))
+    return (x - d.a) / (d.b - d.a)
+end
+Distributions.logcdf(d::_DuckUniform, x::Real) = log(Distributions.cdf(d, x))
+Distributions.ccdf(d::_DuckUniform, x::Real) = 1 - Distributions.cdf(d, x)
+Distributions.logccdf(d::_DuckUniform, x::Real) = log(Distributions.ccdf(d, x))
+function Distributions.quantile(d::_DuckUniform, q::Real)
+    return d.a + q * (d.b - d.a)
+end
+
+struct _DuckExp{T <: Real}
+    rate::T
+end
+Distributions.minimum(::_DuckExp) = 0.0
+Distributions.maximum(::_DuckExp) = Inf
+Distributions.params(d::_DuckExp) = (d.rate,)
+function Distributions.pdf(d::_DuckExp, x::Real)
+    return x >= 0 ? d.rate * exp(-d.rate * x) : zero(float(x))
+end
+function Distributions.logpdf(d::_DuckExp, x::Real)
+    return x >= 0 ? log(d.rate) - d.rate * x : oftype(float(x), -Inf)
+end
+function Distributions.cdf(d::_DuckExp, x::Real)
+    return x <= 0 ? zero(float(x)) : -expm1(-d.rate * x)
+end
+Distributions.logcdf(d::_DuckExp, x::Real) = log(Distributions.cdf(d, x))
+function Distributions.ccdf(d::_DuckExp, x::Real)
+    return x <= 0 ? one(float(x)) : exp(-d.rate * x)
+end
+function Distributions.logccdf(d::_DuckExp, x::Real)
+    return x <= 0 ? zero(float(x)) : -d.rate * x
+end
+function Distributions.quantile(d::_DuckExp, q::Real)
+    return -log1p(-q) / d.rate
+end
 
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios
@@ -725,6 +782,49 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x_eval
         ),
         [2.0, 0.4], (Constant(3.0),)
+    )
+
+    # Duck-typed leaves differentiate through affine, weight and modify.
+    _push!(
+        "Affine duck Uniform logpdf",
+        (θ, x_eval) -> logpdf(
+            affine(_DuckUniform(θ[1], θ[2]); scale = θ[3], shift = 0.5), x_eval
+        ),
+        [1.0, 3.0, 2.0], (Constant(4.5),)
+    )
+    _push!(
+        "Weighted duck Uniform logpdf",
+        (θ, x_eval) -> logpdf(weight(_DuckUniform(1.0, 3.0), θ[1]), x_eval),
+        [2.5], (Constant(2.0),)
+    )
+    _push!(
+        "Modified duck Exponential log-link logpdf",
+        (θ, x_eval) -> logpdf(modify(_DuckExp(0.5), θ[1]), x_eval),
+        [0.3], (Constant(2.0),)
+    )
+
+    # The SurvivalDistributions hazard family of a proportional-hazards law.
+    for (nm, fn) in (
+            ("hazard", hazard), ("loghazard", loghazard), ("cumhazard", cumhazard),
+        )
+        _push!(
+            "Modified Exponential log-link $(nm)",
+            (θ, x_eval) -> fn(modify(Exponential(2.0), θ[1]; link = log), x_eval),
+            [0.3], (Constant(1.5),)
+        )
+    end
+
+    # A breakpoint at the support minimum, differentiated in the query.
+    _push!(
+        "Modified piecewise_effect breakpoint at the support minimum logccdf wrt x",
+        θ -> logccdf(
+            modify(
+                Exponential(2.0),
+                piecewise_effect(; breaks = [0.0], multipliers = [1.0, 2.0]);
+                link = log
+            ), θ[1]
+        ),
+        [1.0], ()
     )
 
     return out

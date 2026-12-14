@@ -1,5 +1,6 @@
 @testitem "get_dist fallback for base distributions" begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     # Unwrapped distributions return themselves.
     for d in (
@@ -46,6 +47,7 @@ end
 
 @testitem "get_dist returns an unwrapped distribution unchanged" begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     # The generic fallback is EpiAwareADTools': an unwrapped distribution is
     # its own unwrapped distribution. Foreign wrappers are unwrapped by their
@@ -61,6 +63,7 @@ end
 
 @testitem "get_dist_recursive with nested modifier wrappers" begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     base = Normal(5, 2)
 
@@ -101,6 +104,7 @@ end
 
 @testitem "get_dist_recursive type consistency" begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     base = Normal(0, 1)
     ad = affine(base; scale = 2.0)
@@ -118,6 +122,7 @@ end
 
 @testitem "recursive unwrap maps over product components" begin
     using Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     wds = product_distribution(
         [affine(Normal(2.0, 1.0); scale = s) for s in (2.0, 3.0)]

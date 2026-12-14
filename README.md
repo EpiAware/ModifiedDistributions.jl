@@ -63,6 +63,7 @@ The `thin` modifier then makes the law defective: only 60% of events occur, so t
 Unwrapping recovers the baseline delay underneath every layer.
 
 ```julia
+using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 

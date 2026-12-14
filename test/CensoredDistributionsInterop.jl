@@ -154,41 +154,6 @@ end
     @test rand(MersenneTwister(1), proper, 3) isa Vector{Float64}
 end
 
-@testitem "Modified x CensoredDistributions: ForwardDiff gradients" begin
-    using ModifiedDistributions, Distributions, CensoredDistributions
-    using ForwardDiff
-
-    u = Uniform(0.0, 1.0)
-    cases = (
-        "primary_censored(modify) logpdf" =>
-            (θ -> logpdf(primary_censored(modify(Gamma(θ[1], 1.5), θ[2]), u), 3.0)),
-        "primary_censored(modify) cdf" =>
-            (θ -> cdf(primary_censored(modify(Gamma(θ[1], 1.5), θ[2]), u), 3.0)),
-        "interval_censored(modify) logpdf" =>
-            (θ -> logpdf(interval_censored(modify(Gamma(θ[1], 1.5), θ[2]), 1.0), 3.0)),
-        "modify(primary_censored) logpdf" =>
-            (θ -> logpdf(modify(primary_censored(Gamma(θ[1], 1.5), u), θ[2]), 3.0)),
-        "modify(primary_censored) cdf" =>
-            (θ -> cdf(modify(primary_censored(Gamma(θ[1], 1.5), u), θ[2]), 3.0)),
-        "weight(primary_censored) logpdf" =>
-            (θ -> logpdf(weight(primary_censored(Gamma(θ[1], 1.5), u), θ[2]), 3.0)),
-        "affine(primary_censored) logpdf" =>
-            (θ -> logpdf(affine(primary_censored(Gamma(θ[1], 1.5), u); scale = θ[2]), 3.0)),
-    )
-    θ0 = [2.0, 0.4]
-    for (name, f) in cases
-        grad = ForwardDiff.gradient(f, θ0)
-        @test all(isfinite, grad)
-        for i in eachindex(θ0)
-            h = 1.0e-6
-            e = zeros(2)
-            e[i] = h
-            fd = (f(θ0 .+ e) - f(θ0 .- e)) / (2h)
-            @test grad[i] ≈ fd rtol = 1.0e-4 atol = 1.0e-6
-        end
-    end
-end
-
 @testitem "A likelihood weight stays outside censoring" begin
     using ModifiedDistributions, Distributions, CensoredDistributions
     using ModifiedDistributions: Weighted, get_dist, get_weight
