@@ -344,7 +344,7 @@ end
     end
 end
 
-@testitem "Modified identity closed form cdf stays monotone far past the active clamp band (#82)" begin
+@testitem "Modified identity closed form cdf stays monotone far past the active clamp band" begin
     using Distributions
 
     # The clamp-knot scan used to run over [m, x], so a far-out x coarsened its

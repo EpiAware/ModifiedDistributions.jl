@@ -3,15 +3,15 @@
 # Policy: the constructor verbs (`affine`, `weight`, `thin`/`cumulative`,
 # `series_transform`, `modify`) are exported; the wrapper types and link
 # machinery below are public but not exported. This follows
-# CensoredDistributions.jl's sparse-surface precedent
-# (CensoredDistributions#739/#717): the types are needed for dispatch and
-# documentation, not for construction, so they stay off the export list.
+# CensoredDistributions.jl's sparse-surface precedent: the types are needed
+# for dispatch and documentation, not for construction, so they stay off the
+# export list.
 
 # The abstract modifier supertype (public but not exported): the dispatch
 # surface downstream packages subtype and key methods off, matching the
-# CensoredDistributions abstract hierarchy ahead of the planned migration
-# (CensoredDistributions#343) so the swap stays mechanical. CD's `TimeChange`
-# and `Shared` leaves stay upstream until that migration lands.
+# CensoredDistributions abstract hierarchy so a later move of its modifier
+# leaves here stays mechanical. CD's `TimeChange` and `Shared` leaves stay
+# upstream.
 public AbstractModifiedDistribution
 
 # The wrapper types, public so downstream code can dispatch on them
@@ -25,7 +25,7 @@ public Transformed
 # The forward-op types carried by thin/cumulative: public so downstream
 # packages (CensoredDistributions' convolution and reporting layers) can
 # dispatch on Transformed{D, <:ThinOp} and read ThinOp's factor field
-# without reaching into internals (#43).
+# without reaching into internals.
 public ThinOp
 # The thin factors of a wrapped distribution, outermost first.
 public thin_factors
@@ -60,7 +60,7 @@ public apply_hazard_effects
 # The modifier-payload accessors (public but not exported, mirroring the
 # wrapper types). They expose the modification data each leaf carries so
 # downstream code (notably ComposedDistributions' modifier extension) reads
-# them instead of struct fields (#61). The `get_` prefix mirrors the exported
+# them instead of struct fields. The `get_` prefix mirrors the exported
 # `get_dist`.
 public get_scale
 public get_shift

@@ -14,23 +14,18 @@ Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) 
 
 ## Why ModifiedDistributions?
 
-- A model routinely needs "the same delay, but weighted, rescaled, or
-  hazard-shifted"; ModifiedDistributions wraps each change as one small,
-  composable piece instead of hand-deriving the change-of-variables maths
-  each time.
-- Every wrapper stays a complete distribution — sampling, quantiles,
-  moments — so a modified delay drops into a PPL model exactly like the
-  distribution it wraps.
-- Wrappers nest and unwrap cleanly, so a pipeline built from several small
-  changes stays inspectable and reversible rather than collapsing into one
-  opaque function.
-- Weighting a likelihood is a one-line wrapper instead of an ad hoc
-  `n * logpdf(...)` term scattered through model code.
-- Hazard-scale changes, such as an intervention that shifts risk, have no
-  Distributions.jl counterpart and are given here in closed form.
-- The same wrappers apply across ComposedDistributions.jl chains and
-  ConvolvedDistributions.jl distribution convolutions, so a delay modified once
-  carries that change through the rest of the pipeline.
+A delay distribution in an infectious disease model is rarely used exactly as fitted.
+An intervention changes its hazard, a reporting lag shifts it in time, and the counts it is scored against arrive with weights or an ascertainment probability.
+Each of these is a small change to one distribution, but deriving it by hand each time scatters change-of-variables maths and ad hoc `n * logpdf(...)` terms through model code.
+
+ModifiedDistributions wraps each change as one small, composable piece that is still a complete distribution.
+
+- Every wrapper stays a complete distribution (sampling, quantiles, moments), so a modified delay drops into a probabilistic programming model exactly like the distribution it wraps.
+- Wrappers nest and unwrap cleanly, so a pipeline built from several small changes stays inspectable and reversible rather than collapsing into one opaque function.
+- Weighting a likelihood is a one-line wrapper instead of an ad hoc `n * logpdf(...)` term.
+- Hazard-scale changes, such as an intervention that shifts risk, have no Distributions.jl counterpart and are given here in closed form.
+- Thinning makes a law defective, so an ascertainment probability is part of the distribution rather than a factor applied afterwards.
+- The same wrappers apply across ComposedDistributions.jl chains and ConvolvedDistributions.jl distribution convolutions, so a delay modified once carries that change through the rest of the pipeline.
 
 ## Getting started
 
@@ -104,19 +99,20 @@ our home for epidemiological modelling questions.
 Please use [GitHub issues](https://github.com/EpiAware/ModifiedDistributions.jl/issues)
 for bug reports and feature requests only.
 
+<!-- standard-sections:start -->
+<!-- MANAGED by EpiAwarePackageTools.scaffold — do not edit between the
+     markers. These standard sections are re-rendered on every update;
+     edit the package-owned sections outside them, or CITATION.cff. -->
+
 ## Contributing
 
-We welcome contributions and new contributors! This package follows [ColPrac](https://github.com/SciML/ColPrac) and is formatted with [Runic](https://github.com/fredrikekre/Runic.jl).
+We welcome contributions and new contributors! Please open an issue or pull request on [GitHub](https://github.com/EpiAware/ModifiedDistributions.jl). This package follows [ColPrac](https://github.com/SciML/ColPrac) and is formatted with [Runic](https://github.com/fredrikekre/Runic.jl).
 
-## Supporting and citing
+## How to cite
 
-If you would like to support ModifiedDistributions, please star the repository — such metrics help secure future funding.
-
-If you use ModifiedDistributions in your work, please cite it.
-Citation metadata lives in [`CITATION.cff`](https://github.com/EpiAware/ModifiedDistributions.jl/blob/main/CITATION.cff),
-which GitHub renders as a "Cite this repository" button on the repository page.
-A version-specific DOI is minted with the first Zenodo release.
+If you use ModifiedDistributions in your work, please cite it. Citation metadata lives in [`CITATION.cff`](https://github.com/EpiAware/ModifiedDistributions.jl/blob/main/CITATION.cff), which GitHub renders as a "Cite this repository" button on the repository page.
 
 ## Code of conduct
 
 Please note that the ModifiedDistributions project is released with a [Contributor Code of Conduct](https://github.com/EpiAware/.github/blob/main/CODE_OF_CONDUCT.md). By contributing, you agree to abide by its terms.
+<!-- standard-sections:end -->

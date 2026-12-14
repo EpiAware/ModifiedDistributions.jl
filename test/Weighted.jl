@@ -693,7 +693,7 @@ end
     @test draw == rand(MersenneTwister(11), base)
 end
 
-@testitem "value support propagates through Weighted (#46)" begin
+@testitem "value support propagates through Weighted" begin
     using ModifiedDistributions, Distributions
     using Distributions: value_support
 

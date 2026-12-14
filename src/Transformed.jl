@@ -358,11 +358,11 @@ function _apply_forward_ops(series, ops)
 end
 
 # ============================================================================
-# Declared and effective intensity (#106)
+# Declared and effective intensity
 # ============================================================================
 #
-# A `thin(d, p)` node's factor `p` already reads through `get_factor(get_op(d))`
-# (#61); `intensity` is a plain reader of the same declared factor under its
+# A `thin(d, p)` node's factor `p` already reads through `get_factor(get_op(d))`;
+# `intensity` is a plain reader of the same declared factor under its
 # own name, so "declared" is a first-class idea distinguishable from the
 # derived `effective_intensity` below. Reuses the existing `ThinOp` factor
 # rather than adding a second, parallel intensity concept on tree nodes.
