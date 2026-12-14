@@ -56,8 +56,8 @@ params, the scale, and the shift), the `weight` count/aggregated-data
 likelihood (scalar, `Product{Weighted}` vector, and observation-time weight
 forms), the `modify` hazard logpdf on both links (log and identity; gradient
 through the inner params and the effect), the `thin`/`cumulative`/generic
-`series_transform` forward transforms (transparent delegation to the inner
-logpdf), a nested `weight`-over-`affine` stack (gradients through both
+`series_transform` forward transforms (`thin` scales the inner logpdf by its
+probability; the others delegate to it), a nested `weight`-over-`affine` stack (gradients through both
 wrappers at once), the `modify` discrete per-bin reporting-hazard logpdf
 (logit link, gradient through the effect vector), the `modify` numeric
 cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
@@ -181,7 +181,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # whole PMF -> hazard -> logit-effect -> PMF map (`reporting_hazard.jl`)
     # is AD-safe vector arithmetic, so the gradient flows through the per-bin
     # effect vector θ. The base PMF is inactive `Constant` data. Mirrors
-    # `test/Modified.jl`'s ad hoc ForwardDiff-only check (#100).
+    # `test/Modified.jl`'s ad hoc ForwardDiff-only check.
     disc_base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
     obs_disc = [0.0, 1.0, 2.0, 3.0, 4.0]
     _push!(
@@ -268,10 +268,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [0.5], ()
     )
 
-    # Transformed thin logpdf: the forward op is transparent to `logpdf`, so
-    # the gradient flows through the inner delay params only. The thin factor
-    # is data (a literal), not a differentiated parameter, since `thin`
-    # validates p ∈ [0, 1].
+    # Transformed thin logpdf: a thinned law is defective, so its `logpdf` is
+    # `log(p) + logpdf(inner)` and the gradient flows through the inner delay
+    # params. The thin factor is data (a literal), not a differentiated
+    # parameter, since `thin` validates p ∈ [0, 1].
     _push!(
         "Transformed thin LogNormal logpdf",
         (

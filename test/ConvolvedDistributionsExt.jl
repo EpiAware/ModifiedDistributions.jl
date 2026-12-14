@@ -19,7 +19,7 @@
         th = thin(d, 0.5)
         @test th isa ModifiedDistributions.Transformed
         @test get_dist(th) === d
-        @test logpdf(th, x) == logpdf(d, x)
+        @test logpdf(th, x) ≈ log(0.5) + logpdf(d, x)
     end
 end
 
@@ -58,9 +58,7 @@ end
 
 @testitem "Convolved extension: primal_distribution per modifier" begin
     using Distributions
-    # Load ConvolvedDistributions so the extension (triggered by both
-    # ConvolvedDistributions and EpiAwareADTools) is present; the AD-safe
-    # hook family the extension extends now lives in EpiAwareADTools (#137).
+    # The AD-safe hook family the wrappers extend lives in EpiAwareADTools.
     using ConvolvedDistributions
     using EpiAwareADTools: primal_distribution
     using ModifiedDistributions: Affine, Modified
@@ -110,9 +108,8 @@ end
 
 @testitem "Convolved extension: AD-safe survival family for Modified" begin
     using Distributions
-    # The extension (triggered by both ConvolvedDistributions and
-    # EpiAwareADTools) adds the `*_ad_safe` methods for `Modified`; the hook
-    # family itself now lives in EpiAwareADTools (#137).
+    # The `*_ad_safe` methods for `Modified` extend the hook family that lives
+    # in EpiAwareADTools.
     using ConvolvedDistributions
     using EpiAwareADTools: cdf_ad_safe, ccdf_ad_safe,
         logcdf_ad_safe, logccdf_ad_safe

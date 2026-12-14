@@ -42,7 +42,7 @@
     # thin: the observed total is the wrapped distribution.
     th = thin(seq, 0.5)
     @test get_dist(th) isa typeof(obs)
-    @test logpdf(th, x) ≈ logpdf(obs, x)
+    @test logpdf(th, x) ≈ log(0.5) + logpdf(obs, x)
 
     # nothing threads through unchanged, mirroring the univariate forms.
     @test weight(seq, nothing) === seq
@@ -60,12 +60,14 @@ end
     obs = observed_distribution(seq)
     x = 3.0
 
-    # thin / cumulative / series_transform stay transparent to logpdf of the observed
-    # total and carry their ops for a downstream series.
+    # thin makes the observed total defective (mass 0.3, the log-density gains
+    # log 0.3); cumulative / series_transform stay transparent to logpdf. All carry
+    # their ops for a downstream series.
     th = thin(seq, 0.3)
     @test th isa ModifiedDistributions.Transformed
     @test th.op isa ModifiedDistributions.ThinOp
-    @test logpdf(th, x) ≈ logpdf(obs, x)
+    @test logpdf(th, x) ≈ log(0.3) + logpdf(obs, x)
+    @test occurrence_probability(th) ≈ 0.3
     @test_throws ArgumentError thin(seq, 1.5)
 
     cu = cumulative(seq)
@@ -99,7 +101,7 @@ end
 
     th = thin(r, 0.5)
     @test get_dist(th) === r
-    @test logpdf(th, x) == logpdf(r, x)
+    @test logpdf(th, x) ≈ log(0.5) + logpdf(r, x)
 end
 
 @testitem "Composed extension: modify collapses a Sequential chain" begin
@@ -455,7 +457,7 @@ end
     @test compose(composed_to_table(wtree)) == wtree
 end
 
-@testitem "Modified extension: registered with CD's generated codec (#189)" begin
+@testitem "Modified extension: registered with CD's generated codec" begin
     using Distributions
     using ComposedDistributions: unflatten, flatten, flat_dimension, reconstruct,
         uncertain, update, event, compose, free_leaf
@@ -516,8 +518,7 @@ end
     @test free_leaf(event(md_rebuilt, :onset)) == Gamma(3.0, 1.0)
 
     # Transformed carrying a ThinOp: the ONE case that owns an extra
-    # parameter of its own (the `#188` scenario this registration fixes) --
-    # two estimated parameters (alpha, thin), not one.
+    # parameter of its own -- two estimated parameters (alpha, thin), not one.
     th_tree = compose(
         (
             onset = uncertain(
@@ -598,7 +599,7 @@ end
 ] begin
     using Distributions
     using ComposedDistributions
-    # CD#243: `update` is `public`, not exported, so reach it explicitly.
+    # `update` is `public`, not exported, so reach it explicitly.
     using ComposedDistributions: update
     using ModifiedDistributions
     using ModifiedDistributions: thin, affine, get_dist
@@ -638,7 +639,7 @@ end
 @testitem "Modified extension: uncertain specs seen through a modifier" begin
     using Distributions, Random
     using ComposedDistributions
-    # CD#243: `update` is `public`, not exported, so reach it explicitly.
+    # `update` is `public`, not exported, so reach it explicitly.
     using ComposedDistributions: update
     using ModifiedDistributions: affine, modify
 
@@ -804,7 +805,7 @@ end
     @test has_uncertain(md)
 end
 
-@testitem "Modified extension: Modified leaf moment is MD#44-blocked" begin
+@testitem "Modified extension: Modified leaf moment is not analytic" begin
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: modify
@@ -812,11 +813,10 @@ end
     md = modify(LogNormal(0.5, 0.4), -log(2.0); link = log)
     seq = Sequential(md, Gamma(3.0, 1.0))
 
-    # A Modified has no analytic mean/var yet (blocked on
-    # ModifiedDistributions#44's numeric cumulative-hazard path). The ext
-    # errors informatively rather than silently returning the UNMODIFIED
-    # free-leaf moment (which peeling to `mean(free_leaf(md))` would give).
-    # Revisit this contract once #44 lands a numeric moment.
+    # A Modified has no analytic mean/var (the modified moment needs numeric
+    # cumulative-hazard integration). The ext errors informatively rather than
+    # silently returning the UNMODIFIED free-leaf moment (which peeling to
+    # `mean(free_leaf(md))` would give).
     @test_throws ArgumentError mean(seq)
     @test_throws ArgumentError var(seq)
 
@@ -951,7 +951,7 @@ end
     using ConvolvedDistributions: convolved, Convolved
     using ModifiedDistributions: affine, weight, thin
 
-    # ModifiedDistributions#40: a Modified-wrapped chain step must participate
+    # A Modified-wrapped chain step must participate
     # in the observed-total collapse, not be silently dropped. Each modifier
     # family (affine / weight / thin) wraps the first step of a Sequential;
     # the chain lowers through observed_distribution identically to the
@@ -984,12 +984,12 @@ end
 ] begin
     using Distributions, Random
     using ComposedDistributions
-    # CD#243: `update` is `public`, not exported, so reach it explicitly.
+    # `update` is `public`, not exported, so reach it explicitly.
     using ComposedDistributions: update
     using ModifiedDistributions: thin, get_dist
     import ComposedDistributions: extra_leaf_params
 
-    # The BoundsError crux (#170): a thinned leaf carries an extra `:thin`
+    # The BoundsError crux: a thinned leaf carries an extra `:thin`
     # parameter appended after its native params, but `params(free_leaf(leaf))`
     # holds only the native values. A round-trip that re-pins or draws a
     # NATIVE parameter without supplying `:thin` must fall its `:thin` slot
@@ -1010,7 +1010,12 @@ end
     # The marginal `rand` draws the spec'd native param and rebuilds the leaf,
     # keeping `:thin`: exercises `_uncertain_leaf`.
     tree = compose((cases = u,))
-    @test all(isfinite, values(rand(Xoshiro(1), tree)))
+    # (A thinned leaf is defective, so its draw can be `missing`; a unit factor
+    # keeps the tree draw finite while exercising the same rebuild.)
+    u1 = uncertain(
+        thin(Gamma(2.0, 1.0), 1.0); alpha = LogNormal(log(2.0), 0.2), theta = 1.5
+    )
+    @test all(isfinite, values(rand(Xoshiro(1), compose((cases = u1,)))))
 
     # `update` in merge mode (a distribution value) re-pins one native param
     # and makes another uncertain while `:thin` is untouched: exercises
@@ -1028,7 +1033,7 @@ end
     @test get_dist(cleaf) == Gamma(2.0, 1.0)
 end
 
-@testitem "effective_intensity: Resolve scales by its declared branch probability (#106)" begin
+@testitem "effective_intensity: Resolve scales by its declared branch probability" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -1050,7 +1055,7 @@ end
     @test_throws ArgumentError effective_intensity(withnone, (:none,))
 end
 
-@testitem "effective_intensity: Compete scales by the hazard-derived winning probability (#106)" begin
+@testitem "effective_intensity: Compete scales by the hazard-derived winning probability" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
     using Distributions: probs
@@ -1067,7 +1072,7 @@ end
     @test effective_intensity(tree, (:death,)) < 0.5
 end
 
-@testitem "effective_intensity: Sequential/Parallel/Choose pass through with no discount (#106)" begin
+@testitem "effective_intensity: Sequential/Parallel/Choose pass through with no discount" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -1086,7 +1091,7 @@ end
     @test effective_intensity(ch, (:index,)) ≈ 0.4
 end
 
-@testitem "effective_intensity: nested tree multiplies reach down the path (#106)" begin
+@testitem "effective_intensity: nested tree multiplies reach down the path" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 

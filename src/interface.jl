@@ -2,9 +2,8 @@
 #
 # The modifier family shares one supertype (concrete types subtype the
 # abstract; shared behaviour and the documented interface contract hang off
-# it), ported from CensoredDistributions' integration/composed-stack
-# `src/interface.jl` so the planned migration of its modifier leaves here
-# (CensoredDistributions#343) is a straight swap.
+# it), mirroring CensoredDistributions' modifier hierarchy so a later move of
+# its modifier leaves here is a straight swap.
 #
 # The abstract is parametric on variate form `F` (`Univariate` today) so it
 # preserves `Distribution{F, S}` — and so the `UnivariateDistribution{S}`
@@ -15,7 +14,7 @@
 Supertype of the single-base modifier leaves that wrap one inner distribution
 and modify it: [`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
 [`Modified`](@ref). CensoredDistributions' `TimeChange` and `Shared` leaves
-stay upstream until the migration (CensoredDistributions#343) lands.
+stay upstream.
 Parametric on variate form for symmetry with the upstream hierarchy.
 
 Required methods a concrete subtype implements (the leaf interface):
@@ -96,8 +95,8 @@ _modified_inner(d::AbstractModifiedDistribution) = d.dist
 
 # Default one-line show for a modifier leaf: `Name(inner)`. Concrete subtypes
 # with their own `show` (`Modified`) override it; the transform leaves
-# (`Affine`, `Transformed`, `Weighted`) use this and so no longer fall back
-# to the bare Distributions default. More specific than the concrete
+# (`Affine`, `Transformed`, `Weighted`) use this rather than the bare
+# Distributions default. More specific than the concrete
 # subtypes' own `show` and than `Distributions`' `show(::IO, ::Distribution)`,
 # so no ambiguity.
 function Base.show(io::IO, d::AbstractModifiedDistribution)
@@ -113,7 +112,7 @@ end
 # shared work across a batch of observations, e.g. a convolved
 # distribution's single-solve batched quadrature. The `logpdf` case defers
 # to `_has_batched_method` (the single batched-evaluation trait; the
-# legacy `_has_batched_logpdf` in Weighted.jl aliases it), which a package
+# `_has_batched_logpdf` in Weighted.jl aliases it), which a package
 # already opts into for the Product{Weighted} fast path.
 _has_batched_method(f, dist) = false
 

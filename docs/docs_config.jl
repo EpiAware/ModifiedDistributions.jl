@@ -107,8 +107,7 @@ const INDEX_STRIP_SECTIONS = String[]
 # to the `benchmarks` flag the package was scaffolded with; `false` drops the
 # page and `make.jl` also omits its `pages.jl` nav entry.
 #
-# Re-enabled (#65): the `benchmarks` branch now carries a single-table
-# `history/table.md` (`benchmark-history.yaml` emits `--mode time`), so the
-# empty-`###`-heading crash is gone and the page renders the kit's overall
-# summary table + trend plot (the latter via the `Plots` docs dep, #64).
+# The `benchmarks` branch carries a single-table `history/table.md`
+# (`benchmark-history.yaml` emits `--mode time`), so the page renders the kit's
+# overall summary table and trend plot (the latter via the `Plots` docs dep).
 const BENCHMARK_PAGE = true

@@ -36,13 +36,13 @@
     @test logpdf(g, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
 end
 
-@testitem "forward transforms are transparent to logpdf/cdf" setup = [
+@testitem "cumulative and series_transform are transparent to logpdf/cdf" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions
 
     inner = base_dist()
-    for d in (thin(inner, 0.3), cumulative(inner))
+    for d in (cumulative(inner), series_transform(inner, s -> 0.5 .* s))
         for x in [0.5, 1.0, 2.0, 4.0]
             @test logpdf(d, x) == logpdf(inner, x)
             @test pdf(d, x) == pdf(inner, x)
@@ -63,13 +63,66 @@ end
     end
 end
 
+@testitem "thin is a defective law" setup = [BaseDistFixture] begin
+    using ModifiedDistributions, Distributions, Random
+
+    inner = base_dist()
+    p = 0.3
+    d = thin(inner, p)
+
+    # The mass is the thinning probability, and the cdf tops out there.
+    @test occurrence_probability(d) == p
+    @test is_defective(d)
+    @test cdf(d, Inf) == p
+    @test !is_defective(thin(inner, 1.0))
+
+    # The density and cdf scale by p; the survival is 1 - p F.
+    for x in [0.5, 1.0, 2.0, 4.0]
+        @test pdf(d, x) ≈ p * pdf(inner, x)
+        @test logpdf(d, x) ≈ log(p) + logpdf(inner, x)
+        @test cdf(d, x) ≈ p * cdf(inner, x)
+        @test logcdf(d, x) ≈ log(p) + logcdf(inner, x)
+        @test ccdf(d, x) ≈ 1 - p * cdf(inner, x)
+        @test logccdf(d, x) ≈ log(1 - p * cdf(inner, x))
+    end
+    xs = [0.5, 2.0, 4.0]
+    @test cdf(d, xs) ≈ p .* cdf.(inner, xs)
+    @test logpdf(d, xs) ≈ log(p) .+ logpdf.(inner, xs)
+    @test ccdf(d, xs) ≈ 1 .- p .* cdf.(inner, xs)
+
+    # The quantile exists up to the mass and is the inner quantile of q / p.
+    @test quantile(d, 0.1) ≈ quantile(inner, 0.1 / p)
+    @test_throws DomainError quantile(d, 0.5)
+    for lp in (-0.05, -0.2)
+        @test logccdf(d, invlogccdf(d, lp)) ≈ lp
+    end
+    @test_throws DomainError invlogccdf(d, log1p(-p))
+    @test invlogccdf(thin(inner, 1.0), -1.0) == invlogccdf(inner, -1.0)
+
+    # A draw is missing with probability 1 - p, so a batch holds missing.
+    xs = rand(MersenneTwister(1), d, 20_000)
+    @test eltype(xs) == Union{Missing, Float64}
+    @test count(ismissing, xs) / length(xs) ≈ 1 - p atol = 0.02
+    @test all(isfinite, skipmissing(xs))
+    @test rand(MersenneTwister(1), thin(inner, 1.0), 3) isa Vector{Float64}
+
+    # Nested thins multiply, and thin of a defective law multiplies its mass.
+    @test occurrence_probability(thin(thin(inner, 0.5), 0.4)) ≈ 0.2
+    gated = gate(inner, 1.0, 5.0)
+    @test occurrence_probability(thin(gated, 0.5)) ≈ 0.5 * occurrence_probability(gated)
+
+    # The statistics are those of the event given that it occurs.
+    @test mean(d) == mean(inner)
+    @test minimum(d) == minimum(inner)
+end
+
 @testitem "forward transforms delegate sampling" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions, Random
 
     inner = base_dist()
-    d = thin(inner, 0.3)
+    d = cumulative(inner)
 
     # sampler delegates to the inner distribution's sampler, so draws match
     # the inner distribution's draws for the same seed.
@@ -203,7 +256,7 @@ end
     @test draw > 0
 end
 
-@testitem "value support propagates through Transformed (#46)" setup = [
+@testitem "value support propagates through Transformed" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions
@@ -230,7 +283,7 @@ end
     @test value_support(typeof(nested)) === Continuous
 end
 
-@testitem "intensity reads a thin node's declared factor (#106)" begin
+@testitem "intensity reads a thin node's declared factor" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
@@ -255,7 +308,7 @@ end
     )
 end
 
-@testitem "effective_intensity base case: an empty path reads the node itself (#106)" begin
+@testitem "effective_intensity base case: an empty path reads the node itself" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
