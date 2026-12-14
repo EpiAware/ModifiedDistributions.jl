@@ -13,7 +13,7 @@ __precompile__(false)
 
 using ModifiedDistributions
 using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
-    cdf, logccdf, logpdf
+    ccdf, cdf, logccdf, logcdf, logpdf, quantile, invlogccdf
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -459,6 +459,90 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 1.5, 3.0], (Constant(3.0),)
     )
 
+    # Distribution-function and quantile coverage. Each wrapper's cdf family
+    # and inverse paths, differentiated through the inner params, the
+    # wrapper's own parameters and the effect.
+    q_eval = 0.6
+    for (nm, fn) in (
+            ("cdf", cdf), ("logcdf", logcdf), ("ccdf", ccdf), ("logccdf", logccdf),
+        )
+        _push!(
+            "Modified LogNormal log-link $(nm)",
+            (θ, x_eval) -> fn(modify(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+            [1.0, 0.5, 0.4], (Constant(2.2),)
+        )
+        _push!(
+            "Modified LogNormal identity-link $(nm)",
+            (θ, x_eval) -> fn(
+                modify(LogNormal(θ[1], θ[2]), exp(θ[3]); link = identity), x_eval
+            ),
+            [1.0, 0.5, -0.9], (Constant(2.2),)
+        )
+        _push!(
+            "Affine LogNormal $(nm)",
+            (θ, x_eval) -> fn(
+                affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]), x_eval
+            ),
+            [1.0, 0.5, 2.0, 1.0], (Constant(6.0),)
+        )
+        _push!(
+            "Weighted LogNormal $(nm)",
+            (θ, x_eval) -> fn(weight(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+            [1.0, 0.5, 3.0], (Constant(2.2),)
+        )
+    end
+    _push!(
+        "Modified LogNormal log-link quantile",
+        (θ, q) -> quantile(modify(LogNormal(θ[1], θ[2]), θ[3]), q),
+        [1.0, 0.5, 0.4], (Constant(q_eval),)
+    )
+    _push!(
+        "Modified LogNormal log-link invlogccdf",
+        (θ, lq) -> invlogccdf(modify(LogNormal(θ[1], θ[2]), θ[3]), lq),
+        [1.0, 0.5, 0.4], (Constant(log(1 - q_eval)),)
+    )
+    _push!(
+        "Affine LogNormal quantile",
+        (θ, q) -> quantile(
+            affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]), q
+        ),
+        [1.0, 0.5, 2.0, 1.0], (Constant(q_eval),)
+    )
+
+    # Piecewise-constant hazard multipliers (`gate`): gradient through the
+    # inner params, with the breaks held fixed.
+    _push!(
+        "Modified gate LogNormal logpdf",
+        (θ, x_eval) -> logpdf(gate(LogNormal(θ[1], θ[2]), 1.0, 4.0), x_eval),
+        [1.0, 0.5], (Constant(2.2),)
+    )
+    _push!(
+        "Modified gate LogNormal cdf",
+        (θ, x_eval) -> cdf(gate(LogNormal(θ[1], θ[2]), 1.0, 4.0), x_eval),
+        [1.0, 0.5], (Constant(2.2),)
+    )
+    _push!(
+        "Modified piecewise_effect LogNormal logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(
+                LogNormal(θ[1], θ[2]),
+                piecewise_effect(;
+                    breaks = [1.0, 3.0], multipliers = [0.5, θ[3], 0.2]
+                );
+                link = log
+            ), x_eval
+        ),
+        [1.0, 0.5, 1.5], (Constant(2.2),)
+    )
+
+    # Discrete per-bin reporting hazard: cdf path.
+    _push!(
+        "Modified discrete logit-link per-bin cdf",
+        (θ, base, x_eval) -> cdf(modify(base, θ; link = :logit), x_eval),
+        [0.1, 0.2, -0.1, 0.3, 0.0],
+        (Constant(disc_base), Constant(2.0))
+    )
+
     return out
 end
 
@@ -474,6 +558,10 @@ function backends()
         (
             name = "ReverseDiff (tape)",
             backend = AutoReverseDiff(compile = false),
+        ),
+        (
+            name = "ReverseDiff (compiled)",
+            backend = AutoReverseDiff(compile = true),
         ),
         (
             name = "Mooncake reverse",
