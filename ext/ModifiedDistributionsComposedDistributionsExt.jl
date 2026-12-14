@@ -15,7 +15,8 @@
 #    modifier wraps each endpoint and the result is a `Parallel` of the
 #    modified branches with the branch names preserved.
 #
-# 2. A modified leaf (`Affine` / `Weighted` / `Transformed` / `Modified`)
+# 2. A modified leaf (`Affine` / `Weighted` / `Transformed` / `Modified` /
+#    `TimeThinned`)
 #    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
 #    forward op, hazard effect)
 #    is fixed structure, not a free parameter, so it is a leaf-wrapper layer:
@@ -56,7 +57,7 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
     effective_intensity, intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
-    ThinOp, get_scale, get_shift, get_weight, get_effect,
+    TimeThinned, ThinOp, get_prob, get_scale, get_shift, get_weight, get_effect,
     get_link, get_op, get_factor
 import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
     branch_logdensity,
@@ -168,7 +169,7 @@ modify(d::Parallel, ::Nothing) = d
 # one peel is all the read-through hooks (`free_leaf`, `uncertain_specs`,
 # `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
 # need.
-const _ModifierLeaf = Union{Affine, Weighted, Transformed, Modified}
+const _ModifierLeaf = Union{Affine, Weighted, Transformed, Modified, TimeThinned}
 
 inner_dist(d::_ModifierLeaf) = get_dist(d)
 
@@ -193,6 +194,10 @@ function rewrap_leaf(d::Modified, inner)
     )
 end
 
+function rewrap_leaf(d::TimeThinned, inner)
+    return TimeThinned(rewrap_leaf(get_dist(d), inner), get_prob(d))
+end
+
 # --- node_attributes / from_table: the table round trip ---------------------
 #
 # Each modifier's fixed structure is one `:attribute` row per field, and
@@ -205,6 +210,7 @@ node_attributes(d::Affine) = (; scale = get_scale(d), shift = get_shift(d))
 node_attributes(d::Weighted) = (; weight = get_weight(d))
 node_attributes(d::Transformed) = (; op = get_op(d))
 node_attributes(d::Modified) = (; effect = get_effect(d), link = get_link(d))
+node_attributes(d::TimeThinned) = (; prob = get_prob(d))
 
 function from_table(::Type{<:Affine}, inner, attrs::NamedTuple)
     return affine(inner; scale = attrs.scale, shift = attrs.shift)
@@ -217,6 +223,9 @@ function from_table(::Type{<:Transformed}, inner, attrs::NamedTuple)
 end
 function from_table(::Type{<:Modified}, inner, attrs::NamedTuple)
     return modify(inner, attrs.effect; link = attrs.link)
+end
+function from_table(::Type{<:TimeThinned}, inner, attrs::NamedTuple)
+    return TimeThinned(inner, attrs.prob)
 end
 
 # --- overall moments: use the modifier's own moment, not the free leaf's -----
@@ -259,6 +268,30 @@ function leaf_var(d::Modified)
     )
 end
 
+# A time-thinned law is defective, and its mass and conditional moments are
+# integrals of the detection probability, so the free leaf's moment would
+# silently describe the unthinned delay. Error informatively, as for `Modified`.
+function leaf_mean(d::TimeThinned)
+    throw(
+        ArgumentError(
+            "a time-thinned (`TimeThinned`) leaf has no analytic mean; its " *
+                "moments are integrals of the detection probability. Draw the " *
+                "marginal with `rand` for a Monte-Carlo moment, or exclude the " *
+                "thinned step."
+        )
+    )
+end
+function leaf_var(d::TimeThinned)
+    throw(
+        ArgumentError(
+            "a time-thinned (`TimeThinned`) leaf has no analytic variance; its " *
+                "moments are integrals of the detection probability. Draw the " *
+                "marginal with `rand` for a Monte-Carlo moment, or exclude the " *
+                "thinned step."
+        )
+    )
+end
+
 # --- extra_leaf_params / set_extra_leaf_params: the thin factor -------------
 #
 # `thin(d, p)` (a `Transformed` carrying a `ThinOp`) is NOT fixed structure:
@@ -293,6 +326,7 @@ set_extra_leaf_params(d::Affine, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Weighted, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Modified, ::NamedTuple{()}) = d
 set_extra_leaf_params(d::Transformed, ::NamedTuple{()}) = d
+set_extra_leaf_params(d::TimeThinned, ::NamedTuple{()}) = d
 
 function set_extra_leaf_params(d::Affine, vals::NamedTuple)
     return affine(
@@ -308,6 +342,9 @@ function set_extra_leaf_params(d::Modified, vals::NamedTuple)
         set_extra_leaf_params(get_dist(d), vals),
         get_effect(d); link = get_link(d)
     )
+end
+function set_extra_leaf_params(d::TimeThinned, vals::NamedTuple)
+    return TimeThinned(set_extra_leaf_params(get_dist(d), vals), get_prob(d))
 end
 function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
     op = get_op(d)
@@ -340,6 +377,10 @@ function branch_logdensity(d::Affine{<:Any, <:Real, Discrete}, t::Real)
     return branch_logdensity(get_dist(d), (t - get_shift(d)) / get_scale(d))
 end
 branch_logdensity(d::Transformed, t::Real) = branch_logdensity(get_dist(d), t)
+# A time-thinned branch carries its detection probability at the event time.
+function branch_logdensity(d::TimeThinned, t::Real)
+    return log(get_prob(d)(t)) + branch_logdensity(get_dist(d), t)
+end
 # A thinned branch is a defective law: its model density carries the thinning
 # probability, unlike a likelihood weight.
 function branch_logdensity(d::Transformed{<:Any, <:ThinOp}, t::Real)
@@ -364,6 +405,9 @@ function instantiate(d::Weighted, ctx::AbstractContext)
 end
 function instantiate(d::Transformed, ctx::AbstractContext)
     return Transformed(instantiate(get_dist(d), ctx), get_op(d))
+end
+function instantiate(d::TimeThinned, ctx::AbstractContext)
+    return TimeThinned(instantiate(get_dist(d), ctx), get_prob(d))
 end
 function instantiate(d::Modified, ctx::AbstractContext)
     return modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))

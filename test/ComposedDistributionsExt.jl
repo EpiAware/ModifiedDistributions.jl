@@ -1081,3 +1081,45 @@ end
         tree, (:admit_outcome, :nope)
     )
 end
+
+@testitem "Modified extension: a time-thinned leaf inside a composed tree" begin
+    using Distributions
+    using ComposedDistributions
+    using ComposedDistributions: node_attributes, from_table, branch_logdensity
+    using ModifiedDistributions
+    using ModifiedDistributions: thin, affine, TimeThinned, get_dist, get_prob
+    using QuadGK
+
+    p(t) = 0.9 * exp(-0.1 * t)
+    inner = LogNormal(1.0, 0.5)
+    td = thin(inner, p)
+    @test td isa TimeThinned
+
+    # One peel reaches the free delay, and a rewrap rebuilds around a new one.
+    @test ComposedDistributions.inner_dist(td) === inner
+    @test ComposedDistributions.free_leaf(td) == inner
+    new_inner = LogNormal(1.5, 0.4)
+    rw = ComposedDistributions.rewrap_leaf(td, new_inner)
+    @test rw isa TimeThinned
+    @test get_dist(rw) == new_inner
+    @test get_prob(rw) === p
+    @test ComposedDistributions.extra_leaf_params(td) == (;)
+    @test ComposedDistributions.set_extra_leaf_params(td, (;)) === td
+
+    # The detection probability is fixed structure, carried through the table.
+    @test node_attributes(td) == (; prob = p)
+    @test from_table(TimeThinned, new_inner, node_attributes(td)) == rw
+    tree = compose((cases = td, delay = Gamma(2.0, 1.0)))
+    tbl = composed_to_table(tree)
+    @test compose(tbl) == tree
+    atree = compose((cases = affine(td; scale = 2.0),))
+    @test compose(composed_to_table(atree)) == atree
+
+    # A branch's model density carries the detection probability.
+    @test branch_logdensity(td, 2.0) ≈ log(p(2.0)) + logpdf(inner, 2.0)
+
+    # Its moments are integrals of the probability, so a chain with one has none.
+    @test_throws ArgumentError mean(Sequential(td, Gamma(3.0, 1.0)))
+    @test_throws ArgumentError var(Sequential(td, Gamma(3.0, 1.0)))
+    @test logpdf(Sequential(td, Gamma(3.0, 1.0)), [1.5, 2.0]) isa Real
+end
