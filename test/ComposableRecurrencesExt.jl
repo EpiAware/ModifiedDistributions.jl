@@ -66,28 +66,15 @@ end
     @test_throws ArgumentError delay_masses(affine(cumulative(g); scale = 2.0), 5)
 end
 
-@testitem "ComposableRecurrences: a thin leaf inside Convolution, with ForwardDiff" begin
+@testitem "ComposableRecurrences: a thin leaf inside Convolution" begin
     using ModifiedDistributions, Distributions
     using ComposableRecurrences, CensoredDistributions
-    import ForwardDiff
     using ComposableRecurrences: Convolution
 
     x = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0, 1.0]
     c = Convolution(thin(Gamma(2.0, 1.0), 0.5); lags = 5)
     c_full = Convolution(Gamma(2.0, 1.0); lags = 5)
     @test c(x) ≈ 0.5 .* c_full(x)
-
-    f = θ -> sum(Convolution(thin(Gamma(θ[1], θ[2]), θ[3]); lags = 5)(x))
-    θ0 = [2.0, 1.0, 0.5]
-    g = ForwardDiff.gradient(f, θ0)
-    @test all(isfinite, g)
-    h = 1.0e-6
-    fd = map(eachindex(θ0)) do i
-        e = zeros(length(θ0))
-        e[i] = h
-        (f(θ0 .+ e) - f(θ0 .- e)) / (2h)
-    end
-    @test g ≈ fd rtol = 1.0e-4
 end
 
 @testitem "ComposableRecurrences: discrete wrappers, Recurrence and ambiguity" begin
@@ -210,8 +197,7 @@ end
     # use. Each name must resolve to the ConvolvedDistributions generic.
     @test occurrence_probability(Normal(0, 1)) == 1.0
     @test get_dist(Normal(0, 1)) isa Normal
-    @test get_dist_recursive(affine(Normal(0, 1); scale = 2.0)) isa Normal
-    for name in (:occurrence_probability, :get_dist, :get_dist_recursive)
+    for name in (:occurrence_probability, :get_dist)
         generic = getproperty(ConvolvedDistributions, name)
         @test getproperty(ModifiedDistributions, name) === generic
         for mod in (ComposedDistributions, CensoredDistributions)
@@ -225,14 +211,16 @@ end
     using ComposableRecurrences, CensoredDistributions
     using ComposableRecurrences: delay_masses
 
-    # An interval-censored law has its own `delay_masses` and a value support
-    # that is neither continuous nor discrete; a thin over it scales those.
+    # An interval-censored law is discrete and has its own `delay_masses`; a
+    # thin over it scales those.
     ic = interval_censored(Gamma(2.0, 1.0), 1.0)
-    @test delay_masses(thin(ic, 0.5), 6) ≈ 0.5 .* delay_masses(ic, 6)
-    @test delay_masses(thin(thin(ic, 0.5), 0.4), 6) ≈ 0.2 .* delay_masses(ic, 6)
+    m = delay_masses(ic, 6)
+    @test delay_masses(thin(ic, 0.5), 6) ≈ 0.5 .* m
+    @test delay_masses(thin(thin(ic, 0.5), 0.4), 6) ≈ 0.2 .* m
 
-    # Other wrappers over such a law have no generic masses and say so.
-    @test_throws ArgumentError delay_masses(affine(ic; scale = 2.0), 6)
+    # An affine map by 2 keeps each bin's mass and moves it to every second lag.
+    @test delay_masses(affine(ic; scale = 2.0), 6) ≈
+        [m[1], 0.0, m[2], 0.0, m[3], 0.0]
 end
 
 @testitem "A likelihood weight does not change a race or a mixture (branch_logdensity)" begin

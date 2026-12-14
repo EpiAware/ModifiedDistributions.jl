@@ -12,12 +12,14 @@ module ADFixtures
 __precompile__(false)
 
 using ModifiedDistributions
-using Distributions: DiscreteNonParametric, Gamma, LogNormal, Uniform,
-    ccdf, cdf, logccdf, logcdf, logpdf, quantile, invlogccdf
+import Distributions
+using Distributions: DiscreteNonParametric, Exponential, Gamma, LogNormal,
+    Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf, pdf,
+    quantile
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
-using ComposedDistributions: sequential
+using ComposedDistributions: event, sequential
 # ConvolvedDistributions is a dependency of ModifiedDistributions; its
 # AD-safe Modified survival and primal window reconstruction are exercised
 # below.
@@ -27,11 +29,67 @@ using CensoredDistributions: primary_censored, interval_censored
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
 # exercised below.
 using QuadGK: QuadGK
+# Loading SurvivalDistributions activates the package's hazard-family extension.
+using SurvivalDistributions: cumhazard, hazard, loghazard
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
     AutoMooncakeForward, AutoEnzyme
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Mooncake, Enzyme
+
+# Minimal duck-typed leaves (no `Distributions` supertype) matching
+# `Uniform(a, b)` and `Exponential(1 / rate)`: the modifiers differentiate
+# through leaves that only provide the scalar distribution functions.
+struct _DuckUniform{T <: Real}
+    a::T
+    b::T
+end
+Distributions.minimum(d::_DuckUniform) = d.a
+Distributions.maximum(d::_DuckUniform) = d.b
+Distributions.params(d::_DuckUniform) = (d.a, d.b)
+function Distributions.pdf(d::_DuckUniform, x::Real)
+    return (d.a <= x <= d.b) ? inv(d.b - d.a) : zero(float(x))
+end
+function Distributions.logpdf(d::_DuckUniform, x::Real)
+    return (d.a <= x <= d.b) ? -log(d.b - d.a) : oftype(float(x), -Inf)
+end
+function Distributions.cdf(d::_DuckUniform, x::Real)
+    x <= d.a && return zero(float(x))
+    x >= d.b && return one(float(x))
+    return (x - d.a) / (d.b - d.a)
+end
+Distributions.logcdf(d::_DuckUniform, x::Real) = log(Distributions.cdf(d, x))
+Distributions.ccdf(d::_DuckUniform, x::Real) = 1 - Distributions.cdf(d, x)
+Distributions.logccdf(d::_DuckUniform, x::Real) = log(Distributions.ccdf(d, x))
+function Distributions.quantile(d::_DuckUniform, q::Real)
+    return d.a + q * (d.b - d.a)
+end
+
+struct _DuckExp{T <: Real}
+    rate::T
+end
+Distributions.minimum(::_DuckExp) = 0.0
+Distributions.maximum(::_DuckExp) = Inf
+Distributions.params(d::_DuckExp) = (d.rate,)
+function Distributions.pdf(d::_DuckExp, x::Real)
+    return x >= 0 ? d.rate * exp(-d.rate * x) : zero(float(x))
+end
+function Distributions.logpdf(d::_DuckExp, x::Real)
+    return x >= 0 ? log(d.rate) - d.rate * x : oftype(float(x), -Inf)
+end
+function Distributions.cdf(d::_DuckExp, x::Real)
+    return x <= 0 ? zero(float(x)) : -expm1(-d.rate * x)
+end
+Distributions.logcdf(d::_DuckExp, x::Real) = log(Distributions.cdf(d, x))
+function Distributions.ccdf(d::_DuckExp, x::Real)
+    return x <= 0 ? one(float(x)) : exp(-d.rate * x)
+end
+function Distributions.logccdf(d::_DuckExp, x::Real)
+    return x <= 0 ? zero(float(x)) : -d.rate * x
+end
+function Distributions.quantile(d::_DuckExp, q::Real)
+    return -log1p(-q) / d.rate
+end
 
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios
@@ -541,6 +599,232 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (θ, base, x_eval) -> cdf(modify(base, θ; link = :logit), x_eval),
         [0.1, 0.2, -0.1, 0.3, 0.0],
         (Constant(disc_base), Constant(2.0))
+    )
+
+    # Gradient checks that previously lived as hand-rolled ForwardDiff
+    # testsets, now checked against the ForwardDiff reference on every backend.
+
+    # Negative additive effect: the clamped closed form, at each base's own
+    # 90th-percentile point (a fixed `x` can fall in a clamped-to-zero band).
+    x90_w = quantile(Weibull(2.0, 3.0), 0.9)
+    _push!(
+        "Modified Weibull identity-link negative additive logpdf",
+        (θ, x_eval) -> logpdf(modify(Weibull(2.0, 3.0), θ[1]; link = identity), x_eval),
+        [-0.3], (Constant(x90_w),)
+    )
+    _push!(
+        "Modified Weibull identity-link negative additive cdf",
+        (θ, x_eval) -> cdf(modify(Weibull(2.0, 3.0), θ[1]; link = identity), x_eval),
+        [-0.3], (Constant(x90_w),)
+    )
+    _push!(
+        "Modified LogNormal identity-link negative additive cdf",
+        (θ, x_eval) -> cdf(modify(LogNormal(1.5, 0.5), θ[1]; link = identity), x_eval),
+        [-0.3], (Constant(quantile(LogNormal(1.5, 0.5), 0.9)),)
+    )
+
+    # Clamped additive Gamma base parameters, closed form and quadrature.
+    obs_ga = [2.5, 3.5, 5.0, 6.5]
+    _push!(
+        "Modified clamped additive Gamma base and effect logpdf",
+        (θ, obs) -> sum(
+            x -> logpdf(modify(Gamma(θ[1], θ[2]), θ[3]; link = identity), x), obs
+        ),
+        [3.0, 1.0, -0.4], (Constant(obs_ga),)
+    )
+    _push!(
+        "Modified numeric quadrature clamped additive Gamma base and effect logpdf",
+        (θ, obs) -> sum(
+            x -> logpdf(modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
+            obs
+        ),
+        [3.0, 1.0, -0.4], (Constant(obs_ga),)
+    )
+    # A singular base hazard at the support minimum must not give `0 * Inf`.
+    _push!(
+        "Modified numeric quadrature clamped additive singular Gamma logccdf wrt x",
+        θ -> logccdf(modify(Gamma(0.5, 1.0), _ -> -0.1; link = identity), θ[1]),
+        [1.5], ()
+    )
+    _push!(
+        "Modified numeric quadrature clamped additive Gamma logccdf at the minimum",
+        θ -> logccdf(modify(Gamma(θ[1], 1.0), _ -> -0.1; link = identity), 0.0),
+        [0.5], ()
+    )
+
+    # The numeric path against base params and a callable proportional effect.
+    _push!(
+        "Modified numeric quadrature log-link Gamma logccdf",
+        (θ, x_eval) -> logccdf(modify(Gamma(2.0, 1.5), _ -> θ[1]; link = log), x_eval),
+        [0.3], (Constant(2.0),)
+    )
+    _push!(
+        "Modified numeric quadrature log-link LogNormal base logccdf",
+        (θ, x_eval) -> logccdf(modify(LogNormal(θ[1], 0.5), _ -> 0.3; link = log), x_eval),
+        [0.4], (Constant(2.0),)
+    )
+
+    # Piecewise effect: multipliers, a breakpoint, and the gate window.
+    _push!(
+        "Modified piecewise_effect Weibull multipliers logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(
+                Weibull(1.5, 2.0),
+                piecewise_effect(; breaks = [1.0, 3.0], multipliers = θ);
+                link = log
+            ), x_eval
+        ),
+        [1.0, 2.0, 0.5], (Constant(2.0),)
+    )
+    _push!(
+        "Modified piecewise_effect Weibull breakpoint logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(
+                Weibull(1.5, 2.0),
+                piecewise_effect(;
+                    breaks = [θ[1], 3.0], multipliers = [1.0, 2.0, 0.5]
+                );
+                link = log
+            ), x_eval
+        ),
+        [1.0], (Constant(2.0),)
+    )
+    _push!(
+        "Modified gate Weibull window occurrence_probability",
+        θ -> occurrence_probability(gate(Weibull(1.5, 2.0), θ[1], 3.0)),
+        [1.0], ()
+    )
+
+    # invlogccdf of a log-link law against the implicit-function derivative.
+    _push!(
+        "Modified Exponential log-link invlogccdf wrt effect",
+        (θ, lp) -> invlogccdf(modify(Exponential(2.0), θ[1]; link = log), lp),
+        [0.3], (Constant(-2.0),)
+    )
+
+    # Wrappers as a leaf, inside a convolved sum, and inside a composed chain.
+    for (label, wrap) in (
+            ("affine", g -> affine(g; scale = 1.5, shift = 0.5)),
+            ("weight", g -> weight(g, 2.0)),
+            ("thin", g -> thin(g, 0.7)),
+        )
+        _push!(
+            "$(label) Gamma leaf cdf",
+            (θ, x_eval) -> cdf(wrap(Gamma(θ[1], θ[2])), x_eval),
+            [2.0, 1.0], (Constant(3.0),)
+        )
+        _push!(
+            "Convolved $(label) Gamma+LogNormal cdf",
+            (θ, x_eval) -> cdf(
+                convolved(wrap(Gamma(θ[1], θ[2])), LogNormal(0.5, 0.4)), x_eval
+            ),
+            [2.0, 1.0], (Constant(6.0),)
+        )
+        _push!(
+            "Sequential $(label) Gamma step logpdf",
+            (θ, x_eval) -> logpdf(
+                sequential(
+                    :a => wrap(Gamma(θ[1], θ[2])), :b => LogNormal(0.5, 0.4)
+                ), x_eval
+            ),
+            [2.0, 1.0], (Constant([3.2, 1.1]),)
+        )
+        _push!(
+            "Sequential $(label) Gamma event cdf",
+            (θ, x_eval) -> cdf(
+                event(
+                    sequential(
+                        :a => wrap(Gamma(θ[1], θ[2])), :b => LogNormal(0.5, 0.4)
+                    ), :a
+                ), x_eval
+            ),
+            [2.0, 1.0], (Constant(3.0),)
+        )
+    end
+    _push!(
+        "Convolved affine LogNormal+Gamma cdf",
+        (θ, x_eval) -> cdf(
+            convolved(
+                affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]),
+                Gamma(2.0, 1.0)
+            ), x_eval
+        ),
+        [1.0, 0.5, 1.5, 0.5], (Constant(8.0),)
+    )
+    # Modified as the last convolved component exercises the pdf path.
+    _push!(
+        "Convolved LogNormal+Modified Gamma pdf",
+        (θ, x_eval) -> pdf(
+            convolved(LogNormal(0.5, 0.4), modify(Gamma(θ[1], θ[2]), θ[3])), x_eval
+        ),
+        [2.0, 1.0, 0.4], (Constant(6.0),)
+    )
+
+    # CensoredDistributions interop, the remaining directions.
+    _push!(
+        "PrimaryCensored Modified Gamma cdf",
+        (θ, x_eval) -> cdf(
+            primary_censored(modify(Gamma(θ[1], 1.5), θ[2]), Uniform(0.0, 1.0)), x_eval
+        ),
+        [2.0, 0.4], (Constant(3.0),)
+    )
+    _push!(
+        "Modified PrimaryCensored Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(primary_censored(Gamma(θ[1], 1.5), Uniform(0.0, 1.0)), θ[2]), x_eval
+        ),
+        [2.0, 0.4], (Constant(3.0),)
+    )
+    _push!(
+        "Affine PrimaryCensored Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            affine(primary_censored(Gamma(θ[1], 1.5), Uniform(0.0, 1.0)); scale = θ[2]),
+            x_eval
+        ),
+        [2.0, 0.4], (Constant(3.0),)
+    )
+
+    # Duck-typed leaves differentiate through affine, weight and modify.
+    _push!(
+        "Affine duck Uniform logpdf",
+        (θ, x_eval) -> logpdf(
+            affine(_DuckUniform(θ[1], θ[2]); scale = θ[3], shift = 0.5), x_eval
+        ),
+        [1.0, 3.0, 2.0], (Constant(4.5),)
+    )
+    _push!(
+        "Weighted duck Uniform logpdf",
+        (θ, x_eval) -> logpdf(weight(_DuckUniform(1.0, 3.0), θ[1]), x_eval),
+        [2.5], (Constant(2.0),)
+    )
+    _push!(
+        "Modified duck Exponential log-link logpdf",
+        (θ, x_eval) -> logpdf(modify(_DuckExp(0.5), θ[1]), x_eval),
+        [0.3], (Constant(2.0),)
+    )
+
+    # The SurvivalDistributions hazard family of a proportional-hazards law.
+    for (nm, fn) in (
+            ("hazard", hazard), ("loghazard", loghazard), ("cumhazard", cumhazard),
+        )
+        _push!(
+            "Modified Exponential log-link $(nm)",
+            (θ, x_eval) -> fn(modify(Exponential(2.0), θ[1]; link = log), x_eval),
+            [0.3], (Constant(1.5),)
+        )
+    end
+
+    # A breakpoint at the support minimum, differentiated in the query.
+    _push!(
+        "Modified piecewise_effect breakpoint at the support minimum logccdf wrt x",
+        θ -> logccdf(
+            modify(
+                Exponential(2.0),
+                piecewise_effect(; breaks = [0.0], multipliers = [1.0, 2.0]);
+                link = log
+            ), θ[1]
+        ),
+        [1.0], ()
     )
 
     return out

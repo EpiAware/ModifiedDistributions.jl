@@ -47,10 +47,11 @@ using Distributions: Distributions, Distribution,
     VariateForm, Univariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
 import EpiAwareADTools: primal, primal_distribution
-# The shared generics (`get_dist`, `get_dist_recursive`,
-# `occurrence_probability`) are owned by ConvolvedDistributions; this package
-# adds methods for its wrappers and re-exports the names.
-import ConvolvedDistributions: get_dist, get_dist_recursive, occurrence_probability
+# The shared generics (`get_dist`, `occurrence_probability`) are owned by
+# ConvolvedDistributions; this package adds methods for its wrappers and
+# re-exports the names. `get_dist_recursive` needs no method here, so it is
+# imported from ConvolvedDistributions.
+import ConvolvedDistributions: get_dist, occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe
@@ -85,8 +86,9 @@ export occurrence_probability, is_defective
 # composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
 export intensity, effective_intensity
-# The shared generics (owned by ConvolvedDistributions, re-exported here).
-export get_dist, get_dist_recursive
+# The shared generic this package extends (owned by ConvolvedDistributions,
+# re-exported here).
+export get_dist
 
 # Abstract type hierarchy for the modifier leaves. Included first so every
 # concrete wrapper type can subtype `AbstractModifiedDistribution`.

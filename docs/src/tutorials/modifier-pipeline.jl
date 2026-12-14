@@ -8,7 +8,7 @@
 # an affine reparameterisation, the forward-series transforms
 # [`thin`](@ref) and [`cumulative`](@ref), the generic [`series_transform`](@ref)
 # escape hatch, and a hazard [`modify`](@ref) with both supported links.
-# It closes with [`get_dist`](@ref) / [`get_dist_recursive`](@ref) unwrapping a
+# It closes with [`get_dist`](@ref) / `get_dist_recursive` unwrapping a
 # nested stack.
 #
 # ### What are we going to do in this exercise
@@ -206,8 +206,9 @@ t = 1.0
 # ## Unwrapping a nested stack
 #
 # The modifiers nest, and the [`get_dist`](@ref) protocol peels them back off.
-# `get_dist` removes one layer; [`get_dist_recursive`](@ref) keeps going until
-# it reaches a distribution with no more wrappers.
+# `get_dist` removes one layer; `get_dist_recursive`, from
+# ConvolvedDistributions, keeps going until it reaches a distribution with no
+# more wrappers.
 
 stack = weight(thin(affine(base; scale = 2.0), 0.3), 5.0)
 get_dist(stack)          # one layer off: the Transformed wrapper
@@ -215,6 +216,7 @@ get_dist(stack)          # one layer off: the Transformed wrapper
 # Recursive unwrapping returns the base `LogNormal` at the bottom of the
 # stack — the very object we started with.
 
+using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(stack)
 
 # ## Summary
@@ -227,5 +229,5 @@ get_dist_recursive(stack)
 #   series.
 # - [`modify`](@ref) scales a survival curve (`log` link) or adds a constant
 #   hazard (`identity` link) in closed form.
-# - [`get_dist`](@ref) / [`get_dist_recursive`](@ref) recover the wrapped
+# - [`get_dist`](@ref) / `get_dist_recursive` recover the wrapped
 #   distribution from any depth of nesting.

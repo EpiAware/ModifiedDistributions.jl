@@ -226,43 +226,6 @@ end
     @test occurrence_probability(logit_duck) ≈ occurrence_probability(logit_ref) rtol = 1.0e-6
 end
 
-@testitem "Duck leaf: ForwardDiff gradient through modifiers" setup = [
-    DuckDistFixtures,
-] begin
-    using ModifiedDistributions, Distributions, ForwardDiff
-
-    # Scalar and parametric duck leaves differentiate cleanly through affine,
-    # weight, and modify.
-    g_affine = ForwardDiff.gradient(
-        θ -> logpdf(
-            affine(_DuckUniform(θ[1], θ[2]); scale = θ[3], shift = 0.5),
-            4.5
-        ),
-        [1.0, 3.0, 2.0]
-    )
-    g_affine_ref = ForwardDiff.gradient(
-        θ -> logpdf(
-            affine(Uniform(θ[1], θ[2]); scale = θ[3], shift = 0.5),
-            4.5
-        ),
-        [1.0, 3.0, 2.0]
-    )
-    @test g_affine ≈ g_affine_ref
-
-    g_weight = ForwardDiff.gradient(
-        w -> logpdf(weight(_DuckUniform(1.0, 3.0), w[1]), 2.0), [2.5]
-    )
-    @test g_weight ≈ [logpdf(Uniform(1.0, 3.0), 2.0)]
-
-    g_mod = ForwardDiff.gradient(
-        β -> logpdf(modify(_DuckExp(0.5), β[1]), 2.0), [0.3]
-    )
-    g_mod_ref = ForwardDiff.gradient(
-        β -> logpdf(modify(Exponential(2.0), β[1]), 2.0), [0.3]
-    )
-    @test g_mod ≈ g_mod_ref
-end
-
 @testitem "Duck discrete leaf: support propagation, Affine, and discrete Modified" setup = [
     DuckDistFixtures,
 ] begin

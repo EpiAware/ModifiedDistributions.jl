@@ -676,7 +676,7 @@ function logpdf(d::_LogModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     β = d.effect
     θ = exp(β)
-    return β + logpdf(d.dist, x) + (θ - one(θ)) * logccdf(d.dist, x)
+    return β + logpdf(d.dist, x) + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
 end
 
 @doc "
@@ -758,7 +758,7 @@ function _base_hazard(dist, u)
 end
 
 function _base_loghazard(dist, u)
-    logS = logccdf(dist, u)
+    logS = logccdf_ad_safe(dist, u)
     isfinite(logS) || return oftype(float(u), Inf)
     return logpdf(dist, u) - logS
 end
@@ -1225,8 +1225,8 @@ function _segment_cumhazard(
         dist, multiplier, lower, upper, ::Type{T}, m
     ) where {T}
     iszero(multiplier) && return zero(T)
-    lower_logS = lower <= m ? zero(T) : logccdf(dist, lower)
-    diff = lower_logS - logccdf(dist, upper)
+    lower_logS = lower <= m ? zero(T) : logccdf_ad_safe(dist, lower)
+    diff = lower_logS - logccdf_ad_safe(dist, upper)
     return isnan(diff) ? zero(T) : multiplier * diff
 end
 
@@ -1519,12 +1519,18 @@ function _listed_support(dist)
         all(isfinite, (first(s), last(s))) ? s : nothing
 end
 
-# The spacing of a regular lattice: the interval width of a law that carries
-# one (interval censoring), 1 for the integers.
+# The spacing of a regular lattice: 1 for the integers. A law with a wider
+# regular lattice (CensoredDistributions' interval censoring) extends this in
+# its package extension.
 _lattice_step(dist) = 1
-function _lattice_step(dist::Distributions.UnivariateDistribution)
-    b = hasproperty(dist, :boundaries) ? getproperty(dist, :boundaries) : nothing
-    return b isa Real ? b : 1
+
+# Whether `x` is one of the law's support points: a member of its listed
+# support, or a whole number of lattice steps from its minimum.
+function _on_support_points(dist, x::Real)
+    s = _listed_support(dist)
+    s === nothing || return any(==(x), s)
+    m = minimum(dist)
+    return isinteger((isfinite(m) ? x - m : x) / _lattice_step(dist))
 end
 
 # The grid, one support point per effect entry, and its first point.
