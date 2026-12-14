@@ -68,7 +68,7 @@ draw(
 )
 ```
 
-![](nguhjbq.png){width=600px height=350px}
+![](jkmfsby.png){width=600px height=350px}
 
 The full distribution interface follows the transform, including `ccdf` computed directly by change of variables rather than via `1 - cdf`, so upper-tail probabilities stay precise. The two printed values agree.
 
@@ -220,7 +220,7 @@ draw(
 )
 ```
 
-![](tpcqghe.png){width=600px height=350px}
+![](uatsgvo.png){width=600px height=350px}
 
 The identity link gives additive hazards for a non-negative effect. A constant extra hazard `β` accrues from the support minimum, so the modified survival is the base survival times `exp(-β (t - m))`, and the two printed values agree.
 
@@ -242,7 +242,7 @@ Both paths are closed form, so the modified distribution samples and integrates 
 ```
 
 ```ansi
-(sample_mean = 1.2845865730838975, cdf_at_2 = 0.8347011117784134)
+(sample_mean = 1.3078257018384987, cdf_at_2 = 0.8347011117784134)
 ```
 
 ## Unwrapping a nested stack

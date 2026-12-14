@@ -208,6 +208,17 @@ Uses the analytic ratio where one applies, otherwise AD-safe numeric quadrature 
 
 See also: [`logcdf`](/lib/internals#Distributions.logcdf)
 
+```julia
+cdf(d::ConvolvedDistributions.Compound, z::Real) -> Any
+
+```
+
+Compute the cumulative distribution function.
+
+Uses the analytic thinning closed form where one applies, otherwise the exact lattice recursion (`Discrete`-typed) or the exact mixture of `n`-fold closed forms (`Continuous`-typed); see the `Compound` docstring's _Density and CDF computation_ section. Carries the atom at zero: `cdf(d, 0) == pdf(count, 0)`.
+
+See also: [`logcdf`](/lib/internals#Distributions.logcdf)
+
 Distributions.invlogccdf
 
 ```julia
@@ -483,6 +494,15 @@ Compute the log cumulative distribution function.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
+```julia
+logcdf(d::ConvolvedDistributions.Compound, z::Real) -> Any
+
+```
+
+Compute the log cumulative distribution function.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
 StatsAPI.loglikelihood
 
 ```julia
@@ -739,6 +759,15 @@ Compute the log probability density function.
 
 See also: [`pdf`](/lib/internals#Distributions.pdf), [`logcdf`](/lib/internals#Distributions.logcdf)
 
+```julia
+logpdf(d::ConvolvedDistributions.Compound, z::Real) -> Any
+
+```
+
+Compute the log probability density (or mass) function.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf), [`logcdf`](/lib/internals#Distributions.logcdf)
+
 Statistics.mean
 
 ```julia
@@ -900,6 +929,17 @@ pdf(d::ConvolvedDistributions.Ratio, z::Real) -> Any
 Compute the probability density function.
 
 Uses the exact analytic ratio density where one applies, otherwise the AD-safe numeric quadrature $f_Z(z) = \int |y| f_X(z y) f_Y(y) \,\mathrm{d}y$.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf)
+
+```julia
+pdf(d::ConvolvedDistributions.Compound, z::Real) -> Any
+
+```
+
+Compute the probability density (or mass) function.
+
+Uses the analytic thinning closed form where one applies, otherwise the exact lattice recursion (`Discrete`-typed, a probability mass) or the exact mixture $f_Z(z) = \sum_n \mathbb{P}(N = n) f_X^{*n}(z)$ of `n`-fold closed forms (`Continuous`-typed, a density for `z > 0`). By convention `pdf(d, 0)` of a `Continuous`-typed compound is the point mass $\mathbb{P}(N = 0)$; see the `Compound` docstring's _The atom at zero_ section.
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf)
 
@@ -1075,7 +1115,7 @@ See also: [`cdf`](/lib/internals#Distributions.cdf)
 
 ```julia
 quantile(
-    d::ConvolvedDistributions.Difference{<:Distributions.UnivariateDistribution, <:Distributions.UnivariateDistribution, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
+    d::ConvolvedDistributions.Difference{<:Any, <:Any, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
     p::Real
 ) -> Any
 
@@ -1100,7 +1140,7 @@ See also: [`cdf`](/lib/internals#Distributions.cdf)
 
 ```julia
 quantile(
-    d::ConvolvedDistributions.Product{<:Distributions.UnivariateDistribution, <:Distributions.UnivariateDistribution, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
+    d::ConvolvedDistributions.Product{<:Any, <:Any, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
     p::Real
 ) -> Any
 
@@ -1120,6 +1160,31 @@ quantile(d::ConvolvedDistributions.Ratio, p::Real) -> Any
 Compute the quantile (inverse CDF) of the ratio.
 
 Routes through [`ratio_quantile`](@ref), so a registered analytic pair (currently `Normal`/`Normal` with both means zero, `Gamma`/`Gamma` and `Chisq`/`Chisq`) is answered exactly with no dependency on Optimization.jl. Any other pair falls through to the `NumericSolver` arm, which lives in the `ConvolvedDistributionsOptimizationExt` extension.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+quantile(d::ConvolvedDistributions.Compound, p::Real) -> Any
+
+```
+
+Compute the quantile (inverse CDF) of the random sum.
+
+Routes through [`compound_quantile`](@ref), so a registered analytic pair (the Bernoulli-thinning identities) is answered exactly with no dependency on Optimization.jl. A `Continuous`-typed compound with no closed form falls through to the `NumericSolver` arm, which lives in the `ConvolvedDistributionsOptimizationExt` extension and returns exactly `0` for `p <= pdf(count, 0)`, the atom's share of the mass.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+quantile(
+    d::ConvolvedDistributions.Compound{<:Any, <:Any, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
+    p::Real
+) -> Any
+
+```
+
+Compute the quantile (inverse CDF) of the random sum.
+
+For a `Discrete`-typed compound, returns an exact integer lattice point, with `p == 0`/`p == 1` always returning the bounds exactly. Any other case falls through to the method above.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 

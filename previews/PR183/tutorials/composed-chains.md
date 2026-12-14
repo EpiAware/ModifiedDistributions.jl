@@ -126,7 +126,7 @@ draw(
 )
 ```
 
-![](tkqkfek.png){width=600px height=350px}
+![](mnwazko.png){width=600px height=350px}
 
 [`thin`](/lib/public#ModifiedDistributions.thin) attaches a forward-series op to the chain's observed total and stays transparent to `logpdf`, exactly as it does for a plain distribution: the two log-densities printed below are identical.
 
