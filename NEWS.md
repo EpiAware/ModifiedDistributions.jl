@@ -4,6 +4,12 @@ Releases are documented using Github releases.
 
 ### Breaking changes
 
+- `thin(d, p)` is now a defective law, with no deprecation.
+  Before, it was transparent to every distribution method and only scaled a downstream count series.
+  Now the event occurs with probability `p`: `occurrence_probability` is `p` times that of `d` (so `cdf(d, Inf) == p`), `pdf` and `cdf` are `p` times those of `d`, `logpdf` is `log(p) + logpdf(d)`, and `rand` returns `missing` with probability `1 - p` (a batch draw is a `Vector{Union{Missing, Float64}}`).
+  `quantile` and `invlogccdf` above the mass `p` throw a `DomainError`.
+  The factor still scales a downstream count series, and a ComposableRecurrences kernel from a thinned law now sums to `p` times that of the inner law.
+  Use `weight(d, w)` to score a record with a weight and leave the law unchanged.
 - `quantile` of a defective `Modified` law at a probability above its total mass now throws a `DomainError` (was an `ArgumentError`).
   This is the error type ConvolvedDistributions treats as an undefined quantile, so a defective modified law can be a component of a convolution or a competing-risks race.
 - The `convolve_series` forwarding methods have been removed from the ConvolvedDistributions extension, with no deprecation.

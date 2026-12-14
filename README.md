@@ -45,7 +45,8 @@ using ModifiedDistributions, Distributions
 
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
 
-pipeline = thin(affine(modify(admission, -log(2.0)); shift = 0.5), 0.6)
+lagged = affine(modify(admission, -log(2.0)); shift = 0.5)
+pipeline = thin(lagged, 0.6)
 ```
 
 `pipeline` prints as the nested wrapper it is.
@@ -55,12 +56,13 @@ pipeline
 ```
 
 Each stage compounds the three-day survival: halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission).
-The `thin` modifier does not touch the scalar distribution at all, only tagging it for later use.
+The `thin` modifier then makes the law defective: only 60% of events occur, so the survival never falls below 0.4.
 
 ```julia
 (baseline_survival = ccdf(admission, 3.0),
     after_intervention = ccdf(modify(admission, -log(2.0)), 3.0),
-    after_reporting_lag = ccdf(pipeline, 3.0))
+    after_reporting_lag = ccdf(lagged, 3.0),
+    after_thinning = ccdf(pipeline, 3.0))
 ```
 
 Unwrapping recovers the baseline delay underneath every layer.

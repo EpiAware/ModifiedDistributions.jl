@@ -25,7 +25,8 @@ and a 60% ascertainment fraction tagged for a downstream count series.
 ```@example quickstart
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
 
-pipeline = thin(affine(modify(admission, -log(2.0)); shift = 0.5), 0.6)
+lagged = affine(modify(admission, -log(2.0)); shift = 0.5)
+pipeline = thin(lagged, 0.6)
 ```
 
 `pipeline` prints as the nested wrapper it is.
@@ -36,13 +37,14 @@ pipeline
 
 Each stage compounds the three-day survival: halving the hazard raises it to
 its square root, and the reporting lag raises it further (day 3 is now
-effectively day 2.5 post-admission); `thin` does not touch the scalar
-distribution at all, only tagging it for later use against a count series.
+effectively day 2.5 post-admission); `thin` then makes the law defective, so
+only 60% of events occur and the survival never falls below 0.4.
 
 ```@example quickstart
 (baseline_survival = ccdf(admission, 3.0),
     after_intervention = ccdf(modify(admission, -log(2.0)), 3.0),
-    after_reporting_lag = ccdf(pipeline, 3.0))
+    after_reporting_lag = ccdf(lagged, 3.0),
+    after_thinning = ccdf(pipeline, 3.0))
 ```
 
 Unwrapping recovers the baseline delay underneath every layer.
@@ -94,12 +96,17 @@ Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) 
 ## Forward-series transforms
 
 [`thin`](@ref) and [`cumulative`](@ref) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence.
-They are transparent to every distribution method, so the two log-densities printed below are identical:
+`cumulative` is transparent to every distribution method.
+`thin` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```@example quickstart
 td = thin(Gamma(2.0, 1.0), 0.3)
-(thinned = logpdf(td, 2.0), base = logpdf(Gamma(2.0, 1.0), 2.0))
+(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(Gamma(2.0, 1.0), 2.0) + log(0.3),
+    mass = occurrence_probability(td))
 ```
+
+A draw from a thinned law is `missing` with probability `1 - p`.
+Use [`weight`](@ref) to score a record with a weight and leave the law unchanged.
 
 The generic [`series_transform`](@ref) accepts any callable `series -> series` as an escape hatch.
 `thin` and `cumulative` cover the common cases; `series_transform` takes any callable `series -> series`.

@@ -19,7 +19,7 @@
         th = thin(d, 0.5)
         @test th isa ModifiedDistributions.Transformed
         @test get_dist(th) === d
-        @test logpdf(th, x) == logpdf(d, x)
+        @test logpdf(th, x) ≈ log(0.5) + logpdf(d, x)
     end
 end
 

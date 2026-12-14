@@ -1414,6 +1414,10 @@ end
 const _OccurrenceWrapper = Union{Affine, Weighted, Transformed}
 
 occurrence_probability(d::_OccurrenceWrapper) = occurrence_probability(get_dist(d))
+# A thinned law holds the thinning probability on top of the inner mass.
+function occurrence_probability(d::Transformed{<:Any, <:ThinOp})
+    return d.op.factor * occurrence_probability(get_dist(d))
+end
 
 # Whether a draw from a wrapped law can be `missing` (the event never occurs),
 # decided from the type so a batch draw is concretely typed.
@@ -1423,6 +1427,7 @@ _may_not_occur(::Type{<:_PiecewiseModified}) = true
 _may_not_occur(::Type{<:Affine{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Weighted{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Transformed{D}}) where {D} = _may_not_occur(D)
+_may_not_occur(::Type{<:Transformed{<:Any, <:ThinOp}}) = true
 
 # `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
 # `missing`. A wrapper over a defective-capable law collects the draws itself;

@@ -117,11 +117,12 @@ draw(
 )
 
 # [`thin`](@ref) attaches a forward-series op to the chain's observed total and
-# stays transparent to `logpdf`, exactly as it does for a plain distribution:
-# the two log-densities printed below are identical.
+# makes it defective, exactly as it does for a plain distribution: the total
+# holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed
+# below show.
 
 td = thin(chain, 0.3)
-(thinned = logpdf(td, 5.0), observed = logpdf(observed, 5.0))
+(thinned = logpdf(td, 5.0), observed_plus_log_p = logpdf(observed, 5.0) + log(0.3))
 
 # The observation-time weight forms carry over too, since they are defined on
 # the collapsed scalar; the printed pair matches again.

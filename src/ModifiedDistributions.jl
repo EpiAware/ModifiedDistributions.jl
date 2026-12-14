@@ -65,8 +65,9 @@ include("docstrings.jl")
 export affine
 # `weight`: a likelihood weight applied to `logpdf`.
 export weight
-# Forward-series transforms (transparent to `logpdf`): `series_transform` is
-# the generic verb, `thin`/`cumulative` the specialisations. Renamed from
+# Forward-series transforms: `series_transform` is the generic verb and
+# `cumulative` its running-sum specialisation, both transparent to the law;
+# `thin` also makes the law defective (mass = the thinning probability). Renamed from
 # `transform` to avoid the DataFrames.transform clash (#35); the distinctive
 # name keeps it safely exportable.
 export series_transform, thin, cumulative
