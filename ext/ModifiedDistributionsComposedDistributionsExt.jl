@@ -340,6 +340,11 @@ function branch_logdensity(d::Affine{<:Any, <:Real, Discrete}, t::Real)
     return branch_logdensity(get_dist(d), (t - get_shift(d)) / get_scale(d))
 end
 branch_logdensity(d::Transformed, t::Real) = branch_logdensity(get_dist(d), t)
+# A thinned branch is a defective law: its model density carries the thinning
+# probability, unlike a likelihood weight.
+function branch_logdensity(d::Transformed{<:Any, <:ThinOp}, t::Real)
+    return log(get_factor(get_op(d))) + branch_logdensity(get_dist(d), t)
+end
 
 # --- instantiate / has_varying: resolve a Varying leaf through a modifier ---
 #

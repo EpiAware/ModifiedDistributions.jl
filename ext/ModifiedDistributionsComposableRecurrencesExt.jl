@@ -9,12 +9,15 @@
 # `AbstractModifiedDistribution`. ComposableRecurrences already turns any
 # continuous distribution into masses by double interval censoring it, and any
 # discrete one by summing its pmf, reading only `pdf` and the cdf family. A
-# `thin` and a `weight` pass those straight through to the inner distribution,
-# so that generic path never sees a thin factor. Each wrapper therefore takes
-# the generic masses of itself and scales them by the product of every `thin`
-# factor in the nest (`_thin_factor`), whatever sits between the factors.
+# `weight` passes those straight through to the inner distribution, and a `thin`
+# is a defective law whose cdf is `p` times the inner cdf, so the generic path
+# already reads the thin factor wherever the cdf carries it. A leaf with its own
+# `delay_masses` (a CensoredDistributions law) is not read through its cdf, so
+# the `thin` and `weight` layers over it recurse to the inner masses and apply
+# each thin factor once.
 #
-# - `thin(d, p)`: the masses of `d`, scaled by `p`; nested wrappers recurse.
+# - `thin(d, p)`: the masses of `d`, scaled by `p`; nested wrappers recurse, and
+#   the kernel sums to `p` times that of `d`.
 # - `affine`, `modify`, `weight`: the generic path handles them (a `weight` is
 #   a likelihood weight and does not move the masses).
 # - `cumulative` and other ops: a cumulative sum or an arbitrary function of a
@@ -28,7 +31,7 @@ using ComposableRecurrences: ComposableRecurrences
 using Distributions: Distributions, UnivariateDistribution, Univariate,
     Continuous, Discrete
 using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed, Weighted,
-    ThinOp, get_dist, get_op, get_scale, get_shift, _thin_factor
+    ThinOp, get_dist, get_op, get_scale, get_shift, get_factor
 
 # Every op but `thin` lacks a meaning as masses on whole lags, and an affine
 # map of a discrete delay by a non-integer scale or shift moves its mass off the
@@ -57,15 +60,20 @@ end
 _check_ops(d::AbstractModifiedDistribution) = _check_ops(get_dist(d))
 _check_ops(_) = nothing
 
-# The masses before any thin factor. `thin` and `weight` pass `pdf` and the
-# cdf family straight through, so recurse into the inner distribution, which
-# honours a leaf's own `delay_masses`; the other wrappers change the density,
-# so they take ComposableRecurrences' generic path (`invoke` avoids recursing
-# back into the method below).
-function _generic_masses(d::Union{Transformed, Weighted}, lags, width)
-    return _generic_masses(get_dist(d), lags, width)
+# The masses of a wrapped delay. A `thin` is a defective law, so its factor
+# scales the inner masses (a kernel from a thinned law sums to `p` times the
+# inner one) and the recursion applies each thin layer once. `weight` passes the
+# cdf family straight through, so it recurses into the inner distribution, which
+# honours a leaf's own `delay_masses`. The other wrappers change the density, so
+# they take ComposableRecurrences' generic path (`invoke` avoids recursing back
+# into the method below); that path reads the wrapper's cdf, which already
+# carries any thin layer inside it, so no factor is applied again there.
+_masses(d::Weighted, lags, width) = _masses(get_dist(d), lags, width)
+function _masses(d::Transformed{<:Any, <:ThinOp}, lags, width)
+    return get_factor(get_op(d)) .* _masses(get_dist(d), lags, width)
 end
-function _generic_masses(
+_masses(d::Transformed, lags, width) = _masses(get_dist(d), lags, width)
+function _masses(
         d::AbstractModifiedDistribution{Univariate, S}, lags, width
     ) where {S <: Union{Continuous, Discrete}}
     return invoke(
@@ -75,7 +83,7 @@ function _generic_masses(
 end
 # A wrapper that changes the density over a law with another value support
 # (such as a CensoredDistributions interval-censored law) has no generic path.
-function _generic_masses(d::AbstractModifiedDistribution, lags, width)
+function _masses(d::AbstractModifiedDistribution, lags, width)
     throw(
         ArgumentError(
             "delay_masses of a $(nameof(typeof(d))) over a law with value " *
@@ -85,7 +93,7 @@ function _generic_masses(d::AbstractModifiedDistribution, lags, width)
         )
     )
 end
-function _generic_masses(d, lags, width)
+function _masses(d, lags, width)
     return ComposableRecurrences.delay_masses(d, lags; width)
 end
 
@@ -96,7 +104,7 @@ for S in (Continuous, Discrete)
             d::AbstractModifiedDistribution{Univariate, $S}, lags; width = 1
         )
         _check_ops(d)
-        return _thin_factor(d) .* _generic_masses(d, lags, width)
+        return _masses(d, lags, width)
     end
 end
 
@@ -107,7 +115,7 @@ function ComposableRecurrences.delay_masses(
         d::AbstractModifiedDistribution{Univariate}, lags; width = 1
     )
     _check_ops(d)
-    return _thin_factor(d) .* _generic_masses(d, lags, width)
+    return _masses(d, lags, width)
 end
 
 end # module

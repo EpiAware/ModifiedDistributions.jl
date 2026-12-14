@@ -795,8 +795,19 @@ end
 
 # `invlogccdf` of an inner leaf. Distributions defines it only for
 # `UnivariateDistribution`, so a duck-typed leaf (no supertype) falls back to
-# its `quantile` via `invlogccdf(d, lp) == quantile(d, 1 - exp(lp))`.
-_invlogccdf(d::Distributions.UnivariateDistribution, lp::Real) = invlogccdf(d, lp)
+# its `quantile` via `invlogccdf(d, lp) == quantile(d, 1 - exp(lp))`. The
+# native `invlogccdf` of several families (e.g. `LogNormal`, through
+# StatsFuns' `norminvlogccdf`) converts its argument to `Float64`, which
+# rejects AD number types, so non-plain-float arguments take the same
+# `quantile` route.
+_is_plain_float(::Type{T}) where {T} = T <: Union{Float16, Float32, Float64}
+function _invlogccdf(d::Distributions.UnivariateDistribution, lp::Real)
+    return if _is_plain_float(typeof(lp)) && _is_plain_float(Distributions.partype(d))
+        invlogccdf(d, lp)
+    else
+        quantile(d, -expm1(lp))
+    end
+end
 _invlogccdf(d, lp::Real) = quantile(d, -expm1(lp))
 
 function _check_invlogccdf_arg(lp::Real)
@@ -1158,6 +1169,14 @@ _piecewise_segment(breaks::AbstractVector, x::Real) = searchsortedlast(breaks, x
 # support minimum and the multipliers together, so a `Dual`/tracked
 # multiplier (or breakpoint, through the segment boundaries it evaluates
 # `logccdf` at) differentiates through.
+# The element type of the base's log survival, without evaluating it at the
+# support minimum: a reverse-mode backend records that evaluation even when
+# only its type is used, and a family whose derivative is `NaN` at the
+# boundary (a `LogNormal`) then poisons the whole gradient.
+_survival_type(dist::Distributions.UnivariateDistribution, m) =
+    promote_type(typeof(m), Distributions.partype(dist))
+_survival_type(dist, m) = typeof(logccdf(dist, m))
+
 function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
     m = float(minimum(dist))
     xf = float(x)
@@ -1169,7 +1188,7 @@ function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
     # throughout rather than narrowing back to `Float64` partway through.
     T = promote_type(
         typeof(xf), typeof(m), eltype(multipliers),
-        eltype(breaks), typeof(logccdf(dist, m))
+        eltype(breaks), _survival_type(dist, m)
     )
     xf <= m && return zero(T)
     i = _piecewise_segment(breaks, xf)
@@ -1177,10 +1196,10 @@ function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
     lower = m
     @inbounds for j in 1:(i - 1)
         upper = breaks[j]
-        H += _segment_cumhazard(dist, multipliers[j], lower, upper, T)
+        H += _segment_cumhazard(dist, multipliers[j], lower, upper, T, m)
         lower = upper
     end
-    H += _segment_cumhazard(dist, multipliers[i], lower, xf, T)
+    H += _segment_cumhazard(dist, multipliers[i], lower, xf, T, m)
     return H
 end
 
@@ -1196,9 +1215,18 @@ end
 # infinite or NaN, and a zero multiplier would turn that into `0 * Inf`; a zero
 # multiplier contributes nothing, and a NaN difference (both ends past the
 # support edge) carries no further hazard.
-function _segment_cumhazard(dist, multiplier, lower, upper, ::Type{T}) where {T}
+#
+# At the support minimum `m` the log survival is exactly zero. It is not
+# evaluated there: several families return a correct primal value but a `NaN`
+# derivative at the boundary (a `LogNormal` evaluates `log(0)` through its
+# standardised cdf), which would poison every gradient through the first
+# segment.
+function _segment_cumhazard(
+        dist, multiplier, lower, upper, ::Type{T}, m
+    ) where {T}
     iszero(multiplier) && return zero(T)
-    diff = logccdf(dist, lower) - logccdf(dist, upper)
+    lower_logS = lower <= m ? zero(T) : logccdf(dist, lower)
+    diff = lower_logS - logccdf(dist, upper)
     return isnan(diff) ? zero(T) : multiplier * diff
 end
 
@@ -1414,6 +1442,10 @@ end
 const _OccurrenceWrapper = Union{Affine, Weighted, Transformed}
 
 occurrence_probability(d::_OccurrenceWrapper) = occurrence_probability(get_dist(d))
+# A thinned law holds the thinning probability on top of the inner mass.
+function occurrence_probability(d::Transformed{<:Any, <:ThinOp})
+    return d.op.factor * occurrence_probability(get_dist(d))
+end
 
 # Whether a draw from a wrapped law can be `missing` (the event never occurs),
 # decided from the type so a batch draw is concretely typed.
@@ -1423,6 +1455,7 @@ _may_not_occur(::Type{<:_PiecewiseModified}) = true
 _may_not_occur(::Type{<:Affine{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Weighted{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Transformed{D}}) where {D} = _may_not_occur(D)
+_may_not_occur(::Type{<:Transformed{<:Any, <:ThinOp}}) = true
 
 # `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
 # `missing`. A wrapper over a defective-capable law collects the draws itself;

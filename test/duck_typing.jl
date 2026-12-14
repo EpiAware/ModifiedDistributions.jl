@@ -148,7 +148,7 @@ end
     @test thin(duck, nothing) === duck
     cd = @inferred cumulative(duck)
     sd = @inferred series_transform(duck, s -> 0.5 .* s)
-    for d in (td, cd, sd)
+    for d in (cd, sd)
         @test eltype(d) === Float64
         @test logpdf(d, 2.0) ≈ logpdf(ref, 2.0)
         @test cdf(d, 2.0) ≈ cdf(ref, 2.0)
@@ -156,6 +156,14 @@ end
         @test !insupport(d, 5.0)
         @test rand(MersenneTwister(3), d, 4) isa Vector{Float64}
     end
+    # thin is defective: the density and cdf scale by the thinning probability,
+    # and a draw can be missing.
+    @test eltype(td) === Float64
+    @test logpdf(td, 2.0) ≈ log(0.4) + logpdf(ref, 2.0)
+    @test cdf(td, 2.0) ≈ 0.4 * cdf(ref, 2.0)
+    @test insupport(td, 2.0)
+    @test !insupport(td, 5.0)
+    @test rand(MersenneTwister(3), td, 4) isa Vector{<:Union{Missing, Float64}}
 
     # Modified (log link and identity link)
     md_log = @inferred modify(duck, 0.3)
@@ -283,7 +291,7 @@ end
 
     td = @inferred thin(duck, 0.5)
     @test Distributions.value_support(typeof(td)) === Discrete
-    @test rand(MersenneTwister(6), td, 5) isa Vector{Int}
+    @test rand(MersenneTwister(6), td, 5) isa Vector{<:Union{Missing, Int}}
 
     # Discrete per-bin vector hazard path
     eff = [0.2, -0.1, 0.3, 0.0, 0.1]

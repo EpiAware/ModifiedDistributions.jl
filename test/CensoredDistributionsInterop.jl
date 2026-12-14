@@ -20,13 +20,15 @@
         @test quantile(w, 0.5) == quantile(c, 0.5)
         @test rand(MersenneTwister(1), w) == rand(MersenneTwister(1), c)
 
-        # A thin is transparent to the law.
+        # A thin makes the law defective: the cdf and density scale by p.
         t = thin(c, 0.5)
-        @test cdf(t, x) == cdf(c, x)
-        @test logpdf(t, x) == logpdf(c, x)
+        @test cdf(t, x) ≈ 0.5 * cdf(c, x)
+        @test logpdf(t, x) ≈ log(0.5) + logpdf(c, x)
         @test minimum(t) == minimum(c)
         @test maximum(t) == maximum(c)
-        @test rand(MersenneTwister(1), t) == rand(MersenneTwister(1), c)
+        @test occurrence_probability(t) == 0.5
+        draws = rand(MersenneTwister(1), t, 4_000)
+        @test count(ismissing, draws) / length(draws) ≈ 0.5 atol = 0.03
 
         # An affine map moves the support, cdf, quantile and draws.
         a = affine(c; scale = 2.0, shift = 1.0)
@@ -108,19 +110,20 @@ end
 
     # The weight, thin and affine layers inside a censored law act as they do
     # on the bare law.
-    for (inner, ref) in (
-            weight(g, 2.0) => g, thin(g, 0.5) => g,
-            affine(g; scale = 2.0) => Gamma(2.0, 3.0),
+    # (a thin scales the censored law by its probability).
+    for (inner, ref, scale) in (
+            (weight(g, 2.0), g, 1.0), (thin(g, 0.5), g, 0.5),
+            (affine(g; scale = 2.0), Gamma(2.0, 3.0), 1.0),
         )
         p = primary_censored(inner, u)
         pref = primary_censored(ref, u)
         q = interval_censored(inner, 1.0)
         qref = interval_censored(ref, 1.0)
         for x in (2.0, 4.0)
-            @test cdf(p, x) ≈ cdf(pref, x) rtol = 1.0e-5
+            @test cdf(p, x) ≈ scale * cdf(pref, x) rtol = 1.0e-5
         end
-        @test cdf(q, 3.0) ≈ cdf(qref, 3.0)
-        @test pdf(q, 3.0) ≈ pdf(qref, 3.0)
+        @test cdf(q, 3.0) ≈ scale * cdf(qref, 3.0)
+        @test pdf(q, 3.0) ≈ scale * pdf(qref, 3.0)
     end
 end
 
@@ -130,18 +133,19 @@ end
     gg = gate(Gamma(2.0, 1.5), 1.0, 5.0)
     p = occurrence_probability(gg)
     @test 0 < p < 1
-    for d in (
-            weight(gg, 2.0), thin(gg, 0.5), affine(gg; scale = 2.0, shift = 1.0),
-            thin(affine(weight(gg, 2.0); scale = 2.0), 0.5),
+    for (d, mass) in (
+            weight(gg, 2.0) => p, thin(gg, 0.5) => 0.5 * p,
+            affine(gg; scale = 2.0, shift = 1.0) => p,
+            thin(affine(weight(gg, 2.0); scale = 2.0), 0.5) => 0.5 * p,
         )
-        @test occurrence_probability(d) == p
+        @test occurrence_probability(d) ≈ mass
         @test is_defective(d)
-        @test cdf(d, maximum(d) - 1.0e-9) ≤ p + 1.0e-9
+        @test cdf(d, maximum(d) - 1.0e-9) ≤ mass + 1.0e-9
 
         # A batch draw holds `missing` for the events that never occur.
         xs = rand(MersenneTwister(1), d, 20_000)
         @test eltype(xs) == Union{Missing, Float64}
-        @test count(ismissing, xs) / length(xs) ≈ 1 - p atol = 0.02
+        @test count(ismissing, xs) / length(xs) ≈ 1 - mass atol = 0.02
     end
 
     # A proper law keeps the standard batch path and type.

@@ -81,26 +81,40 @@ x = 6.0
 
 # ## Forward-series transforms on a daily-count series
 #
-# [`thin`](@ref) and [`cumulative`](@ref) do not change the distribution.
-# They carry a deterministic operation intended for a count series that a
-# downstream convolution layer produces, for example an expected incidence
-# curve.
-# The distribution methods stay transparent: `logpdf`, `rand` and the rest
-# delegate straight to the base, so the two log-densities printed below are
-# identical.
+# [`thin`](@ref) and [`cumulative`](@ref) carry a deterministic operation
+# intended for a count series that a downstream convolution layer produces,
+# for example an expected incidence curve.
+# [`cumulative`](@ref) and [`series_transform`](@ref) leave the distribution
+# alone.
+# [`thin`](@ref) changes it: thinning by `p` means the event is observed with
+# probability `p`, so the thinned law is defective.
+# It holds mass `p`, its density and cdf are `p` times the base's, and its
+# `logpdf` gains `log(p)`.
 
 delay = Gamma(2.0, 1.0)
-td = thin(delay, 0.3)          # ascertain 30% of the series
-(thinned = logpdf(td, 2.0), base = logpdf(delay, 2.0))
+td = thin(delay, 0.3)          # ascertain 30% of events
+(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(delay, 2.0) + log(0.3))
 
-# Sampling is likewise unchanged, because the forward op never touches the
-# distribution: the same seed draws the same value from both.
+# The total mass and the top of the cdf are the thinning probability.
+
+(
+    occurrence = occurrence_probability(td),
+    defective = is_defective(td),
+    cdf_at_infinity = cdf(td, Inf),
+)
+
+# A draw is `missing` when the event is not observed, which happens with
+# probability `1 - p`.
 
 using Random
+draws = rand(Random.MersenneTwister(1), td, 1_000)
 (
-    thinned = rand(Random.MersenneTwister(1), td),
-    base = rand(Random.MersenneTwister(1), delay),
+    type = eltype(draws),
+    fraction_missing = count(ismissing, draws) / length(draws),
 )
+
+# To score a record with a weight and leave the law unchanged, use
+# [`weight`](@ref) instead.
 
 # The op materialises only when a series is passed through it.
 # The internal hook a convolution layer calls peels the ops off the wrapper
@@ -130,7 +144,7 @@ shift_op = series_transform(delay, s -> s .+ 1.0)
 _, shift_ops = ModifiedDistributions._peel_forward(shift_op)
 ModifiedDistributions._apply_forward_ops(daily, shift_ops)
 
-# It stays transparent to the distribution in exactly the same way: the two
+# A generic series op is transparent to the distribution: the two
 # log-densities printed below are identical.
 
 (transformed = logpdf(shift_op, 2.0), base = logpdf(delay, 2.0))
@@ -207,7 +221,8 @@ get_dist_recursive(stack)
 #
 # - [`affine`](@ref) reparameterises any univariate distribution by exact change
 #   of variables.
-# - [`thin`](@ref), [`cumulative`](@ref) and [`series_transform`](@ref) stay
+# - [`thin`](@ref) makes the law defective (mass `p`) and scales a downstream
+#   series by `p`; [`cumulative`](@ref) and [`series_transform`](@ref) stay
 #   transparent to every distribution method and act only on a downstream
 #   series.
 # - [`modify`](@ref) scales a survival curve (`log` link) or adds a constant
