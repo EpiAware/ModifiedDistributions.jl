@@ -261,7 +261,7 @@ function Distributions.ccdf(d::_Thinned, x::Real)
 end
 function Distributions.logccdf(d::_Thinned, x::Real)
     p = _thin_prob(d)
-    return _logaddexp(log1p(-p), log(p) + logccdf_ad_safe(d.dist, x))
+    return logaddexp(log1p(-p), log(p) + logccdf_ad_safe(d.dist, x))
 end
 
 function Distributions.quantile(d::_Thinned, q::Real)
@@ -277,7 +277,7 @@ function Distributions.invlogccdf(d::_Thinned, lp::Real)
     p = _thin_prob(d)
     p == one(p) && return _invlogccdf(d.dist, lp)
     lp <= log1p(-p) && throw(_thin_mass_error(lp, p))
-    lq = lp + _log1mexp(log1p(-p) - lp) - log(p)
+    lq = lp + log1mexp(log1p(-p) - lp) - log(p)
     return _invlogccdf(d.dist, lq)
 end
 
@@ -309,7 +309,7 @@ function Distributions.ccdf(d::_Thinned, x::AbstractVector{<:Real})
 end
 function Distributions.logccdf(d::_Thinned, x::AbstractVector{<:Real})
     p = _thin_prob(d)
-    return _logaddexp.(log1p(-p), log(p) .+ _batched_eval(Distributions.logccdf, d.dist, x))
+    return logaddexp.(log1p(-p), log(p) .+ _batched_eval(Distributions.logccdf, d.dist, x))
 end
 
 # Batched observations delegate the whole vector to the inner distribution
