@@ -196,3 +196,31 @@ ModifiedDistributions.get_factor(ModifiedDistributions.get_op(d))
 - [`get_op`](@ref): the forward op of a [`Transformed`](@ref).
 "
 get_factor(op::ThinOp) = op.factor
+
+@doc "
+
+Return the detection probability function of a [`TimeThinned`](@ref)
+distribution.
+
+The function `p(t)` giving the probability that an event at time `t` is
+observed.
+
+# Arguments
+- `d`: a [`TimeThinned`](@ref) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions, QuadGK
+
+d = thin(Exponential(2.0), t -> 0.5)
+ModifiedDistributions.get_prob(d)(3.0)
+
+# output
+
+0.5
+```
+
+# See also
+- [`get_dist`](@ref): the base distribution.
+"
+get_prob(d::TimeThinned) = d.prob

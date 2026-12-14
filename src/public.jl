@@ -71,6 +71,7 @@ public get_effect
 public get_link
 public get_op
 public get_factor
+public get_prob
 
 # `TestUtils.test_modified_interface(d)` lets a downstream author verify a
 # new modifier leaf against the interface contract.
