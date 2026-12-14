@@ -26,13 +26,13 @@ TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
 TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 
 [sources]
-ComposableRecurrences = {url = "https://github.com/EpiAware/ComposableRecurrences.jl", rev = "1ce5842"}  # pragma: allowlist secret
+ComposableRecurrences = {url = "https://github.com/EpiAware/ComposableRecurrences.jl", rev = "e547b2fd60fbb55e81e8c47749242e45541c05c8"}  # pragma: allowlist secret
 # TEMPORARY: ConvolvedDistributions needs EpiAwareADTools 0.2.5, which is not
 # yet registered. Remove this pin once it is.
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "fe6bb14ccb66ef9952381cf93ef035228dd9f2d4"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "efd09ae5e82297a88c9230deaa1060b44d191e3d"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}  # pragma: allowlist secret
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "b679ce3cb4200065d6570c5a0aee23aff5047f9a"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "46f1348cc9fb57af77bcba55acc709e6b47f31fc"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "84c323a009be3f111fd9ac2f4b3cf0bfe57b0fab"}  # pragma: allowlist secret
 ModifiedDistributions = {path = ".."}
 
 [compat]
