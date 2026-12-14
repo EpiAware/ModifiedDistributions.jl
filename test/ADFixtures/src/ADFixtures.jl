@@ -923,6 +923,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 3.0, 0.9], (Constant(3.0),)
     )
 
+    # A chain's observed total thinned by a detection probability: the convolved
+    # density is integrated against `p(t)`.
+    _push!(
+        "TimeThinned Sequential observed-total cdf",
+        (θ, x_eval) -> cdf(
+            thin(
+                sequential(:a => Gamma(θ[1], θ[2]), :b => LogNormal(0.5, 0.4)),
+                t -> θ[3] * exp(-0.1 * t)
+            ), x_eval
+        ),
+        [2.0, 1.0, 0.9], (Constant(4.0),)
+    )
+
     return out
 end
 
