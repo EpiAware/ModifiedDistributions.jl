@@ -79,15 +79,18 @@ function Base.eltype(::Type{<:Affine{D, T}}) where {D, T}
     return promote_type(_dist_eltype(D), T)
 end
 
-function minimum(d::Affine)
-    m = minimum(d.dist)
-    return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
+# An unbounded inner support stays unbounded under the affine map. The
+# product `scale * Inf` is not formed in that case: a reverse-mode backend
+# records it on its tape even when only its type is used, and its `Inf` partial
+# then turns the zero adjoint into a `NaN` gradient for the scale.
+function _affine_bound(d::Affine, m)
+    T = float(promote_type(typeof(d.scale), typeof(d.shift), typeof(m)))
+    return isinf(m) ? T(m) : d.scale * m + d.shift
 end
 
-function maximum(d::Affine)
-    m = maximum(d.dist)
-    return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
-end
+minimum(d::Affine) = _affine_bound(d, minimum(d.dist))
+
+maximum(d::Affine) = _affine_bound(d, maximum(d.dist))
 
 insupport(d::Affine, y::Real) = _insupport(d.dist, _affine_inv(d, y))
 

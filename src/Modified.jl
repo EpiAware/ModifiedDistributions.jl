@@ -676,7 +676,7 @@ function logpdf(d::_LogModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     β = d.effect
     θ = exp(β)
-    return β + logpdf(d.dist, x) + (θ - one(θ)) * logccdf(d.dist, x)
+    return β + logpdf(d.dist, x) + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
 end
 
 @doc "
@@ -758,7 +758,7 @@ function _base_hazard(dist, u)
 end
 
 function _base_loghazard(dist, u)
-    logS = logccdf(dist, u)
+    logS = logccdf_ad_safe(dist, u)
     isfinite(logS) || return oftype(float(u), Inf)
     return logpdf(dist, u) - logS
 end
@@ -1225,8 +1225,8 @@ function _segment_cumhazard(
         dist, multiplier, lower, upper, ::Type{T}, m
     ) where {T}
     iszero(multiplier) && return zero(T)
-    lower_logS = lower <= m ? zero(T) : logccdf(dist, lower)
-    diff = lower_logS - logccdf(dist, upper)
+    lower_logS = lower <= m ? zero(T) : logccdf_ad_safe(dist, lower)
+    diff = lower_logS - logccdf_ad_safe(dist, upper)
     return isnan(diff) ? zero(T) : multiplier * diff
 end
 
