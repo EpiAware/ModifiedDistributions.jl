@@ -1408,6 +1408,34 @@ function _rand_batch(rng::AbstractRNG, d, n::Int)
     return any(ismissing, xs) ? xs : identity.(xs)
 end
 
+# A wrapper keeps the occurrence probability of the law it wraps: an affine
+# map, a likelihood weight or a forward transform changes where the event falls
+# or how it is scored, not whether it happens.
+const _OccurrenceWrapper = Union{Affine, Weighted, Transformed}
+
+occurrence_probability(d::_OccurrenceWrapper) = occurrence_probability(get_dist(d))
+
+# Whether a draw from a wrapped law can be `missing` (the event never occurs),
+# decided from the type so a batch draw is concretely typed.
+_may_not_occur(::Type) = false
+_may_not_occur(::Type{<:_DefectiveCapable}) = true
+_may_not_occur(::Type{<:_PiecewiseModified}) = true
+_may_not_occur(::Type{<:Affine{D}}) where {D} = _may_not_occur(D)
+_may_not_occur(::Type{<:Weighted{D}}) where {D} = _may_not_occur(D)
+_may_not_occur(::Type{<:Transformed{D}}) where {D} = _may_not_occur(D)
+
+# `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
+# `missing`. A wrapper over a defective-capable law collects the draws itself;
+# every other wrapper keeps the standard batch path.
+function Base.rand(rng::AbstractRNG, d::_OccurrenceWrapper, n::Int)
+    _may_not_occur(typeof(d)) || return invoke(
+        rand, Tuple{AbstractRNG, Distributions.Sampleable{Distributions.Univariate}, Int},
+        rng, d, n
+    )
+    xs = [rand(rng, d) for _ in 1:n]
+    return any(ismissing, xs) ? xs : identity.(xs)
+end
+
 # ============================================================================
 # Discrete base: exact per-bin reporting-hazard reconstruction
 # ============================================================================
@@ -1635,12 +1663,14 @@ occurrence_probability(::Modified)
 
 @doc "
 
-Report whether a [`Modified`](@ref) law is sub-stochastic (defective).
+Report whether a law is sub-stochastic (defective).
 
 `true` when [`occurrence_probability`](@ref)`(d) < 1`.
 
 # Arguments
-- `d`: a [`Modified`](@ref) distribution.
+- `d`: a [`Modified`](@ref) distribution, or any wrapper around one
+  (`affine`, `weight`, `thin`) or a distribution that defines
+  [`occurrence_probability`](@ref).
 
 # Examples
 ```jldoctest
@@ -1657,7 +1687,7 @@ false
 # See also
 - [`occurrence_probability`](@ref): the mass the law actually holds.
 "
-is_defective(d::Modified) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
+is_defective(d) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
 
 # Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so S*(∞) = 0
 # whenever the base survival vanishes. Never defective.
