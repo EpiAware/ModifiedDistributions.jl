@@ -105,7 +105,7 @@ wds = weight(base, counts)
 The observation-time form vectorises the same way. Building the `Product` with missing weights and supplying a `(values = ..., weights = ...)` named tuple applies the weights per element, reproducing the same weighted sum.
 
 ```julia
-wds_obs = weight(fill(base, 3))
+wds_obs = product_distribution(weight.(fill(base, 3)))
 (
     product = logpdf(wds_obs, (values = values, weights = counts)),
     manual = sum(counts .* logpdf.(base, values)),
@@ -299,7 +299,7 @@ draw(
 )
 ```
 
-![](rloirst.png){width=600px height=350px}
+![](ixqsfrg.png){width=600px height=350px}
 
 The grid estimate matches the count-weighted sample mean, the closed-form maximiser for a Normal mean, up to the grid spacing. The two printed values agree to within half a grid step.
 

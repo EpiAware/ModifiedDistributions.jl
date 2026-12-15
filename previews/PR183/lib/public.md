@@ -78,16 +78,6 @@ distribution, so it works anywhere a distribution is expected.
 # See also
 - [`affine`](@ref): constructor function
 
-## `CumulativeOp`
-
-
-
-The forward op carried by [`cumulative`](@ref): accumulate a downstream
-count series with a running sum.
-
-# See also
-- [`cumulative`](@ref): the constructor verb.
-
 ## `HazardLink`
 
 
@@ -306,18 +296,6 @@ ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.
 # See also
 - [`modify`](@ref): the verb `piecewise_effect` is an `effect` argument to.
 - [`gate`](@ref): the finite-window special case (a defective law).
-
-## `ThinOp`
-
-
-
-The forward op carried by [`thin`](@ref): multiply a downstream count
-series by a fixed factor (thinning / rescaling of expected counts).
-`factor` is the public field, so downstream packages can dispatch on
-`Transformed{D, <:ThinOp}` and read or rebuild the factor.
-
-# See also
-- [`thin`](@ref): the constructor verb.
 
 ## `Tilted`
 
@@ -634,7 +612,7 @@ round.(ModifiedDistributions.delay_hazard(pmf); digits = 4)
 
 Return the effective intensity of a declared factor within a composed tree.
 
-The node at `path`'s declared [`intensity`](@ref), scaled by the probability
+The node at `path`'s declared thin factor ([`get_factor`](@ref)), scaled by the probability
 its active period is reached and by the fraction of its kernel mass
 surviving the competing components above it in the tree. Equivalent to
 hand-integrating the component-resolved sub-density, but read straight off
@@ -668,7 +646,8 @@ effective_intensity(node, ())
 ```
 
 # See also
-- [`intensity`](@ref): the plain declared-factor reader (no tree context).
+- [`get_factor`](@ref): the plain declared factor (no tree context).
+- [`thin_factors`](@ref): the thin factors of every layer.
 
 ## `gate`
 
@@ -706,6 +685,36 @@ g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
 # See also
 - [`piecewise_effect`](@ref): the general piecewise-constant multiplier.
 - [`occurrence_probability`](@ref), [`is_defective`](@ref): query the residual mass.
+
+## `get_breaks`
+
+
+
+Return the breakpoints of a piecewise effect.
+
+For a [`gate`](@ref) the breakpoints are the window, `[opens, closes]`.
+They are strictly increasing; the [`PiecewiseEffect`](@ref) constructor
+rejects anything else.
+
+# Arguments
+- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref).
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+ModifiedDistributions.get_breaks(gate(Weibull(1.5, 2.0), 1.0, 3.0))
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 3.0
+```
+
+# See also
+- [`get_multipliers`](@ref): the multiplier of each segment.
+- [`with_effect`](@ref): rebuild with new breakpoints.
 
 ## `get_dist`
 
@@ -781,28 +790,30 @@ round(ModifiedDistributions.get_effect(d); digits = 4)
 
 
 
-Return the multiplicative factor of a [`ThinOp`](@ref).
+Return the thin factor of a [`Transformed`](@ref) distribution whose outermost
+layer is a [`thin`](@ref), and `nothing` when it is not.
 
-The fixed factor a [`thin`](@ref) op multiplies into a count series. Combine
-with [`get_op`](@ref) to read a [`Transformed`](@ref)'s thinning factor without
-reaching struct fields.
+Only the outermost layer is read: `get_factor(thin(thin(d, 0.4), 0.7))` is
+`0.7`, and a `cumulative` over a `thin` gives `nothing`. Use
+[`thin_factors`](@ref) for every layer.
 
 # Arguments
-- `op`: a [`ThinOp`](@ref).
+- `d`: a [`Transformed`](@ref) distribution.
 
 # Examples
 ```jldoctest
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-ModifiedDistributions.get_factor(ModifiedDistributions.get_op(d))
+(ModifiedDistributions.get_factor(d), ModifiedDistributions.get_factor(cumulative(d)))
 
 # output
 
-0.3
+(0.3, nothing)
 ```
 
 # See also
+- [`thin_factors`](@ref): the thin factors of every layer, outermost first.
 - [`get_op`](@ref): the forward op of a [`Transformed`](@ref).
 
 ## `get_link`
@@ -832,15 +843,49 @@ IdentityLink
 # See also
 - [`get_effect`](@ref): the hazard effect.
 
+## `get_multipliers`
+
+
+
+Return the hazard multiplier of each segment of a piecewise effect.
+
+There is one more multiplier than breakpoints.
+A fitted multiplier stays positive; the [`PiecewiseEffect`](@ref) constructor
+rejects a negative one, and a [`gate`](@ref) uses `0`, `1`, `0`.
+
+# Arguments
+- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref).
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+d = modify(Weibull(1.5, 2.0),
+    piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]))
+ModifiedDistributions.get_multipliers(d)
+
+# output
+
+3-element Vector{Float64}:
+ 1.0
+ 2.0
+ 0.5
+```
+
+# See also
+- [`get_breaks`](@ref): the breakpoints.
+- [`with_effect`](@ref): rebuild with new multipliers.
+
 ## `get_op`
 
 
 
 Return the forward op of a [`Transformed`](@ref) distribution.
 
-The op applied to a downstream count series — a [`ThinOp`](@ref), a
-[`CumulativeOp`](@ref), or any callable `series -> series` (see
-[`series_transform`](@ref)).
+The op applied to a downstream count series. For a [`series_transform`](@ref) it
+is the callable `series -> series` you passed; [`thin`](@ref) and
+[`cumulative`](@ref) carry ops of their own, read through
+[`get_factor`](@ref) and [`thin_factors`](@ref).
 
 # Arguments
 - `d`: a [`Transformed`](@ref) distribution.
@@ -849,16 +894,17 @@ The op applied to a downstream count series — a [`ThinOp`](@ref), a
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = thin(LogNormal(1.5, 0.5), 0.3)
-ModifiedDistributions.get_op(d)
+f = series -> 2.0 .* series
+d = series_transform(Gamma(2.0, 1.0), f)
+ModifiedDistributions.get_op(d) === f
 
 # output
 
-ModifiedDistributions.ThinOp{Float64}(0.3)
+true
 ```
 
 # See also
-- [`get_factor`](@ref): the factor of a [`ThinOp`](@ref).
+- [`get_factor`](@ref): the thin factor of a [`Transformed`](@ref).
 
 ## `get_prob`
 
@@ -1046,38 +1092,6 @@ round.(ModifiedDistributions.hazard_to_pmf(h); digits = 4)
 - [`delay_hazard`](@ref): the forward map (PMF -> hazard).
 - [`apply_hazard_effects`](@ref): add logit-scale per-bin effects.
 
-## `intensity`
-
-
-
-Return the declared intensity (expected-count factor) a [`thin`](@ref) node
-carries.
-
-The same factor [`get_factor`](@ref)`(`[`get_op`](@ref)`(d))` reads, under a
-name of its own so "declared" is a first-class idea, distinguishable from
-[`effective_intensity`](@ref)'s derived quantity. Errors clearly for any node
-with no declared factor (a plain distribution, or a [`Transformed`](@ref)
-carrying a [`CumulativeOp`](@ref) or a bare callable op).
-
-# Arguments
-- `d`: a [`thin`](@ref) node (a [`Transformed`](@ref) carrying a
-  [`ThinOp`](@ref)).
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-node = thin(Gamma(2.0, 1.0), 0.3)
-intensity(node)
-
-# output
-
-0.3
-```
-
-# See also
-- [`effective_intensity`](@ref): the same factor scaled by tree context.
-
 ## `is_defective`
 
 
@@ -1128,7 +1142,7 @@ chosen by dispatch:
   needs a base with a finite lower support bound `m`;
 - a per-bin vector effect requires a discrete base and reshapes each delay
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
-  any link (including `:logit` or a user callable);
+  any link (including `logit` or a custom `hazard_link`);
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
   under a general link, is time-varying and takes the numeric cumulative-hazard
   path. It constructs freely, but evaluating it needs a quadrature backend
@@ -1136,7 +1150,7 @@ chosen by dispatch:
   backend.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
-same numeric path. The `:logit` link is a probability link for a discrete base;
+same numeric path. The `logit` link is a probability link for a discrete base;
 on a continuous base, whose hazard is a rate that can exceed one, use a rate
 link (`log`, `identity`, or a custom `hazard_link`).
 
@@ -1147,12 +1161,14 @@ link (`log`, `identity`, or a custom `hazard_link`).
   per-bin vector on a discrete base.
 
 # Keyword Arguments
-- `link`: the hazard link. The functions `log` (default) and `identity`, the
-  symbols `:log`/`:identity`/`:logit`, or a [`HazardLink`](@ref).
+- `link`: the hazard link. The functions `log` (default), `identity` and
+  `logit` (from LogExpFunctions.jl), or a [`HazardLink`](@ref) from
+  [`hazard_link`](@ref).
 
 # Examples
 ```jldoctest
 using ModifiedDistributions, Distributions
+using LogExpFunctions: logit
 
 # Proportional hazards: halve the hazard of a LogNormal delay.
 d = modify(LogNormal(1.5, 0.5), -log(2.0); link = log)
@@ -1165,7 +1181,7 @@ round(cdf(da, 2.0); digits = 4)
 # Discrete-time reporting hazard: a per-bin effect vector on a discrete delay.
 grid = collect(0:4)
 base = DiscreteNonParametric(grid, fill(0.2, 5))
-dr = modify(base, [0.4, 0.2, 0.0, -0.2, 0.0]; link = :logit)
+dr = modify(base, [0.4, 0.2, 0.0, -0.2, 0.0]; link = logit)
 round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
 
 # output
@@ -1176,26 +1192,6 @@ round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
 # See also
 - [`Modified`](@ref): the wrapped type.
 - [`hazard_link`](@ref): wrap a custom link pair.
-
-
-
-Return the distribution unmodified when the effect is `nothing`.
-
-This lets callers thread an optional hazard effect through
-`modify(dist, effect)` and pass `nothing` to mean "no modification": the
-distribution is returned unchanged, mirroring `weight(dist, nothing)`.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = LogNormal(1.5, 0.5)
-modify(d, nothing) === d
-
-# output
-
-true
-```
 
 ## `occurrence_probability`
 
@@ -1316,8 +1312,8 @@ The same factor scales a downstream count series (`gain = p` on `Convolution`
 or `Recurrence` in
 [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)),
 so a kernel built from a thinned law sums to `p` times that of `d`.
-`thin(d, nothing)` returns `d` unchanged. To score a record with a weight and
-leave the law unchanged, use [`weight`](@ref) instead.
+To score a record with a weight and leave the law unchanged, use
+[`weight`](@ref) instead.
 A function `p` of the event time gives a [`TimeThinned`](@ref) law with density
 `p(t) * pdf(d, t)`.
 
@@ -1493,25 +1489,6 @@ true
 
 
 
-Return the distribution unweighted when the weight is `nothing`.
-
-This lets callers thread an optional weight through `weight(dist, w)` and pass
-`nothing` to mean "no weight": the distribution is returned unchanged.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = Normal(2.0, 1.0)
-weight(d, nothing) === d
-
-# output
-
-true
-```
-
-
-
 Create a product distribution of weighted distributions, each with a different
 weight.
 
@@ -1546,31 +1523,6 @@ true
 
 
 
-Create a product distribution of weighted distributions, where each
-distribution has its own weight.
-
-A `Product` distribution of `Weighted` distributions suitable for vectorised
-observations with different distributions. When the distributions have mixed
-value supports (e.g. continuous and discrete) the result is a
-`ProductDistribution` instead; both forms accept the same observations.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-y_obs = [3.5, 4.2, 3.8]  # Observed values
-dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
-n_counts = [25, 10, 15]  # Counts for each observation
-weighted_dists = weight(dists, n_counts)
-length(weighted_dists)
-
-# output
-
-3
-```
-
-
-
 Create a weighted distribution with missing constructor weight.
 
 Useful for creating distributions where weights will be provided at observation
@@ -1594,32 +1546,38 @@ round(logpdf(weighted_dist, (value = 3.5, weight = 25)); digits = 4)
 -118.1448
 ```
 
+## `with_effect`
 
 
-Create a product distribution of weighted distributions with missing constructor
-weights.
 
-Useful for creating distributions where weights will be provided at observation
-time. Each distribution uses `missing` as constructor weight, enabling
-observation weight to be used directly.
-Mixed value supports (e.g. `weight([Normal(), Poisson(2.0)])`) give a
-`ProductDistribution` rather than a `Product`; both accept the same
-observations.
+Rebuild a [`Modified`](@ref) distribution with a new effect.
+
+The base and the link stay as they are, so a fit can replace the effect
+parameters alone.
+A function effect is not fittable: it carries no parameters, so its
+parameters cannot be read or replaced; build a [`piecewise_effect`](@ref) or
+a scalar effect instead.
+
+# Arguments
+- `d`: a [`Modified`](@ref) distribution.
+- `effect`: the new effect, of any kind [`modify`](@ref) accepts.
 
 # Examples
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-y_obs = [3.5, 4.2, 3.8]  # Observed values
-dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
-
-# Create weighted distributions with missing constructor weights
-weighted_dists = weight(dists)
-
-# Weights provided at observation time via joint observations
-round(logpdf(weighted_dists, (values = y_obs, weights = [25, 10, 15])); digits = 4)
+d = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+d2 = ModifiedDistributions.with_effect(
+    d, piecewise_effect(; breaks = [1.0, 4.0], multipliers = [0.0, 1.0, 0.0])
+)
+ModifiedDistributions.get_breaks(d2)
 
 # output
 
--237.1359
+2-element Vector{Float64}:
+ 1.0
+ 4.0
 ```
+
+# See also
+- [`get_effect`](@ref), [`get_breaks`](@ref), [`get_multipliers`](@ref): read the effect.

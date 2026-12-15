@@ -9,6 +9,8 @@ Documentation for `ModifiedDistributions`'s internal interface.
     - [Internal API](internals#Internal-API)
 
 ## Index
+- [`ModifiedDistributions.CumulativeOp`](#ModifiedDistributions.CumulativeOp)
+- [`ModifiedDistributions.ThinOp`](#ModifiedDistributions.ThinOp)
 - [`Base.rand`](#Base.rand)
 - [`Distributions.ccdf`](#Distributions.ccdf)
 - [`Distributions.cdf`](#Distributions.cdf)
@@ -23,6 +25,37 @@ Documentation for `ModifiedDistributions`'s internal interface.
 - [`StatsAPI.loglikelihood`](#StatsAPI.loglikelihood)
 
 ## Internal API
+
+ModifiedDistributions.CumulativeOp
+
+```julia
+struct CumulativeOp
+```
+
+The forward op carried by [`cumulative`](/lib/public#ModifiedDistributions.cumulative): accumulate a downstream count series with a running sum.
+
+**See also**
+- [`cumulative`](/lib/public#ModifiedDistributions.cumulative): the constructor verb.
+
+---
+
+**Fields**
+
+ModifiedDistributions.ThinOp
+
+```julia
+struct ThinOp{T<:Real}
+```
+
+The forward op carried by [`thin`](/lib/public#ModifiedDistributions.thin): multiply a downstream count series by a fixed factor (thinning / rescaling of expected counts). Read the factor through [`get_factor`](/lib/public#ModifiedDistributions.get_factor) and [`thin_factors`](/lib/public#ModifiedDistributions.thin_factors).
+
+**See also**
+- [`thin`](/lib/public#ModifiedDistributions.thin): the constructor verb.
+
+---
+
+**Fields**
+- `factor::Real`: The fixed multiplicative factor applied to the series.
 
 Distributions.ccdf
 
@@ -686,7 +719,7 @@ logpdf(
 
 Efficient vectorised log-probability computation for a product of [`Weighted`](/lib/public#ModifiedDistributions.Weighted) components with joint observations.
 
-The product may be a `Product` (all components share one value support) or a `ProductDistribution` (mixed supports, e.g. `weight([Normal(), Poisson(2.0)])`).
+The product may be a `Product` (all components share one value support) or a `ProductDistribution` (mixed supports, e.g. `product_distribution(weight.([Normal(), Poisson(2.0)]))`).
 
 Handles joint observations and weight stacking. Expected format: `(values = [...], weights = [...])`.
 
