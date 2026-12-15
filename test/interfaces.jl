@@ -45,6 +45,10 @@
             ),
             (; name = "tilt", d = tilt(base, -0.1), x = 2.0),
             (;
+                name = "conditioned_on",
+                d = conditioned_on(base, t -> t > 1.0; prob = 0.6), x = 2.0,
+            ),
+            (;
                 name = "thin (time-varying)",
                 d = thin(base, t -> 0.8 * exp(-0.1 * t)), x = 2.0,
             ),

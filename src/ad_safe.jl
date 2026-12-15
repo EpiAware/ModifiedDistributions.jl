@@ -34,6 +34,11 @@ end
 
 # A tilt moves quantiles, so it rebuilds around the primal inner distribution
 # and rate.
+function primal_distribution(d::ConditionedOn)
+    prob = d.prob isa Real ? primal(d.prob) : d.prob
+    return ConditionedOn(primal_distribution(get_dist(d)), d.pred, prob, d.max_tries)
+end
+
 function primal_distribution(d::Tilted)
     return Tilted(primal_distribution(get_dist(d)), primal(d.rate))
 end
