@@ -23,7 +23,8 @@
     @test cdf(d, 0.0) == 0.0
     @test ccdf(d, Inf) ≈ 1 - mass
     @test ccdf(d, 2.0) ≈ 1 - cdf(d, 2.0)
-    @test ccdf(d, 40.0) ≈ 1 - mass + quadgk(t -> pdf(d, t), 40.0, Inf)[1] rtol = 1.0e-8
+    @test ccdf(d, 40.0) ≈
+        1 - mass + quadgk(t -> pdf(d, t), 40.0, Inf)[1] rtol = 1.0e-8
     @test exp(logccdf(d, 2.0)) ≈ ccdf(d, 2.0)
 
     # The quantile inverts the cdf below the mass and is undefined above it.

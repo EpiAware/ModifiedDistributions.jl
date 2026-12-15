@@ -51,9 +51,12 @@ end
     @inferred ModifiedDistributions.get_factor(td)
 
     # Only the outermost layer is read, and a non-thin layer gives `nothing`.
-    @test ModifiedDistributions.get_factor(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7)) == 0.7
+    @test ModifiedDistributions.get_factor(
+        thin(thin(Gamma(2.0, 1.0), 0.4), 0.7)
+    ) == 0.7
     @test ModifiedDistributions.get_factor(cumulative(td)) === nothing
-    @test ModifiedDistributions.get_factor(series_transform(td, identity)) === nothing
+    @test ModifiedDistributions.get_factor(series_transform(td, identity)) ===
+        nothing
     @inferred ModifiedDistributions.get_factor(cumulative(td))
 
     cd = cumulative(Gamma(2.0, 1.0))
@@ -87,7 +90,8 @@ end
     @test logpdf(m2, 3.0) == logpdf(m, 3.0)
 end
 
-@testitem "piecewise accessors read the breaks, multipliers and gate window" begin
+@testitem "piecewise accessors read the breaks, multipliers and gate \
+window" begin
     using ModifiedDistributions, Distributions
 
     d = modify(
@@ -115,20 +119,25 @@ end
     # original effect back restores it.
     g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
     moved = ModifiedDistributions.with_effect(
-        g, piecewise_effect(; breaks = [1.0, 4.0], multipliers = [0.0, 1.0, 0.0])
+        g,
+        piecewise_effect(; breaks = [1.0, 4.0], multipliers = [0.0, 1.0, 0.0])
     )
     @test get_dist(moved) == get_dist(g)
-    @test ModifiedDistributions.get_link(moved) == ModifiedDistributions.get_link(g)
+    @test ModifiedDistributions.get_link(moved) ==
+        ModifiedDistributions.get_link(g)
     @test ModifiedDistributions.get_breaks(moved) == [1.0, 4.0]
     @test occurrence_probability(moved) > occurrence_probability(g)
-    back = ModifiedDistributions.with_effect(moved, ModifiedDistributions.get_effect(g))
+    back = ModifiedDistributions.with_effect(
+        moved, ModifiedDistributions.get_effect(g)
+    )
     @test logpdf(back, 2.0) == logpdf(g, 2.0)
 
     # A scalar effect, under its own link.
     m = modify(LogNormal(1.5, 0.5), 0.4; link = identity)
     m2 = ModifiedDistributions.with_effect(m, 0.7)
     @test ModifiedDistributions.get_effect(m2) == 0.7
-    @test ModifiedDistributions.get_link(m2) == ModifiedDistributions.get_link(m)
+    @test ModifiedDistributions.get_link(m2) ==
+        ModifiedDistributions.get_link(m)
 
     # A per-bin effect on a discrete base.
     base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
@@ -150,6 +159,7 @@ end
 
     # A function effect has no parameters, and a piecewise effect is read
     # through its accessors.
-    @test params(modify(Weibull(1.5, 2.0), t -> 0.1 * t)) == params(Weibull(1.5, 2.0))
+    @test params(modify(Weibull(1.5, 2.0), t -> 0.1 * t)) ==
+        params(Weibull(1.5, 2.0))
     @test params(gate(Weibull(1.5, 2.0), 1.0, 3.0)) == params(Weibull(1.5, 2.0))
 end

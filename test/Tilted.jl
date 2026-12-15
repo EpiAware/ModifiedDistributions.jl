@@ -45,7 +45,8 @@ end
     @test logpdf(t, -1.0) == -Inf
 end
 
-@testitem "Tilted: a base with no closed-form mgf is normalised numerically" begin
+@testitem "Tilted: a base with no closed-form mgf is normalised \
+numerically" begin
     using ModifiedDistributions, Distributions, QuadGK, Random
 
     for base in (LogNormal(1.0, 0.5), Weibull(2.0, 3.0)), rate in (-0.15, 0.1)
@@ -53,7 +54,8 @@ end
         d = tilt(base, rate)
         @test d isa ModifiedDistributions.Tilted
 
-        # Proper density, and the numeric normaliser matches an independent integral.
+        # Proper density, and the numeric normaliser matches an independent
+        # integral.
         mass, _ = quadgk(x -> pdf(d, x), 0, Inf)
         @test mass ≈ 1.0 rtol = 1.0e-6
         m, _ = quadgk(x -> exp(rate * x) * pdf(base, x), 0, Inf)

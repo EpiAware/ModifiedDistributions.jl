@@ -358,7 +358,8 @@ end
 
     # Create weighted distributions with missing constructor weights
     dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
-    weighted_dists = product_distribution(weight.(dists))  # No constructor weights
+    # No constructor weights.
+    weighted_dists = product_distribution(weight.(dists))
 
     # Test values and observation weights
     values = [0.5, 1.5, 2.5]
@@ -758,10 +759,12 @@ end
     result = loglikelihood(weighted_dists, joint_obs)
 
     @test result == expected
-    @test result ≈ sum([obs_weights[i] * logpdf(dists[i], values[i]) for i in 1:3])
+    @test result ≈
+        sum([obs_weights[i] * logpdf(dists[i], values[i]) for i in 1:3])
 end
 
-@testitem "Weighted keeps discrete support and mixes supports in a product" begin
+@testitem "Weighted keeps discrete support and mixes supports in a \
+product" begin
     using Distributions
 
     wd = weight(Poisson(2.0), 1.5)
@@ -781,7 +784,9 @@ end
     @test loglikelihood(mixed, obs) ≈ expected
 
     # Vector form with constructor weights.
-    mixed_w = product_distribution(weight.([Normal(), Poisson(2.0)], [2.0, 3.0]))
+    mixed_w = product_distribution(
+        weight.([Normal(), Poisson(2.0)], [2.0, 3.0])
+    )
     @test mixed_w isa Distributions.ProductDistribution
     @test logpdf(mixed_w, [0.1, 2]) ≈ expected
 
@@ -797,7 +802,10 @@ end
     # the branch returns a Dual rather than a plain Float64.
     μ = Dual(0.5, 1.0)
     zero_w = logpdf(
-        product_distribution(weight.([Normal(μ, 1.0), Normal(μ, 2.0)], [2.0, 0.0])), [0.1, 0.2]
+        product_distribution(
+            weight.([Normal(μ, 1.0), Normal(μ, 2.0)], [2.0, 0.0])
+        ),
+        [0.1, 0.2]
     )
     @test zero_w isa Dual
     @test ForwardDiff.value(zero_w) == -Inf

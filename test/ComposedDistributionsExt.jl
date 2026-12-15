@@ -59,8 +59,8 @@ end
     x = 3.0
 
     # thin makes the observed total defective (mass 0.3, the log-density gains
-    # log 0.3); cumulative / series_transform stay transparent to logpdf. All carry
-    # their ops for a downstream series.
+    # log 0.3); cumulative / series_transform stay transparent to logpdf. All
+    # carry their ops for a downstream series.
     th = thin(seq, 0.3)
     @test th isa ModifiedDistributions.Transformed
     @test th.op isa ModifiedDistributions.ThinOp
@@ -325,7 +325,8 @@ end
     @test ComposedDistributions.shared_tag(weight(tagged, 0.5)) == :inc
 end
 
-@testitem "Modified extension: composed_to_table peels a modified leaf" setup = [
+@testitem "Modified extension: composed_to_table peels a modified \
+leaf" setup = [
     ComposedParamRows,
 ] begin
     using Distributions
@@ -364,7 +365,8 @@ end
     @test wtbl.param == [:alpha, :theta, :mu, :sigma]
 end
 
-@testitem "Modified extension: modifier layers round-trip through the table" begin
+@testitem "Modified extension: modifier layers round-trip through the \
+table" begin
     using Distributions
     using ComposedDistributions
     using ComposedDistributions: node_attributes, from_table
@@ -396,8 +398,9 @@ end
     @test ismissing(ModifiedDistributions.get_weight(rwm))
     @test from_table(ModifiedDistributions.Modified, g, node_attributes(mod)) ==
         modify(g, 0.5)
-    @test from_table(ModifiedDistributions.Transformed, g, node_attributes(cu)) ==
-        cumulative(g)
+    @test from_table(
+        ModifiedDistributions.Transformed, g, node_attributes(cu)
+    ) == cumulative(g)
 
     # Each modifier is one `:node` layer row above its inner leaf, and the
     # whole tree rebuilds from its own table.
@@ -419,7 +422,9 @@ end
     # one) rebuilds from its table.
     ttree = compose((cases = thin(LogNormal(1.5, 0.4), 0.3),))
     @test compose(composed_to_table(ttree)) == ttree
-    atree = compose((cases = affine(thin(LogNormal(1.5, 0.4), 0.3); scale = 2.0),))
+    atree = compose(
+        (cases = affine(thin(LogNormal(1.5, 0.4), 0.3); scale = 2.0),)
+    )
     @test compose(composed_to_table(atree)) == atree
     wttree = compose((cases = weight(thin(LogNormal(1.5, 0.4), 0.3), 2.0),))
     @test compose(composed_to_table(wttree)) == wttree
@@ -453,8 +458,8 @@ end
 
 @testitem "Modified extension: registered with CD's generated codec" begin
     using Distributions
-    using ComposedDistributions: unflatten, flatten, flat_dimension, reconstruct,
-        uncertain, update, event, compose, free_leaf
+    using ComposedDistributions: unflatten, flatten, flat_dimension,
+        reconstruct, uncertain, update, event, compose, free_leaf
     using ModifiedDistributions: affine, weight, thin, modify
 
     # ComposedDistributions 0.2 resolves leaf names at runtime from the
@@ -563,7 +568,8 @@ end
     @test nested_leaf.op.factor == 0.6
 end
 
-@testitem "Modified extension: thin factor surfaces through composed_to_table" setup = [
+@testitem "Modified extension: thin factor surfaces through \
+composed_to_table" setup = [
     ComposedParamRows,
 ] begin
     using Distributions
@@ -839,7 +845,8 @@ end
     end
 end
 
-@testitem "Modified extension: a Varying leaf mapping to affine resolves" setup = [
+@testitem "Modified extension: a Varying leaf mapping to affine \
+resolves" setup = [
     ComposedParamRows,
 ] begin
     using Distributions
@@ -942,7 +949,8 @@ end
     end
 end
 
-@testitem "Modified extension: extra param survives an unsupplied round-trip" setup = [
+@testitem "Modified extension: extra param survives an unsupplied \
+round-trip" setup = [
     ComposedParamRows,
 ] begin
     using Distributions, Random
@@ -976,7 +984,9 @@ end
     # (A thinned leaf is defective, so its draw can be `missing`; a unit factor
     # keeps the tree draw finite while exercising the same rebuild.)
     u1 = uncertain(
-        thin(Gamma(2.0, 1.0), 1.0); alpha = LogNormal(log(2.0), 0.2), theta = 1.5
+        thin(Gamma(2.0, 1.0), 1.0);
+        alpha = LogNormal(log(2.0), 0.2),
+        theta = 1.5
     )
     @test all(isfinite, values(rand(Xoshiro(1), compose((cases = u1,)))))
 
@@ -996,7 +1006,8 @@ end
     @test get_dist(cleaf) == Gamma(2.0, 1.0)
 end
 
-@testitem "effective_intensity: Resolve scales by its declared branch probability" begin
+@testitem "effective_intensity: Resolve scales by its declared branch \
+probability" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -1018,7 +1029,8 @@ end
     @test_throws ArgumentError effective_intensity(withnone, (:none,))
 end
 
-@testitem "effective_intensity: Compete scales by the hazard-derived winning probability" begin
+@testitem "effective_intensity: Compete scales by the hazard-derived \
+winning probability" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
     using Distributions: probs
@@ -1035,7 +1047,8 @@ end
     @test effective_intensity(tree, (:death,)) < 0.5
 end
 
-@testitem "effective_intensity: Sequential/Parallel/Choose pass through with no discount" begin
+@testitem "effective_intensity: Sequential/Parallel/Choose pass through \
+with no discount" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -1054,7 +1067,8 @@ end
     @test effective_intensity(ch, (:index,)) ≈ 0.4
 end
 
-@testitem "effective_intensity: nested tree multiplies reach down the path" begin
+@testitem "effective_intensity: nested tree multiplies reach down the \
+path" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -1124,7 +1138,8 @@ end
     # A branch's model density carries the detection probability.
     @test branch_logdensity(td, 2.0) ≈ log(p(2.0)) + logpdf(inner, 2.0)
 
-    # Its moments are integrals of the probability, so a chain with one has none.
+    # Its moments are integrals of the probability, so a chain with one has
+    # none.
     @test_throws ArgumentError mean(Sequential(td, Gamma(3.0, 1.0)))
     @test_throws ArgumentError var(Sequential(td, Gamma(3.0, 1.0)))
     @test logpdf(Sequential(td, Gamma(3.0, 1.0)), [1.5, 2.0]) isa Real
