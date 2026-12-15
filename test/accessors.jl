@@ -163,3 +163,22 @@ end
         params(Weibull(1.5, 2.0))
     @test params(gate(Weibull(1.5, 2.0), 1.0, 3.0)) == params(Weibull(1.5, 2.0))
 end
+
+@testitem "shift_effect re-origins a piecewise effect" begin
+    using ModifiedDistributions, Distributions
+
+    e = piecewise_effect(; breaks = [4.0, 6.0], multipliers = [1.0, 2.0, 0.5])
+    shifted = ModifiedDistributions.shift_effect(e, 3.0)
+    @test shifted.breaks == [1.0, 3.0]
+    @test shifted.multipliers == e.multipliers
+
+    # An origin at zero changes nothing.
+    @test ModifiedDistributions.shift_effect(e, 0.0).breaks == e.breaks
+
+    # Age `a` after an origin at `s` sees the calendar effect at `a + s`.
+    base = Weibull(1.5, 2.0)
+    d = modify(base, ModifiedDistributions.shift_effect(e, 3.0))
+    @test ModifiedDistributions.get_breaks(d) == [1.0, 3.0]
+    @test cdf(d, 0.5) ≈ cdf(base, 0.5)
+    @test cdf(d, 2.0) > cdf(modify(base, e), 2.0)
+end
