@@ -75,14 +75,23 @@ The epinowcast reference-by-report expected-count matrix layer stays upstream in
 
 ## Which parts of a modified distribution can I fit?
 
-`params(d)` lists the base parameters followed by the modifier parameters: the scale and shift of `affine`, the weight of `weight`, the factor of `thin`, the rate of `tilt` and a scalar `modify` effect.
-A per-bin vector effect on a discrete base is one parameter per bin.
-A piecewise effect is read with `get_breaks` and `get_multipliers` and rebuilt with `with_effect`, which keeps the base and the link.
-Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else.
-The zero and one multipliers of a `gate` are structure, so fit its window through the breaks.
+Inside a composed tree, a modifier's own parameters are parameters of the leaf.
+`uncertain` takes a prior on each, and `update`, `composed_to_table` and the fitting codec carry them with the delay's own.
+An `affine` layer gives `scale` and `shift`, `thin` gives `thin`, `tilt` gives `rate`, and a scalar `modify` effect gives `effect`.
+A per-bin effect gives `effect_1`, `effect_2` and so on, and a piecewise effect gives `breaks_1`, … and each non-zero `multiplier_i`.
+A name used by several layers is numbered from the outermost, so two thins are `thin_1` and `thin_2`.
 
-A callable `effect(t)` or a thin probability function carries no parameters, so a fit cannot see inside it.
+```julia
+uncertain(thin(Gamma(2.0, 1.0), 0.6); thin = Beta(2.0, 3.0))
+```
+
+Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else.
+The zero multipliers of a `gate` are structure, so a gate's parameters are its window and its open multiplier.
+A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it.
 Use a piecewise or scalar effect for a quantity you want to fit.
+
+Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or one parameter per bin.
+`get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect.
 
 ## Does this work with composed distribution chains?
 
