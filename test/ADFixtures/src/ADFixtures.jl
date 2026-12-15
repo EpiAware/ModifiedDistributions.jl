@@ -105,6 +105,17 @@ function _reference(f, θ, contexts)
     )
 end
 
+# Sum `f(θ, col_1[i], col_2[i], ...)` over records with a plain loop. Strict
+# Enzyme rejects a closure that holds constant data next to active parameters,
+# so `f` takes each record as arguments and captures nothing.
+function _sum_records(f, θ, cols...)
+    acc = f(θ, map(first, cols)...)
+    for i in 2:length(first(cols))
+        acc += f(θ, map(c -> c[i], cols)...)
+    end
+    return acc
+end
+
 """
     scenarios(; with_reference = false, category = :marginal)
 
@@ -180,9 +191,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             θ,
             obs,
             cts
-        ) -> sum(
-            i -> logpdf(weight(LogNormal(θ[1], θ[2]), cts[i]), obs[i]),
-            eachindex(obs)
+        ) -> _sum_records(
+            (θ, x, n) -> logpdf(weight(LogNormal(θ[1], θ[2]), n), x),
+            θ, obs, cts
         ),
         [1.0, 0.75], (Constant(obs), Constant(counts))
     )
@@ -249,9 +260,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             θ,
             base,
             obs
-        ) -> sum(
-            x -> logpdf(modify(base, θ; link = logit), x), obs
-        ),
+        ) -> begin
+            d = modify(base, θ; link = logit)
+            return sum(x -> logpdf(d, x), obs)
+        end,
         [0.1, 0.2, -0.1, 0.3, 0.0],
         (Constant(disc_base), Constant(obs_disc))
     )
@@ -384,12 +396,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             θ,
             obs,
             cts
-        ) -> sum(
-            i -> logpdf(
-                weight(LogNormal(θ[1], θ[2])),
-                (value = obs[i], weight = cts[i])
+        ) -> _sum_records(
+            (θ, x, n) -> logpdf(
+                weight(LogNormal(θ[1], θ[2])), (value = x, weight = n)
             ),
-            eachindex(obs)
+            θ, obs, cts
         ),
         [1.0, 0.75], (Constant(obs), Constant(counts))
     )
@@ -405,18 +416,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             θ,
             obs,
             cts
-        ) -> sum(
-            i -> logpdf(
+        ) -> _sum_records(
+            (θ, x, n) -> logpdf(
                 weight(
                     affine(
                         LogNormal(θ[1], θ[2]);
                         scale = θ[3], shift = θ[4]
                     ),
-                    cts[i]
+                    n
                 ),
-                obs[i]
+                x
             ),
-            eachindex(obs)
+            θ, obs, cts
         ),
         [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff), Constant(wts_nest))
     )
@@ -459,18 +470,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             θ,
             obs,
             cts
-        ) -> sum(
-            i -> logpdf(
+        ) -> _sum_records(
+            (θ, x, n) -> logpdf(
                 weight(
                     sequential(
                         :a => Gamma(θ[1], θ[2]),
                         :b => LogNormal(0.5, 0.4)
                     ),
-                    cts[i]
+                    n
                 ),
-                obs[i]
+                x
             ),
-            eachindex(obs)
+            θ, obs, cts
         ),
         [2.0, 1.0], (Constant(obs), Constant(counts))
     )
@@ -1175,21 +1186,11 @@ function backends()
             backend = AutoMooncake(config = nothing),
         ),
         (name = "Mooncake forward", backend = AutoMooncakeForward()),
-        # `set_runtime_activity` is the only user-facing Enzyme setting
-        # needed; no `function_annotation = Duplicated`, because the
-        # differentiated functions capture no data (see `scenarios`).
-        (
-            name = "Enzyme reverse",
-            backend = AutoEnzyme(
-                mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
-            ),
-        ),
-        (
-            name = "Enzyme forward",
-            backend = AutoEnzyme(
-                mode = Enzyme.set_runtime_activity(Enzyme.Forward)
-            ),
-        ),
+        # Strict Enzyme: no runtime activity and no `function_annotation`,
+        # because the differentiated functions capture no data (see
+        # `scenarios`).
+        (name = "Enzyme reverse", backend = AutoEnzyme(mode = Enzyme.Reverse)),
+        (name = "Enzyme forward", backend = AutoEnzyme(mode = Enzyme.Forward)),
     ]
 end
 
