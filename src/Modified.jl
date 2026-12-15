@@ -468,8 +468,19 @@ struct Modified{
         # (any link), or a scalar effect under a general link (neither log nor
         # identity) — takes the numeric cumulative-hazard path, which needs a
         # quadrature backend (`using QuadGK`) to evaluate but constructs freely.
-        return new{D, E, L, S}(dist, effect, link)
+        return new{D, E, L, S}(_own_base(dist), effect, link)
     end
+end
+
+# A discrete base stores its own copies of the support and probabilities: a
+# caller's constant arrays held next to an active per-bin effect break strict
+# Enzyme activity analysis. Other bases are stored as given.
+_own_base(d) = d
+function _own_base(d::Distributions.DiscreteNonParametric)
+    return Distributions.DiscreteNonParametric(
+        copy(Distributions.support(d)), copy(Distributions.probs(d));
+        check_args = false
+    )
 end
 
 @doc """
