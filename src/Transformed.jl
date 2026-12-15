@@ -23,8 +23,7 @@
 
 The forward op carried by [`thin`](@ref): multiply a downstream count
 series by a fixed factor (thinning / rescaling of expected counts).
-`factor` is the public field, so downstream packages can dispatch on
-`Transformed{D, <:ThinOp}` and read or rebuild the factor.
+Read the factor through [`get_factor`](@ref) and [`thin_factors`](@ref).
 
 # See also
 - [`thin`](@ref): the constructor verb.
@@ -134,8 +133,8 @@ The same factor scales a downstream count series (`gain = p` on `Convolution`
 or `Recurrence` in
 [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)),
 so a kernel built from a thinned law sums to `p` times that of `d`.
-`thin(d, nothing)` returns `d` unchanged. To score a record with a weight and
-leave the law unchanged, use [`weight`](@ref) instead.
+To score a record with a weight and leave the law unchanged, use
+[`weight`](@ref) instead.
 A function `p` of the event time gives a [`TimeThinned`](@ref) law with density
 `p(t) * pdf(d, t)`.
 
@@ -165,8 +164,6 @@ function thin(dist, p::Real)
         throw(ArgumentError("thin probability must be in [0, 1]"))
     return Transformed(dist, ThinOp(p))
 end
-
-thin(dist, ::Nothing) = dist
 
 @doc "
 
@@ -363,53 +360,16 @@ end
 # Declared and effective intensity
 # ============================================================================
 #
-# A `thin(d, p)` node's factor `p` already reads through `get_factor(get_op(d))`;
-# `intensity` is a plain reader of the same declared factor under its
-# own name, so "declared" is a first-class idea distinguishable from the
-# derived `effective_intensity` below. Reuses the existing `ThinOp` factor
-# rather than adding a second, parallel intensity concept on tree nodes.
-
-@doc "
-
-Return the declared intensity (expected-count factor) a [`thin`](@ref) node
-carries.
-
-The same factor [`get_factor`](@ref)`(`[`get_op`](@ref)`(d))` reads, under a
-name of its own so \"declared\" is a first-class idea, distinguishable from
-[`effective_intensity`](@ref)'s derived quantity. Errors clearly for any node
-with no declared factor (a plain distribution, or a [`Transformed`](@ref)
-carrying a [`CumulativeOp`](@ref) or a bare callable op).
-
-# Arguments
-- `d`: a [`thin`](@ref) node (a [`Transformed`](@ref) carrying a
-  [`ThinOp`](@ref)).
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-node = thin(Gamma(2.0, 1.0), 0.3)
-intensity(node)
-
-# output
-
-0.3
-```
-
-# See also
-- [`effective_intensity`](@ref): the same factor scaled by tree context.
-"
-intensity(d::Transformed) = _node_intensity(get_op(d))
-_node_intensity(op::ThinOp) = get_factor(op)
-_node_intensity(op) = _no_intensity_error()
-
-intensity(d) = _no_intensity_error()
+# A `thin(d, p)` node's declared factor is `get_factor(d)`; the tree walk below
+# starts from it. A node with no declared factor errors clearly.
+_declared_intensity(d::Transformed{<:Any, <:ThinOp}) = d.op.factor
+_declared_intensity(d) = _no_intensity_error()
 
 function _no_intensity_error()
     throw(
         ArgumentError(
             "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-                "carrying a `ThinOp`) has a declared factor"
+                "carrying a thin factor) has a declared factor"
         )
     )
 end
@@ -418,7 +378,7 @@ end
 
 Return the effective intensity of a declared factor within a composed tree.
 
-The node at `path`'s declared [`intensity`](@ref), scaled by the probability
+The node at `path`'s declared thin factor ([`get_factor`](@ref)), scaled by the probability
 its active period is reached and by the fraction of its kernel mass
 surviving the competing components above it in the tree. Equivalent to
 hand-integrating the component-resolved sub-density, but read straight off
@@ -452,10 +412,11 @@ effective_intensity(node, ())
 ```
 
 # See also
-- [`intensity`](@ref): the plain declared-factor reader (no tree context).
+- [`get_factor`](@ref): the plain declared factor (no tree context).
+- [`thin_factors`](@ref): the thin factors of every layer.
 "
 function effective_intensity(tree, path::Tuple)
-    isempty(path) && return intensity(tree)
+    isempty(path) && return _declared_intensity(tree)
     throw(
         ArgumentError(
             "effective_intensity(tree, path) with a non-empty path needs a " *
@@ -500,7 +461,7 @@ thin_factors(d::Transformed) = (_op_thin_factors(get_op(d))..., thin_factors(get
 thin_factors(d::Union{Affine, Weighted}) = thin_factors(get_dist(d))
 thin_factors(d) = ()
 
-_op_thin_factors(op::ThinOp) = (get_factor(op),)
+_op_thin_factors(op::ThinOp) = (op.factor,)
 _op_thin_factors(op) = ()
 
 # The product of every `thin` factor; a leaf with no `thin` contributes the

@@ -96,29 +96,6 @@ end
 
 @doc "
 
-Return the distribution unweighted when the weight is `nothing`.
-
-This lets callers thread an optional weight through `weight(dist, w)` and pass
-`nothing` to mean \"no weight\": the distribution is returned unchanged.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = Normal(2.0, 1.0)
-weight(d, nothing) === d
-
-# output
-
-true
-```
-"
-function weight(dist, ::Nothing)
-    return dist
-end
-
-@doc "
-
 Create a product distribution of weighted distributions, each with a different
 weight.
 
@@ -157,46 +134,6 @@ end
 
 @doc "
 
-Create a product distribution of weighted distributions, where each
-distribution has its own weight.
-
-A `Product` distribution of `Weighted` distributions suitable for vectorised
-observations with different distributions. When the distributions have mixed
-value supports (e.g. continuous and discrete) the result is a
-`ProductDistribution` instead; both forms accept the same observations.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-y_obs = [3.5, 4.2, 3.8]  # Observed values
-dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
-n_counts = [25, 10, 15]  # Counts for each observation
-weighted_dists = weight(dists, n_counts)
-length(weighted_dists)
-
-# output
-
-3
-```
-"
-function weight(
-        dists::AbstractVector,
-        weights::AbstractVector{<:Real}
-    )
-    length(dists) == length(weights) ||
-        throw(
-        ArgumentError(
-            "number of distributions must equal number of weights"
-        )
-    )
-    return product_distribution(
-        [Weighted(d, w) for (d, w) in zip(dists, weights)]
-    )
-end
-
-@doc "
-
 Create a weighted distribution with missing constructor weight.
 
 Useful for creating distributions where weights will be provided at observation
@@ -222,42 +159,6 @@ round(logpdf(weighted_dist, (value = 3.5, weight = 25)); digits = 4)
 "
 function weight(dist)
     return Weighted(dist, missing)
-end
-
-@doc "
-
-Create a product distribution of weighted distributions with missing constructor
-weights.
-
-Useful for creating distributions where weights will be provided at observation
-time. Each distribution uses `missing` as constructor weight, enabling
-observation weight to be used directly.
-Mixed value supports (e.g. `weight([Normal(), Poisson(2.0)])`) give a
-`ProductDistribution` rather than a `Product`; both accept the same
-observations.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-y_obs = [3.5, 4.2, 3.8]  # Observed values
-dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
-
-# Create weighted distributions with missing constructor weights
-weighted_dists = weight(dists)
-
-# Weights provided at observation time via joint observations
-round(logpdf(weighted_dists, (values = y_obs, weights = [25, 10, 15])); digits = 4)
-
-# output
-
--237.1359
-```
-"
-function weight(dists::AbstractVector)
-    return product_distribution(
-        [Weighted(d, missing) for d in dists]
-    )
 end
 
 # Distributions.jl interface - basic properties.
@@ -349,7 +250,7 @@ end
 # A product of `Weighted` components. `product_distribution` returns a
 # `Product` when every component shares one value support and a
 # `ProductDistribution` when the supports are mixed (e.g. a continuous and a
-# discrete law, `weight([Normal(), Poisson(2.0)])`). `ProductDistribution` is
+# discrete law, `product_distribution(weight.([Normal(), Poisson(2.0)]))`). `ProductDistribution` is
 # not public in Distributions, so it is qualified rather than imported.
 const _WeightedProduct = Union{
     Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
@@ -416,7 +317,7 @@ Efficient vectorised log-probability computation for a product of
 [`Weighted`](@ref) components with joint observations.
 
 The product may be a `Product` (all components share one value support) or a
-`ProductDistribution` (mixed supports, e.g. `weight([Normal(), Poisson(2.0)])`).
+`ProductDistribution` (mixed supports, e.g. `product_distribution(weight.([Normal(), Poisson(2.0)]))`).
 
 Handles joint observations and weight stacking.
 Expected format: `(values = [...], weights = [...])`.

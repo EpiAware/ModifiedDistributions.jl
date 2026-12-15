@@ -70,7 +70,7 @@ _check_ops(_) = nothing
 # carries any thin layer inside it, so no factor is applied again there.
 _masses(d::Weighted, lags, width) = _masses(get_dist(d), lags, width)
 function _masses(d::Transformed{<:Any, <:ThinOp}, lags, width)
-    return get_factor(get_op(d)) .* _masses(get_dist(d), lags, width)
+    return get_factor(d) .* _masses(get_dist(d), lags, width)
 end
 _masses(d::Transformed, lags, width) = _masses(get_dist(d), lags, width)
 function _masses(

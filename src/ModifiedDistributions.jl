@@ -83,11 +83,10 @@ export piecewise_effect, gate
 # The queryable sub-stochastic-law surface: the mass a `modify`d law holds,
 # and whether any is missing.
 export occurrence_probability, is_defective
-# The declared/effective intensity readers over a `thin` node's factor
-# `intensity` reads it plain; `effective_intensity` scales it by a
+# The effective intensity of a `thin` node's factor: `effective_intensity` scales it by a
 # composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
-export intensity, effective_intensity
+export effective_intensity
 # The shared generic this package extends (owned by ConvolvedDistributions,
 # re-exported here).
 export get_dist

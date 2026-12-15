@@ -98,7 +98,7 @@ wds = weight(base, counts)
 # `(values = ..., weights = ...)` named tuple applies the weights per element,
 # reproducing the same weighted sum.
 
-wds_obs = weight(fill(base, 3))
+wds_obs = product_distribution(weight.(fill(base, 3)))
 (
     product = logpdf(wds_obs, (values = values, weights = counts)),
     manual = sum(counts .* logpdf.(base, values)),

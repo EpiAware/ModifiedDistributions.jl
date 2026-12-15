@@ -145,9 +145,40 @@ get_link(d::Modified) = d.link
 
 Return the forward op of a [`Transformed`](@ref) distribution.
 
-The op applied to a downstream count series — a [`ThinOp`](@ref), a
-[`CumulativeOp`](@ref), or any callable `series -> series` (see
-[`series_transform`](@ref)).
+The op applied to a downstream count series. For a [`series_transform`](@ref) it
+is the callable `series -> series` you passed; [`thin`](@ref) and
+[`cumulative`](@ref) carry ops of their own, read through
+[`get_factor`](@ref) and [`thin_factors`](@ref).
+
+# Arguments
+- `d`: a [`Transformed`](@ref) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+f = series -> 2.0 .* series
+d = series_transform(Gamma(2.0, 1.0), f)
+ModifiedDistributions.get_op(d) === f
+
+# output
+
+true
+```
+
+# See also
+- [`get_factor`](@ref): the thin factor of a [`Transformed`](@ref).
+"
+get_op(d::Transformed) = d.op
+
+@doc "
+
+Return the thin factor of a [`Transformed`](@ref) distribution whose outermost
+layer is a [`thin`](@ref), and `nothing` when it is not.
+
+Only the outermost layer is read: `get_factor(thin(thin(d, 0.4), 0.7))` is
+`0.7`, and a `cumulative` over a `thin` gives `nothing`. Use
+[`thin_factors`](@ref) for every layer.
 
 # Arguments
 - `d`: a [`Transformed`](@ref) distribution.
@@ -157,45 +188,19 @@ The op applied to a downstream count series — a [`ThinOp`](@ref), a
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-ModifiedDistributions.get_op(d)
+(ModifiedDistributions.get_factor(d), ModifiedDistributions.get_factor(cumulative(d)))
 
 # output
 
-ModifiedDistributions.ThinOp{Float64}(0.3)
+(0.3, nothing)
 ```
 
 # See also
-- [`get_factor`](@ref): the factor of a [`ThinOp`](@ref).
-"
-get_op(d::Transformed) = d.op
-
-@doc "
-
-Return the multiplicative factor of a [`ThinOp`](@ref).
-
-The fixed factor a [`thin`](@ref) op multiplies into a count series. Combine
-with [`get_op`](@ref) to read a [`Transformed`](@ref)'s thinning factor without
-reaching struct fields.
-
-# Arguments
-- `op`: a [`ThinOp`](@ref).
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = thin(LogNormal(1.5, 0.5), 0.3)
-ModifiedDistributions.get_factor(ModifiedDistributions.get_op(d))
-
-# output
-
-0.3
-```
-
-# See also
+- [`thin_factors`](@ref): the thin factors of every layer, outermost first.
 - [`get_op`](@ref): the forward op of a [`Transformed`](@ref).
 "
-get_factor(op::ThinOp) = op.factor
+get_factor(d::Transformed{<:Any, <:ThinOp}) = d.op.factor
+get_factor(::Transformed) = nothing
 
 @doc "
 

@@ -46,9 +46,15 @@ end
     td = thin(LogNormal(1.5, 0.5), 0.3)
     op = ModifiedDistributions.get_op(td)
     @test op isa ModifiedDistributions.ThinOp
-    @test ModifiedDistributions.get_factor(op) == 0.3
+    @test ModifiedDistributions.get_factor(td) == 0.3
     @inferred ModifiedDistributions.get_op(td)
-    @inferred ModifiedDistributions.get_factor(op)
+    @inferred ModifiedDistributions.get_factor(td)
+
+    # Only the outermost layer is read, and a non-thin layer gives `nothing`.
+    @test ModifiedDistributions.get_factor(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7)) == 0.7
+    @test ModifiedDistributions.get_factor(cumulative(td)) === nothing
+    @test ModifiedDistributions.get_factor(series_transform(td, identity)) === nothing
+    @inferred ModifiedDistributions.get_factor(cumulative(td))
 
     cd = cumulative(Gamma(2.0, 1.0))
     @test ModifiedDistributions.get_op(cd) isa ModifiedDistributions.CumulativeOp

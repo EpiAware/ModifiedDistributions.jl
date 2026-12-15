@@ -43,7 +43,7 @@
 # types, so there is no piracy.
 #
 # 3. `effective_intensity`'s tree walk: a `thin` node's declared factor
-# (read by ModifiedDistributions' own `intensity`) scaled by the reach
+# (read by `get_factor`) scaled by the reach
 # probability of the tree path leading to it. Function owner is
 # ModifiedDistributions (`effective_intensity`'s base case lives in
 # Transformed.jl); this extension adds the recursive-descent methods over
@@ -54,7 +54,8 @@ module ModifiedDistributionsComposedDistributionsExt
 
 import ModifiedDistributions: affine, weight, thin, cumulative,
     series_transform, modify,
-    effective_intensity, intensity
+    effective_intensity
+import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
     TimeThinned, ThinOp, get_prob, get_scale, get_shift, get_weight, get_effect,
@@ -83,11 +84,10 @@ function affine(d::Sequential; scale::Real = 1, shift::Real = 0)
     return affine(observed_distribution(d); scale, shift)
 end
 
-# A likelihood weight on the chain's observed total. The `nothing` and
-# missing-weight forms mirror the univariate constructors.
+# A likelihood weight on the chain's observed total. The missing-weight form
+# mirrors the univariate constructor.
 weight(d::Sequential, w::Real) = weight(observed_distribution(d), w)
 weight(d::Sequential) = weight(observed_distribution(d))
-weight(d::Sequential, ::Nothing) = d
 function weight(d::Sequential, weights::AbstractVector{<:Real})
     return weight(observed_distribution(d), weights)
 end
@@ -95,16 +95,13 @@ end
 # Forward-series transforms on the chain's observed total.
 thin(d::Sequential, p::Real) = thin(observed_distribution(d), p)
 thin(d::Sequential, p::Function) = thin(observed_distribution(d), p)
-thin(d::Sequential, ::Nothing) = d
 cumulative(d::Sequential) = cumulative(observed_distribution(d))
 series_transform(d::Sequential, op) = series_transform(observed_distribution(d), op)
 
-# A hazard modification of the chain's observed total. The `nothing` form
-# mirrors the univariate constructor.
+# A hazard modification of the chain's observed total.
 function modify(d::Sequential, effect::Real; link = log)
     return modify(observed_distribution(d), effect; link)
 end
-modify(d::Sequential, ::Nothing) = d
 
 # --- Parallel: map the modifier over every independent endpoint ---
 #
@@ -130,11 +127,10 @@ function affine(d::Parallel; scale::Real = 1, shift::Real = 0)
     return _map_branches(b -> affine(b; scale, shift), d)
 end
 
-# A likelihood weight on each branch endpoint. The `nothing` and missing-weight
-# forms mirror the univariate/Sequential constructors.
+# A likelihood weight on each branch endpoint. The missing-weight form mirrors
+# the univariate/Sequential constructors.
 weight(d::Parallel, w::Real) = _map_branches(b -> weight(b, w), d)
 weight(d::Parallel) = _map_branches(weight, d)
-weight(d::Parallel, ::Nothing) = d
 # Per-observation weights build a `Product` per branch, which is multivariate
 # and so not a valid `Parallel` branch; the form vectorises a single observed
 # scalar across observations, which a multi-endpoint `Parallel` does not have.
@@ -154,16 +150,13 @@ end
 # Forward-series transforms on each branch endpoint.
 thin(d::Parallel, p::Real) = _map_branches(b -> thin(b, p), d)
 thin(d::Parallel, p::Function) = _map_branches(b -> thin(b, p), d)
-thin(d::Parallel, ::Nothing) = d
 cumulative(d::Parallel) = _map_branches(cumulative, d)
 series_transform(d::Parallel, op) = _map_branches(b -> series_transform(b, op), d)
 
-# A hazard modification of each branch endpoint. The `nothing` form mirrors the
-# univariate/Sequential constructor.
+# A hazard modification of each branch endpoint.
 function modify(d::Parallel, effect::Real; link = log)
     return _map_branches(b -> modify(b, effect; link), d)
 end
-modify(d::Parallel, ::Nothing) = d
 
 # === Direction 2: a modified leaf inside a composed tree =====================
 
@@ -386,7 +379,7 @@ end
 # A thinned branch is a defective law: its model density carries the thinning
 # probability, unlike a likelihood weight.
 function branch_logdensity(d::Transformed{<:Any, <:ThinOp}, t::Real)
-    return log(get_factor(get_op(d))) + branch_logdensity(get_dist(d), t)
+    return log(get_factor(d)) + branch_logdensity(get_dist(d), t)
 end
 
 # --- instantiate / has_varying: resolve a Varying leaf through a modifier ---
@@ -430,17 +423,17 @@ has_varying(d::_ModifierLeaf) = has_varying(get_dist(d))
 # discount (every child always executes); neither does a `Choose` (the active
 # alternative is picked by DATA, not a modelled probability). Recursion
 # bottoms out at `ModifiedDistributions`' own base case (Transformed.jl) once
-# the path is exhausted (`intensity(tree)` at an empty path).
+# the path is exhausted (the declared factor at an empty path).
 function effective_intensity(
         tree::Union{Sequential, Parallel, Choose}, path::Tuple
     )
-    isempty(path) && return intensity(tree)
+    isempty(path) && return _declared_intensity(tree)
     name = first(path)
     return effective_intensity(event(tree, name), Base.tail(path))
 end
 
 function effective_intensity(tree::AbstractOneOf, path::Tuple)
-    isempty(path) && return intensity(tree)
+    isempty(path) && return _declared_intensity(tree)
     name = first(path)
     # `event` validates `name` (a clear ArgumentError naming the valid
     # children for an unknown branch) before the reach discount is read, so

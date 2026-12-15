@@ -15,11 +15,15 @@ using ModifiedDistributions, Distributions
     modify(Weibull(1.5, 2.0), 0.5)]
 ```
 
+These verbs are the documented constructors.
+The wrapper types (`Affine`, `Weighted`, `Transformed`, `Modified`) are public so you can dispatch on them and read their payloads with the `get_*` accessors, but build them with the verbs, which do the argument checking.
+
 ## What are the three weight scenarios for `weight`?
 
 1. A fixed constructor weight: `weight(d, 10.0)` multiplies `logpdf` by 10.
 2. An observation-time weight: `weight(d)` stores `missing` and expects joint observations `(value = x, weight = w)`.
 3. Vectorised weights: `weight(d, [3, 1, 4])` builds a `Product` of weighted components for vector observations.
+   For a different distribution per observation, build the product yourself: `product_distribution(weight.(dists, [3, 1, 4]))`.
 
 Constructor and observation weights combine by multiplication when both are present.
 
@@ -31,11 +35,14 @@ See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Weighted d
 `0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler; `weight` short-circuits a zero or missing weight straight to `-Inf` instead.
 See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Why zero and missing weights give `-Inf`* section for the full reasoning, including why it keeps automatic differentiation well defined.
 
-## Why doesn't `thin` change `logpdf`?
+## Why does `thin` change `logpdf`?
 
-`thin` and `cumulative` are forward-series transforms: they carry an operation for a count series a downstream layer (for example a convolution engine) produces.
-The distribution itself is unchanged — `logpdf`, `rand`, `cdf` and everything else delegate to the inner distribution.
-If you want thinning that changes the density, that is a different operation and lives with the convolution layer that owns the series.
+`thin(d, p)` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times those of `d`, and its `logpdf` gains `log(p)`.
+A draw is `missing` with probability `1 - p`.
+The same factor scales a downstream count series, which is how a convolution layer uses it.
+If you want to score a record with a weight and leave the law unchanged, use `weight` instead.
+Read the factor with `thin_factors(d)`, or `get_factor(d)` for the outermost layer.
+`cumulative` is transparent to every distribution method.
 
 ## What is the difference between `get_dist` and `get_dist_recursive`?
 
@@ -56,7 +63,7 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 |---|---|---|---|
 | Continuous | Scalar | `log` | Closed form: proportional hazards, survival raised to `exp(effect)`. |
 | Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A non-monotone base hazard can go sub-stochastic (defective) under a strong negative effect, and `quantile`/`rand` above the total mass then throw. |
-| Discrete | Per-bin vector | any (including `:logit` or a user callable) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
+| Discrete | Per-bin vector | any (including `logit` or a custom `hazard_link`) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
 | Continuous | Callable `effect(t)` | any | Numeric: a time-varying hazard has no closed-form cumulative hazard, so it is integrated numerically, which needs a quadrature backend loaded (`using QuadGK`); without one, evaluating such a `Modified` throws an `ArgumentError` naming the backend. |
 
 The epinowcast reference-by-report expected-count matrix layer stays upstream in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
