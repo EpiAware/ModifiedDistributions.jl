@@ -31,8 +31,8 @@ using EpiAwareADTools: primal
 import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf, _quadgk_plan,
     _numeric_tilt_mgf, _numeric_tilt_cdf, _numeric_tilt_ccdf,
     _numeric_timethin_mass, _numeric_timethin_cdf, _numeric_timethin_ccdf
-using ModifiedDistributions: Modified, Tilted, TimeThinned, _NumericModified, get_dist,
-    get_effect, get_link, _raw_mod_hazard, _mod_hazard,
+using ModifiedDistributions: Modified, Tilted, TimeThinned, _NumericModified,
+    get_dist, get_effect, get_link, _raw_mod_hazard, _mod_hazard,
     _scan_crossings, _scan_upper, _primal_dist
 using Distributions: Distributions, UnivariateDistribution
 
@@ -168,14 +168,16 @@ function _weight(w::Function, t)
     p = w(t)
     (zero(p) <= p <= one(p)) || throw(
         DomainError(
-            t, "the detection probability must lie in [0, 1], but p($(t)) = $(p)"
+            t,
+            "the detection probability must lie in [0, 1], but p($(t)) = $(p)",
         )
     )
     return p
 end
 
 # `w(t) * pdf(dist, t)`, or zero where it is not finite (a singular boundary
-# density). A tilt multiplies on the log scale to keep a large `rate * t` finite.
+# density). A tilt multiplies on the log scale to keep a large `rate * t`
+# finite.
 function _density(dist, w::_TiltWeight, t)
     g = exp(w.rate * t + Distributions.logpdf(dist, t))
     return isfinite(g) ? g : zero(g)
@@ -251,7 +253,9 @@ function _kronrod_weighted(dist, w, a, b, xk, wk)
     seg_sum = _density(dist, w, mid) * wk[end]
     for i in 1:(length(wk) - 1)
         dx = xk[i] * s
-        seg_sum += (_density(dist, w, mid + dx) + _density(dist, w, mid - dx)) * wk[i]
+        seg_sum += (
+            _density(dist, w, mid + dx) + _density(dist, w, mid - dx)
+        ) * wk[i]
     end
     return seg_sum * s
 end
@@ -263,7 +267,8 @@ function _kronrod_halfline(dist, w, lo, a, b, xk, wk)
     for i in 1:(length(wk) - 1)
         dx = xk[i] * s
         seg_sum += (
-            _density_u(dist, w, lo, mid + dx) + _density_u(dist, w, lo, mid - dx)
+            _density_u(dist, w, lo, mid + dx) +
+                _density_u(dist, w, lo, mid - dx)
         ) * wk[i]
     end
     return seg_sum * s

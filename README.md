@@ -31,9 +31,7 @@ ModifiedDistributions wraps each change as one small, composable piece that is s
 
 See [documentation](https://modifieddistributions.epiaware.org/dev/) for a full walkthrough.
 
-Modifiers nest, so a real pipeline stacks several changes on one delay: an
-intervention that halves the hazard of admission, a half-day reporting lag,
-and a 60% ascertainment fraction tagged for a downstream count series.
+Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction.
 
 ```julia
 using ModifiedDistributions, Distributions
@@ -67,9 +65,7 @@ using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
-The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/)
-carries this same pipeline further: how modifiers work inside convolved delays
-and how modifiers apply across a composed chain.
+The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/) carries this same pipeline further: how modifiers work inside convolved delays and how modifiers apply across a composed chain.
 
 ## Relationship to Distributions.jl
 
@@ -88,15 +84,16 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 
 ## Where to learn more
 
-- Want to get started running code? See the [tutorials](https://modifieddistributions.epiaware.org/dev/tutorials/).
-- Want to understand the API? See the [API reference](https://modifieddistributions.epiaware.org/dev/lib/public).
-- Want to see the code? Check out our [GitHub repository](https://github.com/EpiAware/ModifiedDistributions.jl).
+- Want to get started running code?
+  See the [tutorials](https://modifieddistributions.epiaware.org/dev/tutorials/).
+- Want to understand the API?
+  See the [API reference](https://modifieddistributions.epiaware.org/dev/lib/public).
+- Want to see the code?
+  Check out our [GitHub repository](https://github.com/EpiAware/ModifiedDistributions.jl).
 
 ## Getting help
 
-For usage questions, ask on the [Julia Discourse](https://discourse.julialang.org)
-(the SciML or usage categories) or the [epinowcast community forum](https://community.epinowcast.org),
-our home for epidemiological modelling questions.
+For usage questions, ask on the [Julia Discourse](https://discourse.julialang.org) (the SciML or usage categories) or the [epinowcast community forum](https://community.epinowcast.org), our home for epidemiological modelling questions.
 Please use [GitHub issues](https://github.com/EpiAware/ModifiedDistributions.jl/issues)
 for bug reports and feature requests only.
 

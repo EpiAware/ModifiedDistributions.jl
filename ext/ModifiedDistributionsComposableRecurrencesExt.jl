@@ -30,8 +30,8 @@ module ModifiedDistributionsComposableRecurrencesExt
 using ComposableRecurrences: ComposableRecurrences
 using Distributions: Distributions, UnivariateDistribution, Univariate,
     Continuous, Discrete
-using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed, Weighted,
-    ThinOp, get_dist, get_op, get_scale, get_shift, get_factor
+using ModifiedDistributions: AbstractModifiedDistribution, Affine, Transformed,
+    Weighted, ThinOp, get_dist, get_op, get_scale, get_shift, get_factor
 
 # Every op but `thin` lacks a meaning as masses on whole lags, and an affine
 # map of a discrete delay by a non-integer scale or shift moves its mass off the
@@ -87,9 +87,9 @@ function _masses(d::AbstractModifiedDistribution, lags, width)
     throw(
         ArgumentError(
             "delay_masses of a $(nameof(typeof(d))) over a law with value " *
-                "support $(Distributions.value_support(typeof(d))) is only defined " *
-                "through `thin`, which passes the inner law's own masses on; " *
-                "wrap a continuous or discrete delay instead"
+                "support $(Distributions.value_support(typeof(d))) is only " *
+                "defined through `thin`, which passes the inner law's own " *
+                "masses on; wrap a continuous or discrete delay instead"
         )
     )
 end

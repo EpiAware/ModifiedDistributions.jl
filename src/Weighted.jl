@@ -250,8 +250,9 @@ end
 # A product of `Weighted` components. `product_distribution` returns a
 # `Product` when every component shares one value support and a
 # `ProductDistribution` when the supports are mixed (e.g. a continuous and a
-# discrete law, `product_distribution(weight.([Normal(), Poisson(2.0)]))`). `ProductDistribution` is
-# not public in Distributions, so it is qualified rather than imported.
+# discrete law, `product_distribution(weight.([Normal(), Poisson(2.0)]))`).
+# `ProductDistribution` is not public in Distributions, so it is qualified
+# rather than imported.
 const _WeightedProduct = Union{
     Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
     Distributions.ProductDistribution{1, 0, <:AbstractVector{<:Weighted}},

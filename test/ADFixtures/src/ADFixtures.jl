@@ -14,8 +14,8 @@ __precompile__(false)
 using ModifiedDistributions
 import Distributions
 using Distributions: DiscreteNonParametric, Exponential, Gamma, LogNormal,
-    Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf, pdf,
-    quantile
+    Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf,
+    pdf, quantile
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -115,14 +115,14 @@ likelihood (scalar, `Product{Weighted}` vector, and observation-time weight
 forms), the `modify` hazard logpdf on both links (log and identity; gradient
 through the inner params and the effect), the `thin`/`cumulative`/generic
 `series_transform` forward transforms (`thin` scales the inner logpdf by its
-probability; the others delegate to it), a nested `weight`-over-`affine` stack (gradients through both
-wrappers at once), the `modify` discrete per-bin reporting-hazard logpdf
-(logit link, gradient through the effect vector), the `modify` numeric
+probability; the others delegate to it), a nested `weight`-over-`affine`
+stack (gradients through both wrappers at once), the `modify` discrete per-bin
+reporting-hazard logpdf (logit link, gradient through the effect vector), the `modify` numeric
 cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
 params and a clamped additive effect), the ComposedDistributions extension
-(`thin` and `weight` of a `Sequential` chain, collapsing to the observed convolved
-total via the numeric quadrature), and the ConvolvedDistributions extension
-(`cdf` of a `convolved` delay with a `modify` component, exercising both
+(`thin` and `weight` of a `Sequential` chain, collapsing to the observed
+convolved total via the numeric quadrature), and the ConvolvedDistributions
+extension (`cdf` of a `convolved` delay with a `modify` component, exercising both
 `primal_distribution` and the AD-safe `Modified` survival family).
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
@@ -492,7 +492,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "PrimaryCensored Modified Gamma logpdf",
         (θ, x_eval) -> logpdf(
-            primary_censored(modify(Gamma(θ[1], θ[2]), θ[3]), Uniform(0.0, 1.0)), x_eval
+            primary_censored(
+                modify(Gamma(θ[1], θ[2]), θ[3]), Uniform(0.0, 1.0)
+            ),
+            x_eval
         ),
         [2.0, 1.5, 0.4], (Constant(3.0),)
     )
@@ -506,14 +509,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "Modified PrimaryCensored Gamma cdf",
         (θ, x_eval) -> cdf(
-            modify(primary_censored(Gamma(θ[1], θ[2]), Uniform(0.0, 1.0)), θ[3]), x_eval
+            modify(
+                primary_censored(Gamma(θ[1], θ[2]), Uniform(0.0, 1.0)), θ[3]
+            ),
+            x_eval
         ),
         [2.0, 1.5, 0.4], (Constant(3.0),)
     )
     _push!(
         "Weighted PrimaryCensored Gamma logpdf",
         (θ, x_eval) -> logpdf(
-            weight(primary_censored(Gamma(θ[1], θ[2]), Uniform(0.0, 1.0)), θ[3]), x_eval
+            weight(
+                primary_censored(Gamma(θ[1], θ[2]), Uniform(0.0, 1.0)), θ[3]
+            ),
+            x_eval
         ),
         [2.0, 1.5, 3.0], (Constant(3.0),)
     )
@@ -523,7 +532,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # wrapper's own parameters and the effect.
     q_eval = 0.6
     for (nm, fn) in (
-            ("cdf", cdf), ("logcdf", logcdf), ("ccdf", ccdf), ("logccdf", logccdf),
+            ("cdf", cdf),
+            ("logcdf", logcdf),
+            ("ccdf", ccdf),
+            ("logccdf", logccdf),
         )
         _push!(
             "Modified LogNormal log-link $(nm)",
@@ -533,14 +545,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _push!(
             "Modified LogNormal identity-link $(nm)",
             (θ, x_eval) -> fn(
-                modify(LogNormal(θ[1], θ[2]), exp(θ[3]); link = identity), x_eval
+                modify(LogNormal(θ[1], θ[2]), exp(θ[3]); link = identity),
+                x_eval
             ),
             [1.0, 0.5, -0.9], (Constant(2.2),)
         )
         _push!(
             "Affine LogNormal $(nm)",
             (θ, x_eval) -> fn(
-                affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]), x_eval
+                affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]),
+                x_eval
             ),
             [1.0, 0.5, 2.0, 1.0], (Constant(6.0),)
         )
@@ -636,17 +650,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     x90_w = quantile(Weibull(2.0, 3.0), 0.9)
     _push!(
         "Modified Weibull identity-link negative additive logpdf",
-        (θ, x_eval) -> logpdf(modify(Weibull(2.0, 3.0), θ[1]; link = identity), x_eval),
+        (θ, x_eval) -> logpdf(
+            modify(Weibull(2.0, 3.0), θ[1]; link = identity), x_eval
+        ),
         [-0.3], (Constant(x90_w),)
     )
     _push!(
         "Modified Weibull identity-link negative additive cdf",
-        (θ, x_eval) -> cdf(modify(Weibull(2.0, 3.0), θ[1]; link = identity), x_eval),
+        (θ, x_eval) -> cdf(
+            modify(Weibull(2.0, 3.0), θ[1]; link = identity), x_eval
+        ),
         [-0.3], (Constant(x90_w),)
     )
     _push!(
         "Modified LogNormal identity-link negative additive cdf",
-        (θ, x_eval) -> cdf(modify(LogNormal(1.5, 0.5), θ[1]; link = identity), x_eval),
+        (θ, x_eval) -> cdf(
+            modify(LogNormal(1.5, 0.5), θ[1]; link = identity), x_eval
+        ),
         [-0.3], (Constant(quantile(LogNormal(1.5, 0.5), 0.9)),)
     )
 
@@ -655,26 +675,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "Modified clamped additive Gamma base and effect logpdf",
         (θ, obs) -> sum(
-            x -> logpdf(modify(Gamma(θ[1], θ[2]), θ[3]; link = identity), x), obs
+            x -> logpdf(modify(Gamma(θ[1], θ[2]), θ[3]; link = identity), x),
+            obs
         ),
         [3.0, 1.0, -0.4], (Constant(obs_ga),)
     )
     _push!(
-        "Modified numeric quadrature clamped additive Gamma base and effect logpdf",
+        "Modified numeric quadrature clamped additive Gamma base and " *
+            "effect logpdf",
         (θ, obs) -> sum(
-            x -> logpdf(modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity), x),
+            x -> logpdf(
+                modify(Gamma(θ[1], θ[2]), _ -> θ[3]; link = identity), x
+            ),
             obs
         ),
         [3.0, 1.0, -0.4], (Constant(obs_ga),)
     )
     # A singular base hazard at the support minimum must not give `0 * Inf`.
     _push!(
-        "Modified numeric quadrature clamped additive singular Gamma logccdf wrt x",
+        "Modified numeric quadrature clamped additive singular Gamma " *
+            "logccdf wrt x",
         θ -> logccdf(modify(Gamma(0.5, 1.0), _ -> -0.1; link = identity), θ[1]),
         [1.5], ()
     )
     _push!(
-        "Modified numeric quadrature clamped additive Gamma logccdf at the minimum",
+        "Modified numeric quadrature clamped additive Gamma logccdf at " *
+            "the minimum",
         θ -> logccdf(modify(Gamma(θ[1], 1.0), _ -> -0.1; link = identity), 0.0),
         [0.5], ()
     )
@@ -682,12 +708,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # The numeric path against base params and a callable proportional effect.
     _push!(
         "Modified numeric quadrature log-link Gamma logccdf",
-        (θ, x_eval) -> logccdf(modify(Gamma(2.0, 1.5), _ -> θ[1]; link = log), x_eval),
+        (θ, x_eval) -> logccdf(
+            modify(Gamma(2.0, 1.5), _ -> θ[1]; link = log), x_eval
+        ),
         [0.3], (Constant(2.0),)
     )
     _push!(
         "Modified numeric quadrature log-link LogNormal base logccdf",
-        (θ, x_eval) -> logccdf(modify(LogNormal(θ[1], 0.5), _ -> 0.3; link = log), x_eval),
+        (θ, x_eval) -> logccdf(
+            modify(LogNormal(θ[1], 0.5), _ -> 0.3; link = log), x_eval
+        ),
         [0.4], (Constant(2.0),)
     )
 
@@ -782,7 +812,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "Convolved LogNormal+Modified Gamma pdf",
         (θ, x_eval) -> pdf(
-            convolved(LogNormal(0.5, 0.4), modify(Gamma(θ[1], θ[2]), θ[3])), x_eval
+            convolved(LogNormal(0.5, 0.4), modify(Gamma(θ[1], θ[2]), θ[3])),
+            x_eval
         ),
         [2.0, 1.0, 0.4], (Constant(6.0),)
     )
@@ -791,21 +822,30 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "PrimaryCensored Modified Gamma cdf",
         (θ, x_eval) -> cdf(
-            primary_censored(modify(Gamma(θ[1], 1.5), θ[2]), Uniform(0.0, 1.0)), x_eval
+            primary_censored(
+                modify(Gamma(θ[1], 1.5), θ[2]), Uniform(0.0, 1.0)
+            ),
+            x_eval
         ),
         [2.0, 0.4], (Constant(3.0),)
     )
     _push!(
         "Modified PrimaryCensored Gamma logpdf",
         (θ, x_eval) -> logpdf(
-            modify(primary_censored(Gamma(θ[1], 1.5), Uniform(0.0, 1.0)), θ[2]), x_eval
+            modify(
+                primary_censored(Gamma(θ[1], 1.5), Uniform(0.0, 1.0)), θ[2]
+            ),
+            x_eval
         ),
         [2.0, 0.4], (Constant(3.0),)
     )
     _push!(
         "Affine PrimaryCensored Gamma logpdf",
         (θ, x_eval) -> logpdf(
-            affine(primary_censored(Gamma(θ[1], 1.5), Uniform(0.0, 1.0)); scale = θ[2]),
+            affine(
+                primary_censored(Gamma(θ[1], 1.5), Uniform(0.0, 1.0));
+                scale = θ[2]
+            ),
             x_eval
         ),
         [2.0, 0.4], (Constant(3.0),)
@@ -832,18 +872,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # The SurvivalDistributions hazard family of a proportional-hazards law.
     for (nm, fn) in (
-            ("hazard", hazard), ("loghazard", loghazard), ("cumhazard", cumhazard),
+            ("hazard", hazard),
+            ("loghazard", loghazard),
+            ("cumhazard", cumhazard),
         )
         _push!(
             "Modified Exponential log-link $(nm)",
-            (θ, x_eval) -> fn(modify(Exponential(2.0), θ[1]; link = log), x_eval),
+            (θ, x_eval) -> fn(
+                modify(Exponential(2.0), θ[1]; link = log), x_eval
+            ),
             [0.3], (Constant(1.5),)
         )
     end
 
     # A breakpoint at the support minimum, differentiated in the query.
     _push!(
-        "Modified piecewise_effect breakpoint at the support minimum logccdf wrt x",
+        "Modified piecewise_effect breakpoint at the support minimum " *
+            "logccdf wrt x",
         θ -> logccdf(
             modify(
                 Exponential(2.0),

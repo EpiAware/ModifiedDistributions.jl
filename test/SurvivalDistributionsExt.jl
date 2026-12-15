@@ -1,4 +1,5 @@
-@testitem "SurvivalDistributions extension: loads with SurvivalDistributions" begin
+@testitem "SurvivalDistributions extension: loads with \
+SurvivalDistributions" begin
     using SurvivalDistributions
     @test Base.get_extension(
         ModifiedDistributions,
@@ -6,24 +7,30 @@
     ) !== nothing
 end
 
-@testitem "SurvivalDistributions extension: hazard, loghazard, and cumhazard on Modified" begin
+@testitem "SurvivalDistributions extension: hazard, loghazard, and cumhazard \
+on Modified" begin
     using Distributions
     using QuadGK
     using SurvivalDistributions
 
     base = Weibull(2.0, 3.0)
-    for (link, beta) in ((log, 0.5), (log, -0.4), (identity, 0.3), (identity, -0.1))
+    for (link, beta) in (
+            (log, 0.5), (log, -0.4), (identity, 0.3), (identity, -0.1),
+        )
         d = modify(base, beta; link = link)
         for t in (0.5, 1.5, 3.0)
             @test cumhazard(d, t) ≈ -logccdf(d, t) rtol = 1.0e-12
             @test hazard(d, t) ≈ pdf(d, t) / ccdf(d, t) rtol = 1.0e-10
             @test loghazard(d, t) ≈ log(hazard(d, t)) rtol = 1.0e-10
-            @test censored_loglikelihood(d, t, true) ≈ logpdf(d, t) rtol = 1.0e-10
-            @test censored_loglikelihood(d, t, false) ≈ logccdf(d, t) rtol = 1.0e-10
+            @test censored_loglikelihood(d, t, true) ≈ logpdf(d, t) rtol =
+                1.0e-10
+            @test censored_loglikelihood(d, t, false) ≈ logccdf(d, t) rtol =
+                1.0e-10
         end
     end
 
-    # Deep tail where ccdf underflows to 0.0: cumhazard and loghazard stay finite.
+    # Deep tail where ccdf underflows to 0.0: cumhazard and loghazard stay
+    # finite.
     dexp = modify(Exponential(2.0), 0.3; link = log)
     t_tail = 5_000.0
     @test ccdf(dexp, t_tail) == 0.0
@@ -51,8 +58,8 @@ end
     @test loghazard(dexp, -1.0) == -Inf
     @test cumhazard(dexp, -1.0) == 0.0
 
-    # Affine, Weighted, and Transformed forwarding (continuous includes 1 / scale
-    # Jacobian; discrete does not).
+    # Affine, Weighted, and Transformed forwarding (continuous includes 1 /
+    # scale Jacobian; discrete does not).
     a = affine(dexp; scale = 2.0, shift = 1.0)
     @test hazard(a, 5.0) ≈ hazard(dexp, 2.0) / 2.0 rtol = 1.0e-12
     @test loghazard(a, 5.0) ≈ loghazard(dexp, 2.0) - log(2.0) rtol = 1.0e-12
@@ -74,7 +81,8 @@ end
     @test cumhazard(tr, 2.0) == cumhazard(dexp, 2.0)
 end
 
-@testitem "SurvivalDistributions: piecewise hazard, loghazard and cumhazard" begin
+@testitem "SurvivalDistributions: piecewise hazard, loghazard and \
+cumhazard" begin
     using ModifiedDistributions, Distributions, SurvivalDistributions
 
     base = Weibull(1.5, 2.0)

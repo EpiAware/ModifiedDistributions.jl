@@ -102,7 +102,8 @@ function _check_tilt_rate(rate, margin, bound)
     margin > 0 || throw(
         DomainError(
             rate,
-            "the moment generating function is finite only for a rate below $(bound)"
+            "the moment generating function is finite only for a rate " *
+                "below $(bound)",
         )
     )
     return nothing
@@ -136,8 +137,9 @@ _tilt_mgf(dist, rate) = _numeric_tilt_mgf(dist, rate)
 function _numeric_tilt_mgf(dist, rate)
     throw(
         ArgumentError(
-            "the moment generating function of $(nameof(typeof(dist))) has no " *
-                "closed form; load QuadGK.jl to normalise the tilt numerically"
+            "the moment generating function of $(nameof(typeof(dist))) " *
+                "has no closed form; load QuadGK.jl to normalise the tilt " *
+                "numerically"
         )
     )
 end

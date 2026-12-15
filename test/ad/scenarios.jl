@@ -14,7 +14,9 @@ end
     test_working_backend("ReverseDiff (tape)")
 end
 
-@testitem "ReverseDiff compiled gradients (marginal)" tags = [:ad, :reversediff, :reversediff_compiled] setup = [ADHelpers] begin
+@testitem "ReverseDiff compiled gradients (marginal)" tags = [
+    :ad, :reversediff, :reversediff_compiled,
+] setup = [ADHelpers] begin
     test_working_backend("ReverseDiff (compiled)")
 end
 

@@ -30,8 +30,8 @@
 #    entry, surfacing as a `:thin` row in `composed_to_table` and
 #    round-tripping through `update`. The modifier payloads are read through
 #    our own public accessors (`get_dist`/`get_scale`/`get_shift`/
-#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`) rather than struct
-#    fields, so a field rename here cannot silently break this seam.
+#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`) rather than
+#    struct fields, so a field rename here cannot silently break this seam.
 #
 # Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is
@@ -164,7 +164,9 @@ end
 # one peel is all the read-through hooks (`free_leaf`, `uncertain_specs`,
 # `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
 # need.
-const _ModifierLeaf = Union{Affine, Weighted, Transformed, Modified, TimeThinned}
+const _ModifierLeaf = Union{
+    Affine, Weighted, Transformed, Modified, TimeThinned,
+}
 
 inner_dist(d::_ModifierLeaf) = get_dist(d)
 
@@ -246,8 +248,9 @@ function leaf_mean(d::Modified)
     throw(
         ArgumentError(
             "a hazard-modified (`Modified`) leaf has no analytic mean; the " *
-                "modified moment needs numeric cumulative-hazard integration. " *
-                "Draw the marginal with `rand` for a Monte-Carlo moment, or " *
+                "modified moment needs numeric cumulative-hazard " *
+                "integration. Draw the marginal with `rand` for a " *
+                "Monte-Carlo moment, or " *
                 "exclude the modified step."
         )
     )
@@ -255,10 +258,11 @@ end
 function leaf_var(d::Modified)
     throw(
         ArgumentError(
-            "a hazard-modified (`Modified`) leaf has no analytic variance; the " *
-                "modified moment needs numeric cumulative-hazard integration. " *
-                "Draw the marginal with `rand` for a Monte-Carlo moment, or " *
-                "exclude the modified step."
+            "a hazard-modified (`Modified`) leaf has no analytic " *
+                "variance; the modified moment needs numeric " *
+                "cumulative-hazard integration. Draw the marginal with " *
+                "`rand` for a Monte-Carlo moment, or exclude the modified " *
+                "step."
         )
     )
 end
@@ -270,8 +274,9 @@ function leaf_mean(d::TimeThinned)
     throw(
         ArgumentError(
             "a time-thinned (`TimeThinned`) leaf has no analytic mean; its " *
-                "moments are integrals of the detection probability. Draw the " *
-                "marginal with `rand` for a Monte-Carlo moment, or exclude the " *
+                "moments are integrals of the detection probability. " *
+                "Draw the marginal with `rand` for a Monte-Carlo moment, " *
+                "or exclude the " *
                 "thinned step."
         )
     )
@@ -279,9 +284,10 @@ end
 function leaf_var(d::TimeThinned)
     throw(
         ArgumentError(
-            "a time-thinned (`TimeThinned`) leaf has no analytic variance; its " *
-                "moments are integrals of the detection probability. Draw the " *
-                "marginal with `rand` for a Monte-Carlo moment, or exclude the " *
+            "a time-thinned (`TimeThinned`) leaf has no analytic variance; " *
+                "its moments are integrals of the detection probability. " *
+                "Draw the marginal with `rand` for a Monte-Carlo moment, " *
+                "or exclude the " *
                 "thinned step."
         )
     )
@@ -304,7 +310,9 @@ function extra_leaf_params(d::Transformed{<:Any, <:ThinOp})
     factors = ModifiedDistributions.thin_factors(d)
     n = length(factors)
     names = ntuple(i -> ModifiedDistributions.thin_layer_key(i, n), n)
-    own = NamedTuple{names}(map(f -> (value = f, support = (0.0, 1.0)), factors))
+    own = NamedTuple{names}(
+        map(f -> (value = f, support = (0.0, 1.0)), factors)
+    )
     return merge(own, _drop_thin(extra_leaf_params(get_dist(d))))
 end
 
@@ -343,7 +351,8 @@ function set_extra_leaf_params(d::TimeThinned, vals::NamedTuple)
 end
 function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
     op = get_op(d)
-    op isa ThinOp || return Transformed(set_extra_leaf_params(get_dist(d), vals), op)
+    op isa ThinOp ||
+        return Transformed(set_extra_leaf_params(get_dist(d), vals), op)
     n = length(ModifiedDistributions.thin_factors(d))
     thins = [vals[ModifiedDistributions.thin_layer_key(i, n)] for i in 1:n]
     rest = _drop_thin(vals)

@@ -35,7 +35,8 @@
     @test logpdf(g, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
 end
 
-@testitem "cumulative and series_transform are transparent to logpdf/cdf" setup = [
+@testitem "cumulative and series_transform are transparent to \
+logpdf/cdf" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions
@@ -108,7 +109,8 @@ end
     # Nested thins multiply, and thin of a defective law multiplies its mass.
     @test occurrence_probability(thin(thin(inner, 0.5), 0.4)) ≈ 0.2
     gated = gate(inner, 1.0, 5.0)
-    @test occurrence_probability(thin(gated, 0.5)) ≈ 0.5 * occurrence_probability(gated)
+    @test occurrence_probability(thin(gated, 0.5)) ≈
+        0.5 * occurrence_probability(gated)
 
     # The statistics are those of the event given that it occurs.
     @test mean(d) == mean(inner)
@@ -283,7 +285,8 @@ end
     @test value_support(typeof(nested)) === Continuous
 end
 
-@testitem "effective_intensity at an empty path reads a thin node's declared factor" begin
+@testitem "effective_intensity at an empty path reads a thin node's declared \
+factor" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
@@ -301,13 +304,16 @@ end
 
     # A Transformed carrying a non-thin op (cumulative / a bare callable) has
     # no declared factor either.
-    @test_throws no_factor_msg effective_intensity(cumulative(Gamma(2.0, 1.0)), ())
+    @test_throws no_factor_msg effective_intensity(
+        cumulative(Gamma(2.0, 1.0)), ()
+    )
     @test_throws no_factor_msg effective_intensity(
         series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s), ()
     )
 end
 
-@testitem "effective_intensity base case: an empty path reads the node itself" begin
+@testitem "effective_intensity base case: an empty path reads the node \
+itself" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
@@ -336,7 +342,9 @@ end
     @test thin_factors(thin(thin(g, 0.4), 0.7)) == (0.7, 0.4)
 
     # Other wrappers are peeled through, in layer order.
-    wrapped = affine(weight(thin(modify(thin(g, 0.2), 0.3), 0.5), 2.0); scale = 2.0)
+    wrapped = affine(
+        weight(thin(modify(thin(g, 0.2), 0.3), 0.5), 2.0); scale = 2.0
+    )
     @test thin_factors(wrapped) == (0.5, 0.2)
     @test _thin_factor(wrapped) ≈ 0.1
     @test _thin_factor(g) === 1.0
@@ -346,7 +354,8 @@ end
     @test @inferred(thin_factors(g)) == ()
 end
 
-@testitem "is_defective: a thin law and anything wrapping one is defective" begin
+@testitem "is_defective: a thin law and anything wrapping one is \
+defective" begin
     using ModifiedDistributions, Distributions
 
     base = Gamma(2.0, 1.0)

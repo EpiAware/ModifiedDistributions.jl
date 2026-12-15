@@ -16,7 +16,8 @@ end
     @test sum(delay_masses(thin(g, 0.3), 8)) ≈ 0.3 * sum(base)
 
     # `width` passes through.
-    @test delay_masses(thin(g, 0.5), 4; width = 2) ≈ 0.5 .* delay_masses(g, 4; width = 2)
+    @test delay_masses(thin(g, 0.5), 4; width = 2) ≈
+        0.5 .* delay_masses(g, 4; width = 2)
 
     # A discrete delay: the pmf summed per lag, scaled by the factor.
     p = Poisson(3.0)
@@ -63,7 +64,9 @@ end
     g = Gamma(2.0, 1.0)
     @test_throws ArgumentError delay_masses(cumulative(g), 5)
     @test_throws ArgumentError delay_masses(thin(cumulative(g), 0.5), 5)
-    @test_throws ArgumentError delay_masses(affine(cumulative(g); scale = 2.0), 5)
+    @test_throws ArgumentError delay_masses(
+        affine(cumulative(g); scale = 2.0), 5
+    )
 end
 
 @testitem "ComposableRecurrences: a thin leaf inside Convolution" begin
@@ -77,7 +80,8 @@ end
     @test c(x) ≈ 0.5 .* c_full(x)
 end
 
-@testitem "ComposableRecurrences: discrete wrappers, Recurrence and ambiguity" begin
+@testitem "ComposableRecurrences: discrete wrappers, Recurrence and \
+ambiguity" begin
     using ModifiedDistributions, Distributions, Test
     using LogExpFunctions: logit
     using ComposableRecurrences, CensoredDistributions
@@ -117,7 +121,8 @@ end
     )
 end
 
-@testitem "ComposableRecurrences: thin leaf inside ComposedDistributions trees" begin
+@testitem "ComposableRecurrences: thin leaf inside ComposedDistributions \
+trees" begin
     using ModifiedDistributions, Distributions
     using ComposableRecurrences, CensoredDistributions, ComposedDistributions
     using ComposableRecurrences: delay_masses
@@ -127,7 +132,8 @@ end
     # scales every event that depends on it.
     series = [0.0, 1.0, 3.0, 6.0, 8.0, 5.0, 2.0, 1.0, 0.0, 0.0]
     chain = sequential(
-        :onset_admit => thin(Gamma(2.0, 1.0), 0.5), :admit_death => LogNormal(0.5, 0.4)
+        :onset_admit => thin(Gamma(2.0, 1.0), 0.5),
+        :admit_death => LogNormal(0.5, 0.4)
     )
     plain = sequential(
         :onset_admit => Gamma(2.0, 1.0), :admit_death => LogNormal(0.5, 0.4)
@@ -140,10 +146,12 @@ end
 
     # A plain race compiles, and so does one with an affine cause.
     @test event_convolutions(
-        compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0)); lags = 10
+        compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0));
+        lags = 10
     ) isa NamedTuple
     wrapped = compete(
-        :death => affine(Gamma(2.0, 3.0); scale = 2.0), :recover => Gamma(3.0, 2.0)
+        :death => affine(Gamma(2.0, 3.0); scale = 2.0),
+        :recover => Gamma(3.0, 2.0)
     )
     @test event_convolutions(wrapped; lags = 10) isa NamedTuple
 
@@ -153,7 +161,8 @@ end
             affine(Gamma(2.0, 3.0); scale = 2.0),
             ModifiedDistributions.weight(Gamma(2.0, 3.0), 2.0),
         )
-        @test EpiAwareADTools.primal_distribution(cause) isa UnivariateDistribution
+        @test EpiAwareADTools.primal_distribution(cause) isa
+            UnivariateDistribution
     end
 
     # A defective cause in a race (a gated or thinned law, both defective): the
@@ -168,7 +177,9 @@ end
         )
         @test is_defective(dead)
         race_d = compete(:death => dead, :recover => rec)
-        kernel = event_convolutions(race_d; lags = 40).death(vcat(1.0, zeros(39)))
+        kernel = event_convolutions(race_d; lags = 40).death(
+            vcat(1.0, zeros(39))
+        )
         rng = Xoshiro(20261213)
         n = 200_000
         counts = zeros(40)
@@ -224,7 +235,8 @@ end
         [m[1], 0.0, m[2], 0.0, m[3], 0.0]
 end
 
-@testitem "A likelihood weight does not change a race or a mixture (branch_logdensity)" begin
+@testitem "A likelihood weight does not change a race or a mixture \
+(branch_logdensity)" begin
     using ModifiedDistributions, Distributions, Random
     using ComposedDistributions, CensoredDistributions
     using ComposedDistributions: branch_logdensity
@@ -254,9 +266,11 @@ end
     @test branch_logdensity(weight(base, 2.0), 4.0) == logpdf(base, 4.0)
     @test logpdf(weight(base, 2.0), 4.0) != logpdf(base, 4.0)
     wa = affine(weight(base, 2.0); scale = 2.0, shift = 1.0)
-    @test branch_logdensity(wa, 5.0) ≈ logpdf(affine(base; scale = 2.0, shift = 1.0), 5.0)
+    @test branch_logdensity(wa, 5.0) ≈
+        logpdf(affine(base; scale = 2.0, shift = 1.0), 5.0)
     # A thin keeps its probability in the model density (it is a defective law).
-    @test branch_logdensity(thin(weight(base, 2.0), 0.5), 4.0) ≈ log(0.5) + logpdf(base, 4.0)
+    @test branch_logdensity(thin(weight(base, 2.0), 0.5), 4.0) ≈
+        log(0.5) + logpdf(base, 4.0)
 
     # A weighted Resolve branch: the marginal density is the branch-probability
     # mixture of the model densities, and matches the derivative of its cdf.
