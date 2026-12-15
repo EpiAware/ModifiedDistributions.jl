@@ -5,7 +5,8 @@ Unary modifiers that wrap one univariate distribution (either a
 `Distributions.UnivariateDistribution` or any object implementing the
 univariate interface): an affine transform ([`affine`](@ref)), a likelihood
 weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), and
-forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)). Adds methods for the generic [`get_dist`](@ref) unwrap
+forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)).
+Adds methods for the generic [`get_dist`](@ref) unwrap
 protocol owned by ConvolvedDistributions.
 
 When ComposedDistributions.jl is loaded, a package extension additionally lets
@@ -74,7 +75,8 @@ export weight
 export series_transform, thin, cumulative
 # `modify`: a hazard modification through a link (proportional or additive).
 export modify
-# `tilt`: an exponentially tilted continuous law, density ∝ pdf(d, t) exp(rate t).
+# `tilt`: an exponentially tilted continuous law, density ∝ pdf(d, t)
+# exp(rate t).
 export tilt
 # `piecewise_effect`: a piecewise-constant proportional-hazards multiplier,
 # closed-form under the log link; `gate` its finite-window special case,
@@ -83,8 +85,8 @@ export piecewise_effect, gate
 # The queryable sub-stochastic-law surface: the mass a `modify`d law holds,
 # and whether any is missing.
 export occurrence_probability, is_defective
-# The effective intensity of a `thin` node's factor: `effective_intensity` scales it by a
-# composed tree's reach and surviving-competitor mass (needs
+# The effective intensity of a `thin` node's factor: `effective_intensity`
+# scales it by a composed tree's reach and surviving-competitor mass (needs
 # ComposedDistributions.jl loaded to descend a non-empty path).
 export effective_intensity
 # The shared generic this package extends (owned by ConvolvedDistributions,

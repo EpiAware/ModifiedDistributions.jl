@@ -44,8 +44,9 @@ struct TimeThinned{D, F, M <: Real} <:
         _check_base_dist(dist)
         _value_support(D) === Continuous || throw(
             ArgumentError(
-                "a time-varying thin is defined for a continuous distribution; " *
-                    "got $(nameof(D)) with value support $(_value_support(D))"
+                "a time-varying thin is defined for a continuous " *
+                    "distribution; got $(nameof(D)) with value support " *
+                    "$(_value_support(D))"
             )
         )
         mass = _numeric_timethin_mass(dist, prob)
@@ -84,7 +85,8 @@ function _detect_prob(d::TimeThinned, t::Real)
     p = d.prob(t)
     (zero(p) <= p <= one(p)) || throw(
         DomainError(
-            t, "the detection probability must lie in [0, 1], but p($(t)) = $(p)"
+            t,
+            "the detection probability must lie in [0, 1], but p($(t)) = $(p)",
         )
     )
     return p
@@ -103,8 +105,8 @@ end
 function _numeric_timethin_ccdf(d, x)
     throw(
         ArgumentError(
-            "the ccdf of a time-thinned $(nameof(typeof(d.dist))) is a numeric " *
-                "integral; load QuadGK.jl"
+            "the ccdf of a time-thinned $(nameof(typeof(d.dist))) is a " *
+                "numeric integral; load QuadGK.jl"
         )
     )
 end
@@ -112,8 +114,8 @@ end
 function _numeric_timethin_cdf(d, x)
     throw(
         ArgumentError(
-            "the cdf of a time-thinned $(nameof(typeof(d.dist))) is a numeric " *
-                "integral; load QuadGK.jl"
+            "the cdf of a time-thinned $(nameof(typeof(d.dist))) is a " *
+                "numeric integral; load QuadGK.jl"
         )
     )
 end

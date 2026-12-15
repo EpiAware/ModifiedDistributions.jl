@@ -251,9 +251,13 @@ const _Thinned = Transformed{<:Any, <:ThinOp}
 _thin_prob(d::_Thinned) = d.op.factor
 
 Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * pdf(d.dist, x)
-Distributions.logpdf(d::_Thinned, x::Real) = log(_thin_prob(d)) + logpdf(d.dist, x)
+function Distributions.logpdf(d::_Thinned, x::Real)
+    return log(_thin_prob(d)) + logpdf(d.dist, x)
+end
 Distributions.cdf(d::_Thinned, x::Real) = _thin_prob(d) * cdf_ad_safe(d.dist, x)
-Distributions.logcdf(d::_Thinned, x::Real) = log(_thin_prob(d)) + logcdf_ad_safe(d.dist, x)
+function Distributions.logcdf(d::_Thinned, x::Real)
+    return log(_thin_prob(d)) + logcdf_ad_safe(d.dist, x)
+end
 function Distributions.ccdf(d::_Thinned, x::Real)
     p = _thin_prob(d)
     return (one(p) - p) + p * ccdf_ad_safe(d.dist, x)
@@ -265,7 +269,8 @@ end
 
 function Distributions.quantile(d::_Thinned, q::Real)
     p = _thin_prob(d)
-    zero(q) <= q <= one(q) || throw(DomainError(q, "quantile requires q in [0, 1]"))
+    zero(q) <= q <= one(q) ||
+        throw(DomainError(q, "quantile requires q in [0, 1]"))
     q <= p || throw(_thin_mass_error(q, p))
     return quantile(d.dist, p > zero(p) ? q / p : zero(q))
 end
@@ -308,7 +313,8 @@ function Distributions.ccdf(d::_Thinned, x::AbstractVector{<:Real})
 end
 function Distributions.logccdf(d::_Thinned, x::AbstractVector{<:Real})
     p = _thin_prob(d)
-    return logaddexp.(log1p(-p), log(p) .+ _batched_eval(Distributions.logccdf, d.dist, x))
+    lccdf = _batched_eval(Distributions.logccdf, d.dist, x)
+    return logaddexp.(log1p(-p), log(p) .+ lccdf)
 end
 
 # Batched observations delegate the whole vector to the inner distribution
@@ -420,8 +426,9 @@ function effective_intensity(tree, path::Tuple)
     throw(
         ArgumentError(
             "effective_intensity(tree, path) with a non-empty path needs a " *
-                "composed tree to descend; load ComposedDistributions.jl (`using " *
-                "ComposedDistributions`), which teaches this function to walk a " *
+                "composed tree to descend; load ComposedDistributions.jl " *
+                "(`using ComposedDistributions`), which teaches this " *
+                "function to walk a " *
                 "Sequential/Parallel/Resolve/Compete/Choose tree"
         )
     )
@@ -457,7 +464,9 @@ thin_factors(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7))
 
 See also: [`thin`](@ref)
 "
-thin_factors(d::Transformed) = (_op_thin_factors(get_op(d))..., thin_factors(get_dist(d))...)
+function thin_factors(d::Transformed)
+    return (_op_thin_factors(get_op(d))..., thin_factors(get_dist(d))...)
+end
 thin_factors(d::Union{Affine, Weighted}) = thin_factors(get_dist(d))
 thin_factors(d) = ()
 

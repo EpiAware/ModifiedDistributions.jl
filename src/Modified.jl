@@ -255,7 +255,10 @@ ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.
 - [`modify`](@ref): the verb `piecewise_effect` is an `effect` argument to.
 - [`gate`](@ref): the finite-window special case (a defective law).
 "
-struct PiecewiseEffect{TB <: AbstractVector{<:Real}, TM <: AbstractVector{<:Real}}
+struct PiecewiseEffect{
+        TB <: AbstractVector{<:Real},
+        TM <: AbstractVector{<:Real},
+    }
     "Strictly increasing breakpoints on the base's time axis."
     breaks::TB
     "One more entry than `breaks`: each segment's non-negative hazard
@@ -272,7 +275,8 @@ struct PiecewiseEffect{TB <: AbstractVector{<:Real}, TM <: AbstractVector{<:Real
             throw(
             ArgumentError(
                 "piecewise_effect needs one more multiplier than " *
-                    "breakpoints (length(multipliers) == length(breaks) + 1); " *
+                    "breakpoints " *
+                    "(length(multipliers) == length(breaks) + 1); " *
                     "got $(length(breaks)) breaks and $(length(multipliers)) " *
                     "multipliers"
             )
@@ -422,8 +426,8 @@ struct Modified{
             throw(
                 ArgumentError(
                     "a discrete base distribution requires a per-bin vector " *
-                        "effect (the discrete-time reporting-hazard path); a scalar " *
-                        "or callable effect modifies a continuous base"
+                        "effect (the discrete-time reporting-hazard path); a " *
+                        "scalar or callable effect modifies a continuous base"
                 )
             )
         elseif effect isa PiecewiseEffect
@@ -783,7 +787,8 @@ end
 # `quantile` route.
 _is_plain_float(::Type{T}) where {T} = T <: Union{Float16, Float32, Float64}
 function _invlogccdf(d::Distributions.UnivariateDistribution, lp::Real)
-    return if _is_plain_float(typeof(lp)) && _is_plain_float(Distributions.partype(d))
+    return if _is_plain_float(typeof(lp)) &&
+            _is_plain_float(Distributions.partype(d))
         invlogccdf(d, lp)
     else
         quantile(d, -expm1(lp))
@@ -797,7 +802,9 @@ function _check_invlogccdf_arg(lp::Real)
     return nothing
 end
 
-function _defective_law_error(d::Modified, val::Real, target_desc::AbstractString)
+function _defective_law_error(
+        d::Modified, val::Real, target_desc::AbstractString
+    )
     kind = d.link === IdentityLink && d.effect isa Real ?
         "this negative additive effect and base" :
         "this effect and base"
@@ -1041,7 +1048,8 @@ function invlogccdf(d::_IdentityModified, lp::Real)
         d.effect < zero(d.effect) && is_defective(d) && throw(
             _defective_law_error(
                 d, lp,
-                "its total probability mass is below 1, so -Inf log-survival cannot be reached",
+                "its total probability mass is below 1, so -Inf log-survival " *
+                    "cannot be reached",
             )
         )
         return float(maximum(d))
@@ -1140,7 +1148,9 @@ const _PiecewiseModified = Modified{
 # type-unstable method set (e.g. a sorted-container package's own
 # `searchsortedlast` returning a token type) across an unconstrained
 # `breaks::Any`.
-_piecewise_segment(breaks::AbstractVector, x::Real) = searchsortedlast(breaks, x) + 1
+function _piecewise_segment(breaks::AbstractVector, x::Real)
+    return searchsortedlast(breaks, x) + 1
+end
 
 # The modified cumulative hazard H*(x) = Σ multipliers[i] * (H(segment i's
 # upper edge) - H(segment i's lower edge)), summed over segments fully below
@@ -1297,7 +1307,8 @@ function invlogccdf(d::_PiecewiseModified, lp::Real)
     end
     throw(
         _defective_law_error(
-            d, lp, "its log-survival plateaus above $(lp), so invlogccdf is undefined"
+            d, lp,
+            "its log-survival plateaus above $(lp), so invlogccdf is undefined",
         )
     )
 end
@@ -1307,7 +1318,9 @@ end
 function Base.rand(rng::AbstractRNG, d::_PiecewiseModified)
     return _rand_occurrence(rng, d, occurrence_probability(d))
 end
-Base.rand(rng::AbstractRNG, d::_PiecewiseModified, n::Int) = _rand_batch(rng, d, n)
+function Base.rand(rng::AbstractRNG, d::_PiecewiseModified, n::Int)
+    return _rand_batch(rng, d, n)
+end
 
 # ============================================================================
 # Shared continuous interface: derive the rest from logccdf / logpdf
@@ -1375,7 +1388,8 @@ function invlogccdf(d::_NumericModified, lp::Real)
         is_defective(d) && throw(
             _defective_law_error(
                 d, lp,
-                "its total probability mass is below 1, so -Inf log-survival cannot be reached",
+                "its total probability mass is below 1, so -Inf log-survival " *
+                    "cannot be reached",
             )
         )
         return float(maximum(d))
@@ -1409,7 +1423,9 @@ end
 # `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
 # `missing`; collect explicitly and narrow back to `Float64` when every draw
 # occurred.
-Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int) = _rand_batch(rng, d, n)
+function Base.rand(rng::AbstractRNG, d::_DefectiveCapable, n::Int)
+    return _rand_batch(rng, d, n)
+end
 
 function _rand_batch(rng::AbstractRNG, d, n::Int)
     p_occ = occurrence_probability(d)
@@ -1422,7 +1438,9 @@ end
 # or how it is scored, not whether it happens.
 const _OccurrenceWrapper = Union{Affine, Weighted, Transformed}
 
-occurrence_probability(d::_OccurrenceWrapper) = occurrence_probability(get_dist(d))
+function occurrence_probability(d::_OccurrenceWrapper)
+    return occurrence_probability(get_dist(d))
+end
 # A thinned law holds the thinning probability on top of the inner mass.
 function occurrence_probability(d::Transformed{<:Any, <:ThinOp})
     return d.op.factor * occurrence_probability(get_dist(d))
@@ -1443,7 +1461,12 @@ _may_not_occur(::Type{<:Transformed{<:Any, <:ThinOp}}) = true
 # every other wrapper keeps the standard batch path.
 function Base.rand(rng::AbstractRNG, d::_OccurrenceWrapper, n::Int)
     _may_not_occur(typeof(d)) || return invoke(
-        rand, Tuple{AbstractRNG, Distributions.Sampleable{Distributions.Univariate}, Int},
+        rand,
+        Tuple{
+            AbstractRNG,
+            Distributions.Sampleable{Distributions.Univariate},
+            Int,
+        },
         rng, d, n
     )
     xs = [rand(rng, d) for _ in 1:n]
@@ -1670,15 +1693,16 @@ end
 # A negative additive-hazard effect (the identity-link clamped closed form)
 # or a clamped numeric cumulative-hazard modification can leave part of the
 # base's probability mass escaping past the support: the modified law is
-# sub-stochastic, its `cdf` converging to a value below one. `occurrence_probability`
-# exposes that limiting value as a queryable quantity and `is_defective`
+# sub-stochastic, its `cdf` converging to a value below one.
+# `occurrence_probability` exposes that limiting value as a queryable quantity
+# and `is_defective`
 # reports whether any mass is missing, so a caller can inspect the deficit
 # before issuing a `quantile` query that would otherwise throw (see
 # their defective-law `DomainError`s above). The complementary `ccdf`
 # already reports the residual deficit consistently (`ccdf(d, x) -> 1 -
-# occurrence_probability(d)` as `x` grows through the support), since it is the same
-# clamped survival the closed forms and the quadrature extension compute; no
-# separate bookkeeping is needed.
+# occurrence_probability(d)` as `x` grows through the support), since it is the
+# same clamped survival the closed forms and the quadrature extension compute;
+# no separate bookkeeping is needed.
 #
 # Scope: a `Modified` law can hold less than unit mass. `affine`, `weight` and
 # `thin` forward the mass of the law they wrap (a `thin` also multiplies by its
@@ -1755,7 +1779,8 @@ occurrence_probability(::_LogModified) = 1.0
 
 # Additive hazards (identity link): a non-negative effect only adds hazard, so
 # S*(∞) = 0 as for the base. Never defective. A negative effect clamps the
-# hazard and can leave mass beyond the support (see `_defective_occurrence_probability`).
+# hazard and can leave mass beyond the support (see
+# `_defective_occurrence_probability`).
 function occurrence_probability(d::_IdentityModified)
     β = d.effect
     return β >= zero(β) ? 1.0 : _defective_occurrence_probability(d)
@@ -1767,7 +1792,9 @@ occurrence_probability(::_DiscreteModified) = 1.0
 
 # Numeric cumulative-hazard path (callable/general-link effect): a clamped
 # hazard can likewise leave escaping mass, so it is searched the same way.
-occurrence_probability(d::_NumericModified) = _defective_occurrence_probability(d)
+function occurrence_probability(d::_NumericModified)
+    return _defective_occurrence_probability(d)
+end
 
 # Piecewise-constant multiplier: a TRAILING zero multiplier (as
 # `gate` builds) leaves the law defective from the last breakpoint onward,

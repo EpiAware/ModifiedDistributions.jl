@@ -9,7 +9,8 @@
 # No piracy.
 module ModifiedDistributionsSurvivalDistributionsExt
 
-using Distributions: Continuous, Discrete, UnivariateDistribution, insupport, logccdf
+using Distributions: Continuous, Discrete, UnivariateDistribution, insupport,
+    logccdf
 using SurvivalDistributions: SurvivalDistributions
 import SurvivalDistributions: cumhazard, hazard, loghazard
 using ModifiedDistributions: Affine, Modified, Transformed, Weighted, get_dist,
@@ -19,7 +20,11 @@ using ModifiedDistributions: Affine, Modified, Transformed, Weighted, get_dist,
 
 function _out_of_support_type(d::Modified, t::Real)
     eff = d.effect
-    return eff isa Real ? float(promote_type(typeof(t), typeof(eff))) : float(typeof(t))
+    return if eff isa Real
+        float(promote_type(typeof(t), typeof(eff)))
+    else
+        float(typeof(t))
+    end
 end
 
 function cumhazard(d::Modified, t::Real)
@@ -73,7 +78,11 @@ function loghazard(d::_PiecewiseModified, t::Real)
         return oftype(zero(_out_of_support_type(d, t)), -Inf)
     end
     m = d.effect.multipliers[_piecewise_segment(d.effect.breaks, t)]
-    return m > zero(m) ? log(m) + _base_loghazard(d.dist, t) : oftype(float(m), -Inf)
+    return if m > zero(m)
+        log(m) + _base_loghazard(d.dist, t)
+    else
+        oftype(float(m), -Inf)
+    end
 end
 
 function hazard(d::_NumericModified, t::Real)
@@ -91,9 +100,12 @@ function loghazard(d::_NumericModified, t::Real)
     return hstar > zero(hstar) ? log(hstar) : oftype(float(hstar), -Inf)
 end
 
-# Affine change of variables: continuous uses h_Y(y) = h_X((y - shift)/scale) / scale,
-# while discrete mass transforms without the 1 / scale Jacobian.
-function hazard(d::Affine{<:UnivariateDistribution, <:Real, Continuous}, y::Real)
+# Affine change of variables: continuous uses
+# h_Y(y) = h_X((y - shift)/scale) / scale, while discrete mass transforms
+# without the 1 / scale Jacobian.
+function hazard(
+        d::Affine{<:UnivariateDistribution, <:Real, Continuous}, y::Real
+    )
     return hazard(d.dist, _affine_inv(d, y)) / d.scale
 end
 
@@ -101,11 +113,15 @@ function hazard(d::Affine{<:UnivariateDistribution, <:Real, Discrete}, y::Real)
     return hazard(d.dist, _affine_inv(d, y))
 end
 
-function loghazard(d::Affine{<:UnivariateDistribution, <:Real, Continuous}, y::Real)
+function loghazard(
+        d::Affine{<:UnivariateDistribution, <:Real, Continuous}, y::Real
+    )
     return loghazard(d.dist, _affine_inv(d, y)) - log(d.scale)
 end
 
-function loghazard(d::Affine{<:UnivariateDistribution, <:Real, Discrete}, y::Real)
+function loghazard(
+        d::Affine{<:UnivariateDistribution, <:Real, Discrete}, y::Real
+    )
     return loghazard(d.dist, _affine_inv(d, y))
 end
 
