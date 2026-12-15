@@ -58,8 +58,8 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
 import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
-    TimeThinned, ThinOp, get_prob, get_scale, get_shift, get_weight, get_effect,
-    get_link, get_op, get_factor
+    TimeThinned, Tilted, ThinOp, PiecewiseEffect, get_prob, get_scale,
+    get_shift, get_weight, get_effect, get_link, get_op, get_factor, get_rate
 import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
     branch_logdensity,
     set_extra_leaf_params, node_attributes, from_table,
@@ -165,7 +165,7 @@ end
 # `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
 # need.
 const _ModifierLeaf = Union{
-    Affine, Weighted, Transformed, Modified, TimeThinned,
+    Affine, Weighted, Transformed, Modified, TimeThinned, Tilted,
 }
 
 inner_dist(d::_ModifierLeaf) = get_dist(d)
@@ -194,6 +194,9 @@ end
 function rewrap_leaf(d::TimeThinned, inner)
     return TimeThinned(rewrap_leaf(get_dist(d), inner), get_prob(d))
 end
+function rewrap_leaf(d::Tilted, inner)
+    return Tilted(rewrap_leaf(get_dist(d), inner), get_rate(d))
+end
 
 # --- node_attributes / from_table: the table round trip ---------------------
 #
@@ -208,6 +211,7 @@ node_attributes(d::Weighted) = (; weight = get_weight(d))
 node_attributes(d::Transformed) = (; op = get_op(d))
 node_attributes(d::Modified) = (; effect = get_effect(d), link = get_link(d))
 node_attributes(d::TimeThinned) = (; prob = get_prob(d))
+node_attributes(d::Tilted) = (; rate = get_rate(d))
 
 function from_table(::Type{<:Affine}, inner, attrs::NamedTuple)
     return affine(inner; scale = attrs.scale, shift = attrs.shift)
@@ -223,6 +227,9 @@ function from_table(::Type{<:Modified}, inner, attrs::NamedTuple)
 end
 function from_table(::Type{<:TimeThinned}, inner, attrs::NamedTuple)
     return TimeThinned(inner, attrs.prob)
+end
+function from_table(::Type{<:Tilted}, inner, attrs::NamedTuple)
+    return Tilted(inner, attrs.rate)
 end
 
 # --- overall moments: use the modifier's own moment, not the free leaf's -----
@@ -293,75 +300,179 @@ function leaf_var(d::TimeThinned)
     )
 end
 
-# --- extra_leaf_params / set_extra_leaf_params: the thin factor -------------
+# A tilted law has no analytic moment in general, so the free leaf's moment
+# would silently describe the untilted delay. Error informatively, as for
+# `Modified`.
+function leaf_mean(d::Tilted)
+    throw(
+        ArgumentError(
+            "a tilted (`Tilted`) leaf has no analytic mean; draw the " *
+                "marginal with `rand` for a Monte-Carlo moment, or exclude " *
+                "the tilted step."
+        )
+    )
+end
+function leaf_var(d::Tilted)
+    throw(
+        ArgumentError(
+            "a tilted (`Tilted`) leaf has no analytic variance; draw the " *
+                "marginal with `rand` for a Monte-Carlo moment, or exclude " *
+                "the tilted step."
+        )
+    )
+end
+
+# --- extra_leaf_params / set_extra_leaf_params: modifier parameters ---------
 #
-# `thin(d, p)` (a `Transformed` carrying a `ThinOp`) is NOT fixed structure:
-# `p` enters the per-record likelihood, so it is inventoried by
-# `composed_to_table` and round-tripped by `update` like any other leaf
-# parameter, as a `:thin` entry on `[0, 1]`. Every other modifier layer
-# forwards its inner leaf's extras through the `inner_dist` peel above.
+# A modifier's own parameters are free parameters of the leaf, so they are
+# inventoried by `composed_to_table`, given priors by `uncertain` and
+# round-tripped by `update`, like the inner delay's. Each layer reports what
+# it owns as `name = (value, support)`; the support is metadata for a
+# downstream transform. A name used by one layer stays plain (`:thin`,
+# `:shift`), and a name used by several layers is numbered from the outermost
+# (`:thin_1`, `:thin_2`). The other extras of the innermost leaf follow.
+#
+#   layer                    parameters
+#   -----------------------  ------------------------------------------------
+#   `affine`                 `scale` (0, Inf), `shift`
+#   `thin` (a factor)        `thin` (0, 1)
+#   `tilt`                   `rate`
+#   `modify`, scalar effect  `effect`
+#   `modify`, per-bin effect `effect_1`, `effect_2`, ...
+#   `modify`, piecewise      `breaks_1`, ..., and the non-zero `multiplier_i`
+#
+# A function effect or thin probability carries no parameters, and a zero
+# multiplier is structure (a `gate` is zero outside its window), so neither is
+# listed.
 
-# Nested thin layers each carry a factor, so they are keyed by position
-# (`ModifiedDistributions.thin_layer_key`): the outermost is `:thin_1`, and a
-# single layer keeps `:thin`. The factors come from the one accessor,
-# `ModifiedDistributions.thin_factors`, and the other extras of the inner
-# leaf follow them.
-function extra_leaf_params(d::Transformed{<:Any, <:ThinOp})
-    factors = ModifiedDistributions.thin_factors(d)
-    n = length(factors)
-    names = ntuple(i -> ModifiedDistributions.thin_layer_key(i, n), n)
-    own = NamedTuple{names}(
-        map(f -> (value = f, support = (0.0, 1.0)), factors)
+_extra(value, support) = (; value, support)
+
+# What a layer owns: the names of its parameters and, in the same order, each
+# one's `(value, support)`. Both are vectors, because a per-bin or piecewise
+# effect has as many parameters as it has entries.
+_own_names(::Affine) = [:scale, :shift]
+_own_names(::Tilted) = [:rate]
+_own_names(::Transformed{<:Any, <:ThinOp}) = [:thin]
+_own_names(d::Modified) = _effect_names(get_effect(d))
+_own_names(::Union{Weighted, Transformed, TimeThinned}) = Symbol[]
+
+_numbered(name::Symbol, n::Integer) = [Symbol(name, :_, i) for i in 1:n]
+_effect_names(::Real) = [:effect]
+_effect_names(::Function) = Symbol[]
+_effect_names(effect::AbstractVector) = _numbered(:effect, length(effect))
+function _effect_names(effect::PiecewiseEffect)
+    return vcat(
+        _numbered(:breaks, length(effect.breaks)),
+        _numbered(:multiplier, count(!iszero, effect.multipliers))
     )
-    return merge(own, _drop_thin(extra_leaf_params(get_dist(d))))
 end
 
-_is_thin_key(k::Symbol) = k === :thin || startswith(String(k), "thin_")
-function _drop_thin(extras::NamedTuple)
-    ks = filter(!_is_thin_key, collect(keys(extras)))
-    return NamedTuple{Tuple(ks)}(Tuple(extras[k] for k in ks))
+function _own_params(d::Affine)
+    return [_extra(get_scale(d), (0.0, Inf)), _extra(get_shift(d), (-Inf, Inf))]
+end
+_own_params(d::Tilted) = [_extra(get_rate(d), (-Inf, Inf))]
+function _own_params(d::Transformed{<:Any, <:ThinOp})
+    return [_extra(get_factor(d), (0.0, 1.0))]
+end
+_own_params(d::Modified) = _effect_params(get_effect(d))
+_own_params(::Union{Weighted, Transformed, TimeThinned}) = Any[]
+
+_effect_params(effect::Real) = [_extra(effect, (-Inf, Inf))]
+_effect_params(::Function) = Any[]
+_effect_params(effect::AbstractVector) = [_extra(v, (-Inf, Inf)) for v in effect]
+function _effect_params(effect::PiecewiseEffect)
+    breaks = [_extra(b, (-Inf, Inf)) for b in effect.breaks]
+    multipliers = [_extra(m, (0.0, Inf)) for m in effect.multipliers if !iszero(m)]
+    return vcat(breaks, multipliers)
 end
 
-# The setter has no peel, so each layer rebuilds itself around the updated
-# inner leaf. The empty-`NamedTuple` identity methods disambiguate these from
-# the core's generic `set_extra_leaf_params(leaf, ::NamedTuple{()})`.
-set_extra_leaf_params(d::Affine, ::NamedTuple{()}) = d
-set_extra_leaf_params(d::Weighted, ::NamedTuple{()}) = d
-set_extra_leaf_params(d::Modified, ::NamedTuple{()}) = d
-set_extra_leaf_params(d::Transformed, ::NamedTuple{()}) = d
-set_extra_leaf_params(d::TimeThinned, ::NamedTuple{()}) = d
+# The layers of a modifier stack, outermost first, and the leaf under them.
+_layers(d::_ModifierLeaf) = (d, _layers(get_dist(d))...)
+_layers(_) = ()
+_base_leaf(d::_ModifierLeaf) = _base_leaf(get_dist(d))
+_base_leaf(d) = d
 
-function set_extra_leaf_params(d::Affine, vals::NamedTuple)
+# The key of each layer's parameters in the stack: a name that occurs once stays
+# plain, and one that occurs on several layers is numbered from the outermost.
+function _stack_keys(names_by_layer)
+    total = Dict{Symbol, Int}()
+    for layer in names_by_layer, name in layer
+        total[name] = get(total, name, 0) + 1
+    end
+    seen = Dict{Symbol, Int}()
+    return map(names_by_layer) do layer
+        map(layer) do name
+            total[name] == 1 && return name
+            seen[name] = get(seen, name, 0) + 1
+            return Symbol(name, :_, seen[name])
+        end
+    end
+end
+
+function extra_leaf_params(d::_ModifierLeaf)
+    layers = _layers(d)
+    names = reduce(vcat, _stack_keys(map(_own_names, layers)); init = Symbol[])
+    params = reduce(vcat, map(_own_params, layers); init = Any[])
+    own = NamedTuple{Tuple(names)}(Tuple(params))
+    return merge(own, extra_leaf_params(_base_leaf(d)))
+end
+
+# A layer rebuilt around a new inner leaf. A scalar parameter not supplied keeps
+# the layer's current value; the vector-valued effects need every entry.
+_supplied(vals, key, current) = haskey(vals, key) ? vals[key] : current
+
+function _with_own(d::Affine, inner, vals, ks)
     return affine(
-        set_extra_leaf_params(get_dist(d), vals);
-        scale = get_scale(d), shift = get_shift(d)
+        inner; scale = _supplied(vals, ks[1], get_scale(d)),
+        shift = _supplied(vals, ks[2], get_shift(d))
     )
 end
-function set_extra_leaf_params(d::Weighted, vals::NamedTuple)
-    return Weighted(set_extra_leaf_params(get_dist(d), vals), get_weight(d))
+_with_own(d::Tilted, inner, vals, ks) = Tilted(inner, _supplied(vals, ks[1], get_rate(d)))
+function _with_own(d::Transformed{<:Any, <:ThinOp}, inner, vals, ks)
+    return Transformed(inner, ThinOp(_supplied(vals, ks[1], get_factor(d))))
 end
-function set_extra_leaf_params(d::Modified, vals::NamedTuple)
-    return modify(
-        set_extra_leaf_params(get_dist(d), vals),
-        get_effect(d); link = get_link(d)
+function _with_own(d::Modified, inner, vals, ks)
+    return modify(inner, _effect_with(get_effect(d), vals, ks); link = get_link(d))
+end
+_with_own(d::Weighted, inner, _, _) = Weighted(inner, get_weight(d))
+_with_own(d::Transformed, inner, _, _) = Transformed(inner, get_op(d))
+_with_own(d::TimeThinned, inner, _, _) = TimeThinned(inner, get_prob(d))
+
+_effect_with(effect::Real, vals, ks) = _supplied(vals, ks[1], effect)
+_effect_with(effect::Function, _, _) = effect
+_effect_with(effect::AbstractVector, vals, ks) = [vals[k] for k in ks]
+function _effect_with(effect::PiecewiseEffect, vals, ks)
+    nbreaks = length(effect.breaks)
+    breaks = [vals[ks[i]] for i in 1:nbreaks]
+    free = [vals[ks[i]] for i in (nbreaks + 1):length(ks)]
+    return PiecewiseEffect(breaks, _fill_multipliers(effect.multipliers, free))
+end
+
+# The multipliers with each non-zero entry replaced, in order, by `free`.
+function _fill_multipliers(old, free)
+    out = similar(old, promote_type(eltype(old), eltype(free)))
+    next = 0
+    for i in eachindex(old)
+        out[i] = iszero(old[i]) ? zero(eltype(out)) : free[next += 1]
+    end
+    return out
+end
+
+# The empty-`NamedTuple` method disambiguates this from the core's generic
+# `set_extra_leaf_params(leaf, ::NamedTuple{()})`.
+set_extra_leaf_params(d::_ModifierLeaf, ::NamedTuple{()}) = d
+function set_extra_leaf_params(d::_ModifierLeaf, vals::NamedTuple)
+    layers = _layers(d)
+    keys_by_layer = _stack_keys(map(_own_names, layers))
+    claimed = Set(reduce(vcat, keys_by_layer; init = Symbol[]))
+    rest = Tuple(k for k in propertynames(vals) if !(k in claimed))
+    leaf = set_extra_leaf_params(
+        _base_leaf(d), NamedTuple{rest}(map(k -> vals[k], rest))
     )
-end
-function set_extra_leaf_params(d::TimeThinned, vals::NamedTuple)
-    return TimeThinned(set_extra_leaf_params(get_dist(d), vals), get_prob(d))
-end
-function set_extra_leaf_params(d::Transformed, vals::NamedTuple)
-    op = get_op(d)
-    op isa ThinOp ||
-        return Transformed(set_extra_leaf_params(get_dist(d), vals), op)
-    n = length(ModifiedDistributions.thin_factors(d))
-    thins = [vals[ModifiedDistributions.thin_layer_key(i, n)] for i in 1:n]
-    rest = _drop_thin(vals)
-    m = n - 1
-    inner_keys = ntuple(i -> ModifiedDistributions.thin_layer_key(i, m), m)
-    inner_vals = merge(NamedTuple{inner_keys}(Tuple(thins[2:end])), rest)
-    inner = m == 0 && isempty(rest) ? get_dist(d) :
-        set_extra_leaf_params(get_dist(d), inner_vals)
-    return Transformed(inner, ThinOp(first(thins)))
+    for i in length(layers):-1:1
+        leaf = _with_own(layers[i], leaf, vals, keys_by_layer[i])
+    end
+    return leaf
 end
 
 # --- branch_logdensity: the model density, without the likelihood weight ----
@@ -412,6 +523,9 @@ function instantiate(d::Transformed, ctx::AbstractContext)
 end
 function instantiate(d::TimeThinned, ctx::AbstractContext)
     return TimeThinned(instantiate(get_dist(d), ctx), get_prob(d))
+end
+function instantiate(d::Tilted, ctx::AbstractContext)
+    return Tilted(instantiate(get_dist(d), ctx), get_rate(d))
 end
 function instantiate(d::Modified, ctx::AbstractContext)
     return modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))
