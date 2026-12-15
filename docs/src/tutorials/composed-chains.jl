@@ -122,7 +122,10 @@ draw(
 # below show.
 
 td = thin(chain, 0.3)
-(thinned = logpdf(td, 5.0), observed_plus_log_p = logpdf(observed, 5.0) + log(0.3))
+(
+    thinned = logpdf(td, 5.0),
+    observed_plus_log_p = logpdf(observed, 5.0) + log(0.3),
+)
 
 # The observation-time weight forms carry over too, since they are defined on
 # the collapsed scalar; the printed pair matches again.
