@@ -29,6 +29,7 @@ public thin_layer_key
 public Modified
 public Tilted
 public TimeThinned
+public PiecewiseProbability
 # The hazard-link machinery: `HazardLink` for dispatch, the named link
 # constants for explicit `link =` arguments, and `hazard_link` to wrap a
 # custom link pair. Qualified access (`ModifiedDistributions.LogLink`) is

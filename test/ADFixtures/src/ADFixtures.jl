@@ -646,6 +646,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (Constant(disc_base),)
     )
 
+    # A detection probability that is constant between breaks: the mass, cdf
+    # and ccdf are closed forms, differentiated in the base, the breaks and the
+    # probabilities.
+    _push!(
+        "TimeThinned piecewise cdf",
+        (θ, x_eval) -> cdf(
+            thin(LogNormal(θ[1], θ[2]), [θ[3]], [θ[4], θ[5]]), x_eval
+        ),
+        [1.0, 0.5, 2.0, 0.3, 0.8], (Constant(3.0),)
+    )
+    _push!(
+        "TimeThinned piecewise ccdf",
+        (θ, x_eval) -> ccdf(
+            thin(Weibull(θ[1], θ[2]), [θ[3], θ[3] + 1.5], [θ[4], θ[5], 0.5]),
+            x_eval
+        ),
+        [1.8, 2.0, 1.5, 0.3, 0.8], (Constant(2.8),)
+    )
+    _push!(
+        "TimeThinned piecewise occurrence probability",
+        θ -> occurrence_probability(
+            thin(Weibull(θ[1], θ[2]), [θ[3]], [θ[4], θ[5]])
+        ),
+        [1.5, 2.0, 1.2, 0.4, 0.9], ()
+    )
+
     # The modifier parameters a fit estimates, set through the leaf-protocol
     # setter the codec uses: the gradient reaches each value through the rebuild.
     _push!(
@@ -713,6 +739,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ), x_eval
         ),
         [0.8, 3.2, 1.1], (Constant(2.2),)
+    )
+    _push!(
+        "Extras piecewise thin breaks and probabilities cdf",
+        (θ, x_eval) -> cdf(
+            set_extra_leaf_params(
+                thin(LogNormal(1.0, 0.5), [1.0], [0.3, 0.8]),
+                (thin_breaks_1 = θ[1], thin_prob_1 = θ[2], thin_prob_2 = θ[3])
+            ), x_eval
+        ),
+        [1.2, 0.35, 0.75], (Constant(3.0),)
     )
     _push!(
         "Extras per-bin effect cdf",
