@@ -126,13 +126,16 @@ draw(
 )
 ```
 
-![](joqtdrn.png){width=600px height=350px}
+![](xucqnxz.png){width=600px height=350px}
 
 [`thin`](/lib/public#ModifiedDistributions.thin) attaches a forward-series op to the chain's observed total and makes it defective, exactly as it does for a plain distribution: the total holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed below show.
 
 ```julia
 td = thin(chain, 0.3)
-(thinned = logpdf(td, 5.0), observed_plus_log_p = logpdf(observed, 5.0) + log(0.3))
+(
+    thinned = logpdf(td, 5.0),
+    observed_plus_log_p = logpdf(observed, 5.0) + log(0.3),
+)
 ```
 
 ```ansi

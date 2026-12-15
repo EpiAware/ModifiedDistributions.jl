@@ -14,7 +14,7 @@ using ModifiedDistributions, Distributions
 
 ## A composed pipeline
 
-Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction tagged for a downstream count series.
+Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction.
 
 ```julia
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
@@ -43,7 +43,7 @@ Parameters:
   op   = ModifiedDistributions.ThinOp{Float64}(0.6)
 ```
 
-Each stage compounds the three-day survival: halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission); `thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
+Each stage compounds the three-day survival. Halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission). `thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
 
 ```julia
 (baseline_survival = ccdf(admission, 3.0),
@@ -148,7 +148,7 @@ tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
 
 Use [`weight`](/lib/public#ModifiedDistributions.weight) to score a record with a weight and leave the law unchanged.
 
-The generic [`series_transform`](/lib/public#ModifiedDistributions.series_transform) accepts any callable `series -> series` as an escape hatch. `thin` and `cumulative` cover the common cases; `series_transform` takes any callable `series -> series`.
+The generic [`series_transform`](/lib/public#ModifiedDistributions.series_transform) accepts any callable `series -> series` as an escape hatch.
 
 ## Hazard modification
 
@@ -164,7 +164,7 @@ md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
 (modified = 0.5582708749558248, base_power = 0.558270874955825)
 ```
 
-The default `log` link gives proportional hazards; `link = identity` gives additive hazards for non-negative effects.
+The default `log` link gives proportional hazards. `link = identity` gives additive hazards for non-negative effects.
 
 ## Exponential tilting
 

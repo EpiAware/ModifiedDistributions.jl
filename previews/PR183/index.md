@@ -23,7 +23,7 @@ ModifiedDistributions wraps each change as one small, composable piece that is s
 
 See [documentation](https://modifieddistributions.epiaware.org/dev/) for a full walkthrough.
 
-Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction tagged for a downstream count series.
+Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction.
 
 ```julia
 using ModifiedDistributions, Distributions

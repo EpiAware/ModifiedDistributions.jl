@@ -38,7 +38,7 @@ In every form the result stays a real, samplable Distributions.jl distribution. 
 
 ## Why does a zero or missing weight give `-Inf` rather than `NaN`?
 
-`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler; `weight` short-circuits a zero or missing weight straight to `-Inf` instead. See the [Weighted likelihoods](/tutorials/weighted-likelihoods#weighted-likelihoods) tutorial's _Why zero and missing weights give `-Inf`_ section for the full reasoning, including why it keeps automatic differentiation well defined.
+`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler. `weight` short-circuits a zero or missing weight straight to `-Inf` instead. See the [Weighted likelihoods](/tutorials/weighted-likelihoods#weighted-likelihoods) tutorial's _Why zero and missing weights give `-Inf`_ section for the full reasoning, including why it keeps automatic differentiation well defined.
 
 ## Why does `thin` change `logpdf`?
 
@@ -46,7 +46,7 @@ In every form the result stays a real, samplable Distributions.jl distribution. 
 
 ## What is the difference between `get_dist` and `get_dist_recursive`?
 
-`get_dist` removes one layer of wrapping; `get_dist_recursive` keeps unwrapping until it reaches a distribution with no more layers. See the [Unwrapping](/tutorials/index#getting-started) section of the Getting started overview for a worked example.
+`get_dist` removes one layer of wrapping. `get_dist_recursive` keeps unwrapping until it reaches a distribution with no more layers. See the [Unwrapping](/tutorials/index#getting-started) section of the Getting started overview for a worked example.
 
 ## Can I combine modifiers in any order?
 

@@ -28,4 +28,4 @@ The [tutorials](/tutorials/index#getting-started) are Literate.jl scripts that c
 
 - Explore the [API documentation](/lib/public#public-api).
 
-- Ready to contribute? The [Contributing guide](/developer/contributing#developer-contributing) and [Developer FAQ](/developer/faq#developer-faq) cover the development workflow — running tests, switching environments, and troubleshooting — with the package's actual `task`-based commands, not the generic advice above.
+- Ready to contribute? The [Contributing guide](/developer/contributing#developer-contributing) and [Developer FAQ](/developer/faq#developer-faq) cover the development workflow (running tests, switching environments, and troubleshooting) with the package's actual `task`-based commands, not the generic advice above.
