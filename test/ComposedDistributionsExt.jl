@@ -623,12 +623,14 @@ end
     rt = param_rows(updated)
     @test rt.value[findfirst(==(:thin), rt.param)] == 0.6
 
-    # A thinned leaf wrapped in a fixed-structure modifier (affine) still
-    # peels through to the same ThinOp, so set_extra_leaf_params reaches it.
+    # A thinned leaf wrapped in an affine layer: the setter reaches the ThinOp
+    # and the layer's own scale and shift, every one supplied.
     wrapped = affine(thin(Gamma(2.0, 1.0), 0.4); scale = 2.0)
-    reset = set_extra_leaf_params(wrapped, (thin = 0.9,))
+    reset = set_extra_leaf_params(wrapped, (thin = 0.9, scale = 3.0, shift = 0.5))
     @test reset isa ModifiedDistributions.Affine
     @test reset.dist.op.factor == 0.9
+    @test ModifiedDistributions.get_scale(reset) == 3.0
+    @test ModifiedDistributions.get_shift(reset) == 0.5
 
     # Likewise through a likelihood weight, which keeps its weight.
     wwrapped = weight(thin(Gamma(2.0, 1.0), 0.4), 2.0)

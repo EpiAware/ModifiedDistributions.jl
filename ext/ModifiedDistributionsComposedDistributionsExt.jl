@@ -417,19 +417,15 @@ function extra_leaf_params(d::_ModifierLeaf)
     return merge(own, extra_leaf_params(_base_leaf(d)))
 end
 
-# A layer rebuilt around a new inner leaf. A scalar parameter not supplied keeps
-# the layer's current value; the vector-valued effects need every entry.
-_supplied(vals, key, current) = haskey(vals, key) ? vals[key] : current
-
+# A layer rebuilt around a new inner leaf from the values for its keys `ks`.
+# Every parameter is supplied (the codec always supplies all of them), which
+# keeps each value's type as given, so the rebuild is type-stable under AD.
 function _with_own(d::Affine, inner, vals, ks)
-    return affine(
-        inner; scale = _supplied(vals, ks[1], get_scale(d)),
-        shift = _supplied(vals, ks[2], get_shift(d))
-    )
+    return affine(inner; scale = vals[ks[1]], shift = vals[ks[2]])
 end
-_with_own(d::Tilted, inner, vals, ks) = Tilted(inner, _supplied(vals, ks[1], get_rate(d)))
-function _with_own(d::Transformed{<:Any, <:ThinOp}, inner, vals, ks)
-    return Transformed(inner, ThinOp(_supplied(vals, ks[1], get_factor(d))))
+_with_own(::Tilted, inner, vals, ks) = Tilted(inner, vals[ks[1]])
+function _with_own(::Transformed{<:Any, <:ThinOp}, inner, vals, ks)
+    return Transformed(inner, ThinOp(vals[ks[1]]))
 end
 function _with_own(d::Modified, inner, vals, ks)
     return modify(inner, _effect_with(get_effect(d), vals, ks); link = get_link(d))
@@ -438,9 +434,9 @@ _with_own(d::Weighted, inner, _, _) = Weighted(inner, get_weight(d))
 _with_own(d::Transformed, inner, _, _) = Transformed(inner, get_op(d))
 _with_own(d::TimeThinned, inner, _, _) = TimeThinned(inner, get_prob(d))
 
-_effect_with(effect::Real, vals, ks) = _supplied(vals, ks[1], effect)
+_effect_with(::Real, vals, ks) = vals[ks[1]]
 _effect_with(effect::Function, _, _) = effect
-_effect_with(effect::AbstractVector, vals, ks) = [vals[k] for k in ks]
+_effect_with(::AbstractVector, vals, ks) = [vals[k] for k in ks]
 function _effect_with(effect::PiecewiseEffect, vals, ks)
     nbreaks = length(effect.breaks)
     breaks = [vals[ks[i]] for i in 1:nbreaks]

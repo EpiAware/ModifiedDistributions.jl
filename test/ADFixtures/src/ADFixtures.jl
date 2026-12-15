@@ -652,10 +652,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (θ, x_eval) -> logpdf(
             set_extra_leaf_params(
                 thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 0.5), 0.6),
-                (thin = θ[1], shift = θ[2])
+                (thin = θ[1], shift = θ[2], scale = θ[3])
             ), x_eval
         ),
-        [0.4, 0.3], (Constant(2.2),)
+        [0.4, 0.3, 1.8], (Constant(2.2),)
     )
     _push!(
         "Extras tilt rate cdf",
