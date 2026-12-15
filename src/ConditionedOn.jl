@@ -104,7 +104,7 @@ end
 # The variate form of the base: that of a `Distribution`, univariate otherwise.
 # A composed law is multivariate, and `pred` and `logpdf` take what `rand`
 # returns for it.
-_variate_form(::Type{D}) where {D <: Distributions.Sampleable} = variate_form(D)
+_variate_form(::Type{<:Distributions.Sampleable{F}}) where {F} = F
 _variate_form(::Type) = Univariate
 
 # Distributions.jl interface.
