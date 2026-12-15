@@ -260,34 +260,46 @@ const _WeightedProduct = Union{
 _weighted_components(d::Product) = d.v
 _weighted_components(d::Distributions.ProductDistribution) = d.dists
 
-# Product logpdf computation over a vector of `Weighted` components. Missing
-# or zero weights give the `-Inf` sentinel, seeded from the base logpdfs so
-# ForwardDiff Duals survive the branch (it is unreachable for an empty
-# product, where `any` is `false`).
+# Product logpdf over a vector of `Weighted` components: the weighted sum of
+# the base logpdfs. A missing or zero combined weight gives a `-Inf` term,
+# seeded from that term's base logpdf so ForwardDiff Duals survive the branch.
+# Plain loops with no closures keep strict Enzyme (no runtime activity)
+# working: the constant values and weights never share a closure or
+# container with the active component laws.
 function _logpdf_product(d::_WeightedProduct, values, obs_weights)
     components = _weighted_components(d)
-    logpdfs = _weighted_base_logpdfs(components, values)
-    constructor_weights = [wd.weight for wd in components]
-
-    # Combine weights and compute final result.
-    final_weights = combine_weights(constructor_weights, obs_weights)
-    if any(ismissing, final_weights) || any(w -> w == 0, final_weights)
-        return oftype(float(first(logpdfs)), -Inf)
+    lps = _batched_base_logpdfs(components, values)
+    acc = _weighted_term(components, values, lps, obs_weights, 1)
+    for i in 2:length(components)
+        acc += _weighted_term(components, values, lps, obs_weights, i)
     end
-    return sum(final_weights .* logpdfs)
+    return acc
 end
 
-# The unweighted base logpdfs of a vector of `Weighted` components at `values`.
-# A single vectorised `logpdf(dist, values)` call is taken only when every
-# component wraps the same distribution and that distribution provides a
-# specialised batched `logpdf` (`_has_batched_logpdf`); otherwise the
-# per-component loop is used. Both conditions are on the data (the wrapped
-# distribution's type and object identity), never on a sampled parameter value,
-# so the branch is AD-safe.
-function _weighted_base_logpdfs(components, values)
+function _weighted_term(components, values, lps, obs_weights, i)
+    wd = components[i]
+    lp = _base_logpdf(wd, values[i], lps, i)
+    w = combine_weights(wd.weight, _obs_weight(obs_weights, i))
+    (ismissing(w) || w == 0) && return oftype(float(lp), -Inf)
+    return w * lp
+end
+
+_base_logpdf(wd, v, ::Nothing, i) = logpdf(wd.dist, v)
+_base_logpdf(wd, v, lps, i) = lps[i]
+
+_obs_weight(::Missing, i) = missing
+_obs_weight(w::Real, i) = w
+_obs_weight(w::AbstractVector, i) = w[i]
+
+# The base logpdfs from one vectorised `logpdf(dist, values)` call, or
+# `nothing` to score each component in turn. The batched call is taken only
+# when every component wraps the same distribution and that distribution
+# provides a specialised batched `logpdf` (`_has_batched_logpdf`). Both
+# conditions are on the data (the wrapped distribution's type and object
+# identity), never on a sampled parameter value, so the branch is AD-safe.
+function _batched_base_logpdfs(components, values)
     shared = _shared_weighted_dist(components)
-    (shared === nothing || !_has_batched_logpdf(shared)) &&
-        return [logpdf(wd.dist, v) for (wd, v) in zip(components, values)]
+    (shared === nothing || !_has_batched_logpdf(shared)) && return nothing
     return logpdf(shared, collect(values))
 end
 
