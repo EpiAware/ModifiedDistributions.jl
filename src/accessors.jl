@@ -143,6 +143,105 @@ get_link(d::Modified) = d.link
 
 @doc "
 
+Return the breakpoints of a piecewise effect.
+
+For a [`gate`](@ref) the breakpoints are the window, `[opens, closes]`.
+They are strictly increasing; the [`PiecewiseEffect`](@ref) constructor
+rejects anything else.
+
+# Arguments
+- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref).
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+ModifiedDistributions.get_breaks(gate(Weibull(1.5, 2.0), 1.0, 3.0))
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 3.0
+```
+
+# See also
+- [`get_multipliers`](@ref): the multiplier of each segment.
+- [`with_effect`](@ref): rebuild with new breakpoints.
+"
+get_breaks(d::Modified{<:Any, <:PiecewiseEffect}) = d.effect.breaks
+
+@doc "
+
+Return the hazard multiplier of each segment of a piecewise effect.
+
+There is one more multiplier than breakpoints.
+A fitted multiplier stays positive; the [`PiecewiseEffect`](@ref) constructor
+rejects a negative one, and a [`gate`](@ref) uses `0`, `1`, `0`.
+
+# Arguments
+- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref).
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+d = modify(Weibull(1.5, 2.0),
+    piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]))
+ModifiedDistributions.get_multipliers(d)
+
+# output
+
+3-element Vector{Float64}:
+ 1.0
+ 2.0
+ 0.5
+```
+
+# See also
+- [`get_breaks`](@ref): the breakpoints.
+- [`with_effect`](@ref): rebuild with new multipliers.
+"
+get_multipliers(d::Modified{<:Any, <:PiecewiseEffect}) = d.effect.multipliers
+
+@doc "
+
+Rebuild a [`Modified`](@ref) distribution with a new effect.
+
+The base and the link stay as they are, so a fit can replace the effect
+parameters alone.
+A function effect is not fittable: it carries no parameters, so its
+parameters cannot be read or replaced; build a [`piecewise_effect`](@ref) or
+a scalar effect instead.
+
+# Arguments
+- `d`: a [`Modified`](@ref) distribution.
+- `effect`: the new effect, of any kind [`modify`](@ref) accepts.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+d = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+d2 = ModifiedDistributions.with_effect(
+    d, piecewise_effect(; breaks = [1.0, 4.0], multipliers = [0.0, 1.0, 0.0])
+)
+ModifiedDistributions.get_breaks(d2)
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 4.0
+```
+
+# See also
+- [`get_effect`](@ref), [`get_breaks`](@ref), [`get_multipliers`](@ref): read the effect.
+"
+with_effect(d::Modified, effect) = modify(d.dist, effect; link = d.link)
+
+@doc "
+
 Return the forward op of a [`Transformed`](@ref) distribution.
 
 The op applied to a downstream count series. For a [`series_transform`](@ref) it

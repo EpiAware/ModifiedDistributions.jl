@@ -63,6 +63,9 @@ public get_shift
 public get_weight
 public get_effect
 public get_link
+public get_breaks
+public get_multipliers
+public with_effect
 public get_op
 public get_factor
 public get_prob
