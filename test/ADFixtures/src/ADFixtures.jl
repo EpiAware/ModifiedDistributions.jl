@@ -661,6 +661,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.5, 2.0, 1.2, 0.4, 0.9], ()
     )
 
+    # A calendar-time piecewise effect re-origined to time since an origin: the
+    # gradient reaches the origin offset through the shifted breaks.
+    _push!(
+        "Modified piecewise shifted effect cdf",
+        (θ, x_eval) -> cdf(
+            modify(
+                Weibull(θ[1], θ[2]),
+                ModifiedDistributions.shift_effect(
+                    piecewise_effect(;
+                        breaks = [θ[3], θ[3] + 2.0],
+                        multipliers = [1.0, θ[4], 0.5]
+                    ),
+                    θ[5]
+                )
+            ),
+            x_eval
+        ),
+        [1.5, 2.0, 4.0, 2.0, 3.0], (Constant(2.5),)
+    )
+
     # The modifier parameters a fit estimates, set through the leaf-protocol
     # setter the codec uses: the gradient reaches each value through the rebuild.
     _push!(

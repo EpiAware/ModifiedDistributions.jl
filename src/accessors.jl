@@ -244,6 +244,41 @@ with_effect(d::Modified, effect) = modify(d.dist, effect; link = d.link)
 
 @doc "
 
+Re-origin a piecewise effect from calendar time to time since an origin.
+
+A [`piecewise_effect`](@ref) is written on calendar time.
+A delay is measured from its origin, so an origin at calendar time `s` needs
+the breakpoints moved back by `s`.
+The multipliers stay as they are, and `s = 0` returns an equal effect.
+
+# Arguments
+- `effect`: a [`PiecewiseEffect`](@ref) on calendar time.
+- `s`: the calendar time of the origin.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+e = piecewise_effect(; breaks = [4.0, 6.0], multipliers = [1.0, 2.0, 0.5])
+ModifiedDistributions.shift_effect(e, 3.0).breaks
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 3.0
+```
+
+# See also
+- [`piecewise_effect`](@ref): build the effect.
+- [`with_effect`](@ref): rebuild a modified law with the shifted effect.
+"
+function shift_effect(effect::PiecewiseEffect, s::Real)
+    return PiecewiseEffect(effect.breaks .- s, effect.multipliers)
+end
+
+@doc "
+
 Return the forward op of a [`Transformed`](@ref) distribution.
 
 The op applied to a downstream count series. For a [`series_transform`](@ref) it
