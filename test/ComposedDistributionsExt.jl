@@ -1260,3 +1260,35 @@ end
     @test :scale in table.param
     @test leaf_param_names(aff) == (:alpha, :theta, :scale, :shift)
 end
+
+@testitem "Modified extension: priors on a piecewise thin" begin
+    using Distributions
+    using ComposedDistributions: unflatten, flatten, flat_dimension,
+        reconstruct, uncertain, event, compose, free_leaf, extra_leaf_params,
+        sequential
+    using ModifiedDistributions
+    using ModifiedDistributions: get_breaks, get_prob
+
+    d = thin(Gamma(2.0, 1.0), [1.0, 3.0], [0.2, 0.8, 0.5])
+    @test keys(extra_leaf_params(d)) ==
+        (:thin_breaks_1, :thin_breaks_2, :thin_prob_1, :thin_prob_2, :thin_prob_3)
+    @test extra_leaf_params(d).thin_prob_2.support == (0.0, 1.0)
+
+    leaf = uncertain(
+        d; thin_breaks_1 = Uniform(0.5, 1.5), thin_prob_2 = Beta(2.0, 2.0)
+    )
+    tree = compose((onset = leaf,))
+    @test flat_dimension(tree) == 2
+    nt = unflatten(tree, [1.2, 0.6])
+    @test flatten(tree, nt) == [1.2, 0.6]
+    rebuilt = event(reconstruct(tree, [1.2, 0.6]), :onset)
+    @test get_breaks(rebuilt) == [1.2, 3.0]
+    @test get_prob(rebuilt).probabilities == [0.2, 0.6, 0.5]
+    @test free_leaf(rebuilt) == Gamma(2.0, 1.0)
+
+    # A chain thinned by breaks and probabilities collapses to its observed total.
+    seq = sequential(:a => Gamma(2.0, 1.0), :b => Gamma(3.0, 1.0))
+    td = thin(seq, [4.0], [0.3, 0.9])
+    @test td isa ModifiedDistributions.TimeThinned
+    @test get_breaks(td) == [4.0]
+end

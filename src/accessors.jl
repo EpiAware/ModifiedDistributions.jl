@@ -150,7 +150,8 @@ They are strictly increasing; the [`PiecewiseEffect`](@ref) constructor
 rejects anything else.
 
 # Arguments
-- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref).
+- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref), or a
+  [`TimeThinned`](@ref) law with piecewise probabilities.
 
 # Examples
 ```jldoctest
@@ -170,6 +171,7 @@ ModifiedDistributions.get_breaks(gate(Weibull(1.5, 2.0), 1.0, 3.0))
 - [`with_effect`](@ref): rebuild with new breakpoints.
 "
 get_breaks(d::Modified{<:Any, <:PiecewiseEffect}) = d.effect.breaks
+get_breaks(d::TimeThinned{<:Any, <:PiecewiseProbability}) = d.prob.breaks
 
 @doc "
 
