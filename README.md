@@ -80,7 +80,7 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 - [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
   Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
-- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified or weighted distribution plugs into.
+- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) fits these distributions to data.
 
 ## Where to learn more
 
