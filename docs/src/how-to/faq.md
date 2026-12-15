@@ -20,9 +20,12 @@ The wrapper types (`Affine`, `Weighted`, `Transformed`, `Modified`) are public s
 
 ## What are the three weight scenarios for `weight`?
 
-1. A fixed constructor weight: `weight(d, 10.0)` multiplies `logpdf` by 10.
-2. An observation-time weight: `weight(d)` stores `missing` and expects joint observations `(value = x, weight = w)`.
-3. Vectorised weights: `weight(d, [3, 1, 4])` builds a `Product` of weighted components for vector observations.
+1. A fixed constructor weight:
+   `weight(d, 10.0)` multiplies `logpdf` by 10.
+2. An observation-time weight:
+   `weight(d)` stores `missing` and expects joint observations `(value = x, weight = w)`.
+3. Vectorised weights:
+   `weight(d, [3, 1, 4])` builds a `Product` of weighted components for vector observations.
    For a different distribution per observation, build the product yourself: `product_distribution(weight.(dists, [3, 1, 4]))`.
 
 Constructor and observation weights combine by multiplication when both are present.
@@ -32,7 +35,8 @@ See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Weighted d
 
 ## Why does a zero or missing weight give `-Inf` rather than `NaN`?
 
-`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler; `weight` short-circuits a zero or missing weight straight to `-Inf` instead.
+`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler.
+`weight` short-circuits a zero or missing weight straight to `-Inf` instead.
 See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Why zero and missing weights give `-Inf`* section for the full reasoning, including why it keeps automatic differentiation well defined.
 
 ## Why does `thin` change `logpdf`?
@@ -46,7 +50,8 @@ Read the factor with `thin_factors(d)`, or `get_factor(d)` for the outermost lay
 
 ## What is the difference between `get_dist` and `get_dist_recursive`?
 
-`get_dist` removes one layer of wrapping; `get_dist_recursive` keeps unwrapping until it reaches a distribution with no more layers.
+`get_dist` removes one layer of wrapping.
+`get_dist_recursive` keeps unwrapping until it reaches a distribution with no more layers.
 See the [Unwrapping](@ref getting-started) section of the Getting started overview for a worked example.
 
 ## Can I combine modifiers in any order?

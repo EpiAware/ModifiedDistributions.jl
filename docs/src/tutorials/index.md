@@ -9,8 +9,7 @@ Modifiers nest freely, and the [`get_dist`](@ref) protocol unwraps them again.
 
 ## Installation
 
-See the [Installation](@ref installation) page for setup, then load the
-package alongside Distributions.jl:
+See the [Installation](@ref installation) page for setup, then load the package alongside Distributions.jl:
 
 ```@example quickstart
 using ModifiedDistributions, Distributions
@@ -18,9 +17,7 @@ using ModifiedDistributions, Distributions
 
 ## A composed pipeline
 
-Modifiers nest, so a real pipeline stacks several changes on one delay: an
-intervention that halves the hazard of admission, a half-day reporting lag,
-and a 60% ascertainment fraction tagged for a downstream count series.
+Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction.
 
 ```@example quickstart
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
@@ -35,10 +32,9 @@ pipeline = thin(lagged, 0.6)
 pipeline
 ```
 
-Each stage compounds the three-day survival: halving the hazard raises it to
-its square root, and the reporting lag raises it further (day 3 is now
-effectively day 2.5 post-admission); `thin` then makes the law defective, so
-only 60% of events occur and the survival never falls below 0.4.
+Each stage compounds the three-day survival.
+Halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission).
+`thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
 
 ```@example quickstart
 (baseline_survival = ccdf(admission, 3.0),
@@ -54,9 +50,7 @@ using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
-The rest of this page tours each modifier on its own, and the
-[Extensions](@ref) section below shows what `thin` does once it meets a real
-count series.
+The rest of this page tours each modifier on its own, and the [Extensions](@ref) section below shows what `thin` does once it meets a real count series.
 
 ## Affine transforms
 
@@ -118,7 +112,6 @@ tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
 Use [`weight`](@ref) to score a record with a weight and leave the law unchanged.
 
 The generic [`series_transform`](@ref) accepts any callable `series -> series` as an escape hatch.
-`thin` and `cumulative` cover the common cases; `series_transform` takes any callable `series -> series`.
 
 ## Hazard modification
 
@@ -131,7 +124,8 @@ md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
 (modified = ccdf(md, 1.0), base_power = ccdf(base, 1.0)^exp(0.5))
 ```
 
-The default `log` link gives proportional hazards; `link = identity` gives additive hazards for non-negative effects.
+The default `log` link gives proportional hazards.
+`link = identity` gives additive hazards for non-negative effects.
 
 ## Exponential tilting
 
@@ -196,16 +190,16 @@ See the [Convolving modified distributions](@ref convolved-modifiers) tutorial f
 
 ## Learning more
 
-- Want the full interface? See the [Public API](@ref public-api).
+- Want the full interface?
+  See the [Public API](@ref public-api).
 - Common questions are answered in the [FAQ](@ref faq).
-- Writing your own wrapper? See [Writing a new modifier](@ref extending).
-- Want the packages ModifiedDistributions works alongside? See
-  [Related packages](../index.md) on the home page.
+- Writing your own wrapper?
+  See [Writing a new modifier](@ref extending).
+- Want the packages ModifiedDistributions works alongside?
+  See [Related packages](../index.md) on the home page.
 
 ## Getting help
 
-For usage questions, ask on the [Julia Discourse](https://discourse.julialang.org)
-(the SciML or usage categories) or the [epinowcast community forum](https://community.epinowcast.org),
-our home for epidemiological modelling questions.
+For usage questions, ask on the [Julia Discourse](https://discourse.julialang.org) (the SciML or usage categories) or the [epinowcast community forum](https://community.epinowcast.org), our home for epidemiological modelling questions.
 Please use [GitHub issues](https://github.com/EpiAware/ModifiedDistributions.jl/issues)
 for bug reports and feature requests only.
