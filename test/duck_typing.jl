@@ -135,7 +135,9 @@ end
 
     wvec = weight(duck, [1.0, 2.0])
     @test logpdf(wvec, [1.5, 2.5]) ≈ logpdf(weight(ref, [1.0, 2.0]), [1.5, 2.5])
-    wmix = product_distribution(weight.([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0]))
+    wmix = product_distribution(
+        weight.([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0])
+    )
     @test logpdf(wmix, [1.5, 3.0]) ≈
         logpdf(ref, 1.5) + 3.0 * logpdf(Uniform(2.0, 5.0), 3.0)
     wmiss = product_distribution(weight.([duck, _DuckUniform(2.0, 5.0)]))
@@ -221,7 +223,8 @@ end
     logit_duck = modify(_DuckExp(0.5), 0.4; link = logit)
     logit_ref = modify(Exponential(2.0), 0.4; link = logit)
     @test logpdf(logit_duck, 2.0) ≈ logpdf(logit_ref, 2.0) rtol = 1.0e-6
-    @test occurrence_probability(logit_duck) ≈ occurrence_probability(logit_ref) rtol = 1.0e-6
+    @test occurrence_probability(logit_duck) ≈
+        occurrence_probability(logit_ref) rtol = 1.0e-6
 end
 
 @testitem "Duck discrete leaf: support propagation, Affine, and discrete Modified" setup = [

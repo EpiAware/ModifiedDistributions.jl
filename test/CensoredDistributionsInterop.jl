@@ -38,11 +38,13 @@
         @test minimum(a) == 2.0 * minimum(c) + 1.0
         @test maximum(a) == 2.0 * maximum(c) + 1.0
         @test quantile(a, 0.5) ≈ 2.0 * quantile(c, 0.5) + 1.0
-        @test rand(MersenneTwister(1), a) ≈ 2.0 * rand(MersenneTwister(1), c) + 1.0
+        @test rand(MersenneTwister(1), a) ≈
+            2.0 * rand(MersenneTwister(1), c) + 1.0
     end
     # The continuous primary-censored density gets the log-Jacobian.
     pc = censored[1].second
-    @test logpdf(affine(pc; scale = 2.0, shift = 1.0), 5.0) ≈ logpdf(pc, 2.0) - log(2.0)
+    @test logpdf(affine(pc; scale = 2.0, shift = 1.0), 5.0) ≈
+        logpdf(pc, 2.0) - log(2.0)
 end
 
 @testitem "Hazard modification of a primary-censored law" begin
@@ -66,7 +68,8 @@ end
     # Additive hazards keep the law proper and self-consistent.
     a = modify(pc, 0.2; link = ModifiedDistributions.IdentityLink)
     @test cdf(a, 2.0) + ccdf(a, 2.0) ≈ 1.0
-    @test exp(logpdf(a, 2.0)) ≈ (cdf(a, 2.0 + 1.0e-5) - cdf(a, 2.0 - 1.0e-5)) / 2.0e-5 rtol = 1.0e-3
+    @test exp(logpdf(a, 2.0)) ≈
+        (cdf(a, 2.0 + 1.0e-5) - cdf(a, 2.0 - 1.0e-5)) / 2.0e-5 rtol = 1.0e-3
 
     # A gate leaves a defective law whose mass matches the base survival ratio.
     gp = gate(pc, 1.0, 5.0)
@@ -77,12 +80,14 @@ end
 end
 
 @testitem "Censored laws over modified laws" begin
-    using ModifiedDistributions, Distributions, CensoredDistributions, Random, QuadGK
+    using ModifiedDistributions, Distributions, CensoredDistributions
+    using Random, QuadGK
 
     g = Gamma(2.0, 1.5)
     u = Uniform(0.0, 1.0)
     for (link, effect) in (
-            (ModifiedDistributions.LogLink, 0.5), (ModifiedDistributions.IdentityLink, 0.2),
+            (ModifiedDistributions.LogLink, 0.5),
+            (ModifiedDistributions.IdentityLink, 0.2),
         )
         m = modify(g, effect; link)
 

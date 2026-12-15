@@ -10,7 +10,8 @@
     @test d.link === ModifiedDistributions.LogLink
     @test d.effect == 0.5
 
-    # The functions `log`, `identity` and `logit` normalise onto the named links.
+    # The functions `log`, `identity` and `logit` normalise onto the named
+    # links.
     @test modify(base, 0.5; link = log).link ===
         ModifiedDistributions.LogLink
     @test modify(base, 0.5; link = identity).link ===
@@ -342,7 +343,8 @@ end
     end
 end
 
-@testitem "Modified identity closed form cdf stays monotone far past the active clamp band" begin
+@testitem "Modified identity closed form cdf stays monotone far past the \
+active clamp band" begin
     using Distributions
 
     # The clamp-knot scan used to run over [m, x], so a far-out x coarsened its
@@ -532,7 +534,8 @@ end
     end
 end
 
-@testitem "Modified occurrence_probability and is_defective: proper laws are never defective" begin
+@testitem "Modified occurrence_probability and is_defective: proper laws \
+are never defective" begin
     using Distributions
     using LogExpFunctions: logit
 
@@ -563,7 +566,8 @@ end
     end
 end
 
-@testitem "Modified occurrence_probability and is_defective: negative additive clamp" begin
+@testitem "Modified occurrence_probability and is_defective: negative \
+additive clamp" begin
     using Distributions
 
     # A strong negative additive effect on a LogNormal (peaked, then decaying
@@ -591,21 +595,25 @@ end
     @test occurrence_probability(dt) ≈ cdf(dt, 10.0)
 end
 
-@testitem "Modified occurrence_probability and is_defective: numeric cumulative-hazard path" begin
+@testitem "Modified occurrence_probability and is_defective: numeric \
+cumulative-hazard path" begin
     using Distributions
     using QuadGK
 
     # A callable effect takes the numeric path (_NumericModified) rather than
     # the identity-link closed form, even for a constant callable, since the
-    # dispatch is on the effect's type (#77b). A constant negative callable
-    # therefore exercises occurrence_probability/is_defective through _defective_occurrence_probability
-    # the same way the closed-form identity path does, and must agree with it.
+    # dispatch is on the effect's type. A constant negative callable therefore
+    # exercises occurrence_probability/is_defective through
+    # _defective_occurrence_probability the same way the closed-form identity
+    # path does, and must agree with it.
     base = LogNormal(1.5, 0.5)
     d_numeric = modify(base, t -> -0.4; link = identity)
     d_closed = modify(base, -0.4; link = identity)
-    @test occurrence_probability(d_numeric) ≈ occurrence_probability(d_closed) atol = 1.0e-6
+    @test occurrence_probability(d_numeric) ≈
+        occurrence_probability(d_closed) atol = 1.0e-6
     @test is_defective(d_numeric)
-    @test ccdf(d_numeric, 1.0e6) ≈ 1 - occurrence_probability(d_numeric) atol = 1.0e-8
+    @test ccdf(d_numeric, 1.0e6) ≈
+        1 - occurrence_probability(d_numeric) atol = 1.0e-8
 
     # A callable effect that never drives the hazard negative stays proper.
     d_proper = modify(base, t -> 0.1 * t; link = identity)
@@ -664,7 +672,8 @@ end
     @test_throws ArgumentError modify(base, pe; link = identity)
 end
 
-@testitem "piecewise-modified closed form matches a brute-force cumulative hazard" begin
+@testitem "piecewise-modified closed form matches a brute-force cumulative \
+hazard" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -691,7 +700,8 @@ end
     end
 
     for x in (0.5, 1.0, 1.5, 2.5, 3.0, 5.0)
-        @test -logccdf(d, x) ≈ brute_cumhazard(base, breaks, multipliers, x) atol = 3.0e-3
+        @test -logccdf(d, x) ≈
+            brute_cumhazard(base, breaks, multipliers, x) atol = 3.0e-3
     end
 end
 
@@ -717,7 +727,8 @@ end
     @test ccdf(d, 1.0 + 1.0e-6) < 1.0
 end
 
-@testitem "piecewise-modified pdf/cdf/ccdf are consistent, monotone and proper" begin
+@testitem "piecewise-modified pdf/cdf/ccdf are consistent, monotone and \
+proper" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -758,7 +769,8 @@ end
     @test all(isfinite, draws)
 end
 
-@testitem "gate produces a defective law reading through occurrence_probability/is_defective" begin
+@testitem "gate produces a defective law reading through \
+occurrence_probability/is_defective" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -781,7 +793,9 @@ end
     @test occurrence_probability(g) ≈ 1 - residual atol = 1.0e-10
 
     # A quantile beyond the total mass is undefined and throws.
-    @test_throws DomainError quantile(g, min(occurrence_probability(g) + 0.05, 0.999))
+    @test_throws DomainError quantile(
+        g, min(occurrence_probability(g) + 0.05, 0.999)
+    )
     # Below the total mass it round-trips against the same defective cdf.
     plo = occurrence_probability(g) / 2
     @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
@@ -790,7 +804,8 @@ end
     @test_throws ArgumentError gate(base, 1.0, 1.0)
 end
 
-@testitem "piecewise-modified boundary, support, params, and degenerate edge cases" begin
+@testitem "piecewise-modified boundary, support, params, and degenerate \
+edge cases" begin
     using Distributions
 
     base = Weibull(1.5, 2.0)
@@ -825,7 +840,8 @@ end
     @test_throws DomainError quantile(d, -0.1)
     @test_throws DomainError quantile(d, 1.1)
 
-    # Empty breaks with zero multiplier has zero total mass; nonzero matches scalar log link.
+    # Empty breaks with zero multiplier has zero total mass; nonzero matches
+    # the scalar log link.
     d_zero = modify(
         base, piecewise_effect(; breaks = Float64[], multipliers = [0.0]);
         link = ModifiedDistributions.LogLink
@@ -844,7 +860,8 @@ end
     end
 end
 
-@testitem "Modified invlogccdf across analytic, numeric, discrete, and wrapped forms" begin
+@testitem "Modified invlogccdf across analytic, numeric, discrete, and \
+wrapped forms" begin
     using Distributions
     using LogExpFunctions: logit
     using QuadGK
@@ -857,7 +874,8 @@ end
             @test invlogccdf(d, -Inf) == float(maximum(d))
             @test_throws DomainError invlogccdf(d, 0.1)
             @test_throws DomainError invlogccdf(d, NaN)
-            # Include deep upper tails (-100, -1000) where 1 - exp(lp) underflows.
+            # Include deep upper tails (-100, -1000) where 1 - exp(lp)
+            # underflows.
             for lp in (-0.2, -1.5, -10.0, -100.0, -1000.0)
                 x = invlogccdf(d, lp)
                 @test isfinite(x)
@@ -890,7 +908,8 @@ end
     dnum_def = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
     @test_throws DomainError invlogccdf(dnum_def, -2.0)
 
-    # Discrete per-bin reporting hazard invlogccdf matches DiscreteNonParametric.
+    # Discrete per-bin reporting hazard invlogccdf matches
+    # DiscreteNonParametric.
     disc = DiscreteNonParametric(collect(0:4), [0.1, 0.2, 0.3, 0.25, 0.15])
     dm = modify(disc, [0.3, -0.2, 0.1, 0.0, 0.0]; link = logit)
     pmf = [pdf(dm, Float64(b)) for b in 0:4]
@@ -902,15 +921,18 @@ end
 
     # Forwarding across Affine, Weighted, and Transformed.
     m = modify(LogNormal(1.0, 0.5), 0.3; link = log)
-    @test logccdf(affine(m; scale = 2.0, shift = 1.0), invlogccdf(affine(m; scale = 2.0, shift = 1.0), -100.0)) ≈ -100.0 atol = 1.0e-6
+    am = affine(m; scale = 2.0, shift = 1.0)
+    @test logccdf(am, invlogccdf(am, -100.0)) ≈ -100.0 atol = 1.0e-6
     @test invlogccdf(weight(m, 3.0), -50.0) ≈ invlogccdf(m, -50.0)
-    # A thin is defective: the level must sit above the survival floor log(1 - p),
-    # and inverts to the inner level.
-    @test invlogccdf(thin(m, 0.4), -0.2) ≈ invlogccdf(m, log((exp(-0.2) - 0.6) / 0.4))
+    # A thin is defective: the level must sit above the survival floor
+    # log(1 - p), and inverts to the inner level.
+    @test invlogccdf(thin(m, 0.4), -0.2) ≈
+        invlogccdf(m, log((exp(-0.2) - 0.6) / 0.4))
     @test_throws DomainError invlogccdf(thin(m, 0.4), -50.0)
 end
 
-@testitem "Modified rand hazard inversion covers numeric and closed-form tails" begin
+@testitem "Modified rand hazard inversion covers numeric and closed-form \
+tails" begin
     using Distributions
     using QuadGK
     using Random
@@ -924,7 +946,8 @@ end
     end
 end
 
-@testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete rejection" begin
+@testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete \
+rejection" begin
     using ModifiedDistributions, Distributions, ForwardDiff
     using EpiAwareADTools: primal
 
@@ -965,7 +988,8 @@ end
     )
 end
 
-@testitem "Modified invlogccdf and rand for proper laws much wider than the base" begin
+@testitem "Modified invlogccdf and rand for proper laws much wider than the \
+base" begin
     using ModifiedDistributions
     using Distributions
     using Random
@@ -990,7 +1014,8 @@ end
     @test all(isfinite, xs)
 end
 
-@testitem "Piecewise hazard: exact invlogccdf, quantile and hazard-inversion rand" begin
+@testitem "Piecewise hazard: exact invlogccdf, quantile and hazard-inversion \
+rand" begin
     using ModifiedDistributions, Distributions, Random
 
     base = Weibull(1.5, 2.0)
@@ -1025,7 +1050,10 @@ end
     using ModifiedDistributions, Distributions, Random
 
     base = LogNormal(1.5, 0.5)
-    for d in (modify(base, -0.4; link = identity), modify(base, t -> -0.4; link = identity))
+    for d in (
+            modify(base, -0.4; link = identity),
+            modify(base, t -> -0.4; link = identity),
+        )
         p = occurrence_probability(d)
         @test p < 1
         xs = rand(MersenneTwister(1), d, 5_000)
@@ -1055,7 +1083,8 @@ end
     @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
 end
 
-@testitem "Piecewise hazard: gate sampling returns missing for non-occurrence" begin
+@testitem "Piecewise hazard: gate sampling returns missing for \
+non-occurrence" begin
     using ModifiedDistributions, Distributions, Random
 
     g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
@@ -1068,7 +1097,8 @@ end
     @test length(occurred) / length(xs) ≈ p atol = 0.03
 end
 
-@testitem "Piecewise hazard: a small trailing multiplier is proper, and gate quantile at 1 throws" begin
+@testitem "Piecewise hazard: a small trailing multiplier is proper, and gate \
+quantile at 1 throws" begin
     using ModifiedDistributions, Distributions, Random
 
     d = modify(
@@ -1096,12 +1126,14 @@ end
     end
 end
 
-@testitem "The hazard-link argument takes functions and rejects anything else" begin
+@testitem "The hazard-link argument takes functions and rejects anything \
+else" begin
     using ModifiedDistributions, Distributions
     using LogExpFunctions: logit
 
     for l in (log, identity, logit)
-        @test ModifiedDistributions._as_hazard_link(l) isa ModifiedDistributions.HazardLink
+        @test ModifiedDistributions._as_hazard_link(l) isa
+            ModifiedDistributions.HazardLink
     end
     custom = ModifiedDistributions.hazard_link(log, exp)
     @test ModifiedDistributions._as_hazard_link(custom) === custom

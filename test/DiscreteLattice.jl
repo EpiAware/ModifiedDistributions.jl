@@ -51,7 +51,9 @@ end
         return insupport(d, x) ? (1 - d.q) * d.q^round(Int, 2x) : 0.0
     end
     Distributions.logpdf(d::HalfLattice, x::Real) = log(pdf(d, x))
-    Distributions.cdf(d::HalfLattice, x::Real) = x < 0 ? 0.0 : 1 - d.q^(floor(Int, 2x) + 1)
+    function Distributions.cdf(d::HalfLattice, x::Real)
+        return x < 0 ? 0.0 : 1 - d.q^(floor(Int, 2x) + 1)
+    end
     Distributions.params(d::HalfLattice) = (d.q,)
     ModifiedDistributions._lattice_step(::HalfLattice) = 0.5
 
