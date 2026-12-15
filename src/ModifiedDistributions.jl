@@ -45,7 +45,7 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution, Gamma, Exponential, Normal,
-    VariateForm, Univariate, Continuous, Discrete,
+    VariateForm, Univariate, Multivariate, Continuous, Discrete,
     ValueSupport, Product, product_distribution
 import EpiAwareADTools: primal, primal_distribution
 # The shared generics (`get_dist`, `occurrence_probability`) are owned by

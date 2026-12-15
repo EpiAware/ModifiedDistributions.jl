@@ -112,7 +112,14 @@ _variate_form(::Type) = Univariate
 Base.eltype(::Type{<:ConditionedOn{D}}) where {D} = _dist_eltype(D)
 minimum(d::ConditionedOn) = minimum(d.dist)
 maximum(d::ConditionedOn) = maximum(d.dist)
-insupport(d::ConditionedOn, x) = _insupport(d.dist, x) && d.pred(x)
+_conditioned_insupport(d::ConditionedOn, x) = _insupport(d.dist, x) && d.pred(x)
+const _UnivariateCond = ConditionedOn{<:Any, <:Any, <:Any, Univariate}
+const _MultivariateCond = ConditionedOn{<:Any, <:Any, <:Any, Multivariate}
+const _Vec = AbstractVector{<:Real}
+const _Record = Union{NamedTuple, Tuple}
+insupport(d::_UnivariateCond, x::Real) = _conditioned_insupport(d, x)
+insupport(d::_MultivariateCond, x::_Vec) = _conditioned_insupport(d, x)
+insupport(d::ConditionedOn, x::_Record) = _conditioned_insupport(d, x)
 params(d::ConditionedOn) = params(d.dist)
 get_dist(d::ConditionedOn) = d.dist
 
@@ -126,9 +133,9 @@ _condition_prob(::Nothing, _) = throw(
 _condition_prob(prob::Real, _) = prob
 _condition_prob(prob::Function, dist) = prob(dist)
 
-# The density at what `rand` returns for the base. The typed methods settle
-# the ambiguity with Distributions.jl's own methods for a number and a vector;
-# any other record (a composed law's draw) takes the untyped one.
+# The density at what `rand` returns for the base. Methods are typed by the
+# variate form to stay unambiguous with Distributions.jl's own methods; a
+# record or tree from a composed law takes the `NamedTuple` or `Tuple` methods.
 function _conditioned_logpdf(d::ConditionedOn, x)
     p = _condition_prob(d.prob, d.dist)
     lp = logpdf(d.dist, x) - log(p)
@@ -142,9 +149,9 @@ condition holds and `-Inf` elsewhere. It needs `prob`.
 
 See also: [`pdf`](@ref)
 "
-logpdf(d::ConditionedOn, x::Real) = _conditioned_logpdf(d, x)
-logpdf(d::ConditionedOn, x::AbstractVector{<:Real}) = _conditioned_logpdf(d, x)
-logpdf(d::ConditionedOn, x) = _conditioned_logpdf(d, x)
+logpdf(d::_UnivariateCond, x::Real) = _conditioned_logpdf(d, x)
+logpdf(d::_MultivariateCond, x::_Vec) = _conditioned_logpdf(d, x)
+logpdf(d::ConditionedOn, x::_Record) = _conditioned_logpdf(d, x)
 
 @doc "
 
@@ -152,9 +159,9 @@ Compute the probability density function.
 
 See also: [`logpdf`](@ref)
 "
-pdf(d::ConditionedOn, x::Real) = exp(logpdf(d, x))
-pdf(d::ConditionedOn, x::AbstractVector{<:Real}) = exp(logpdf(d, x))
-pdf(d::ConditionedOn, x) = exp(logpdf(d, x))
+pdf(d::_UnivariateCond, x::Real) = exp(logpdf(d, x))
+pdf(d::_MultivariateCond, x::_Vec) = exp(logpdf(d, x))
+pdf(d::ConditionedOn, x::_Record) = exp(logpdf(d, x))
 
 # A draw by rejection: the first draw of the base that satisfies the event.
 function Base.rand(rng::AbstractRNG, d::ConditionedOn)
