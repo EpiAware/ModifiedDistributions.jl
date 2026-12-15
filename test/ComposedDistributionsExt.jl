@@ -1083,6 +1083,7 @@ end
     using ModifiedDistributions
     using ModifiedDistributions: thin, affine, TimeThinned, get_dist, get_prob
     using QuadGK
+    using ComposedDistributions: component_names
 
     p(t) = 0.9 * exp(-0.1 * t)
     inner = LogNormal(1.0, 0.5)
@@ -1108,6 +1109,17 @@ end
     @test compose(tbl) == tree
     atree = compose((cases = affine(td; scale = 2.0),))
     @test compose(composed_to_table(atree)) == atree
+
+    # A chain's observed total thins by a function through the chain and a
+    # Parallel's endpoints.
+    seq = Sequential(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
+    ts = thin(seq, p)
+    @test ts isa TimeThinned
+    @test occurrence_probability(ts) < 1
+    @test cdf(ts, 4.0) ≈ quadgk(t -> pdf(ts, t), 0, 4.0)[1] rtol = 1.0e-5
+    par = parallel(:a => Gamma(2.0, 1.0), :b => LogNormal(0.5, 0.4))
+    tp = thin(par, p)
+    @test all(n -> event(tp, n) isa TimeThinned, component_names(tp))
 
     # A branch's model density carries the detection probability.
     @test branch_logdensity(td, 2.0) ≈ log(p(2.0)) + logpdf(inner, 2.0)
