@@ -128,6 +128,7 @@ end
 end
 
 @testitem "Composed extension: modifiers map over Parallel endpoints" begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ComposedDistributions: component_names
@@ -183,6 +184,7 @@ end
 end
 
 @testitem "Composed extension: Parallel modifiers nest and take vector weights" begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ComposedDistributions: component_names
@@ -572,6 +574,7 @@ end
 composed_to_table" setup = [
     ComposedParamRows,
 ] begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: thin
@@ -597,6 +600,7 @@ end
 @testitem "Modified extension: thin factor round-trips through update" setup = [
     ComposedParamRows,
 ] begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     # `update` is `public`, not exported, so reach it explicitly.
@@ -637,6 +641,7 @@ end
 end
 
 @testitem "Modified extension: uncertain specs seen through a modifier" begin
+    using ComposedDistributions: event
     using Distributions, Random
     using ComposedDistributions
     # `update` is `public`, not exported, so reach it explicitly.
@@ -746,6 +751,7 @@ end
 @testitem "Modified extension: a modifier leaf inside each composer" setup = [
     ComposedParamRows,
 ] begin
+    using ComposedDistributions: event
     using Distributions, Random
     using ComposedDistributions
     using ModifiedDistributions: affine
@@ -791,6 +797,7 @@ end
 end
 
 @testitem "Modified extension: a pooled spec seen through a modifier" begin
+    using ComposedDistributions: pool
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: modify
@@ -849,6 +856,7 @@ end
 resolves" setup = [
     ComposedParamRows,
 ] begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: affine
@@ -953,6 +961,7 @@ end
 round-trip" setup = [
     ComposedParamRows,
 ] begin
+    using ComposedDistributions: event
     using Distributions, Random
     using ComposedDistributions
     # `update` is `public`, not exported, so reach it explicitly.
@@ -1091,6 +1100,7 @@ path" begin
 end
 
 @testitem "Modified extension: a time-thinned leaf inside a composed tree" begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ComposedDistributions: node_attributes, from_table, branch_logdensity
