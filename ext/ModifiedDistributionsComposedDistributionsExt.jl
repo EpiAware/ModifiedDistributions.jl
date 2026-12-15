@@ -58,7 +58,8 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
 import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
-    TimeThinned, Tilted, ThinOp, PiecewiseEffect, get_prob, get_scale,
+    TimeThinned, Tilted, ThinOp, PiecewiseEffect, PiecewiseProbability,
+    get_prob, get_scale,
     get_shift, get_weight, get_effect, get_link, get_op, get_factor, get_rate
 import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
     branch_logdensity,
@@ -95,6 +96,12 @@ end
 # Forward-series transforms on the chain's observed total.
 thin(d::Sequential, p::Real) = thin(observed_distribution(d), p)
 thin(d::Sequential, p::Function) = thin(observed_distribution(d), p)
+function thin(
+        d::Sequential, breaks::AbstractVector{<:Real},
+        probabilities::AbstractVector{<:Real}
+    )
+    return thin(observed_distribution(d), breaks, probabilities)
+end
 cumulative(d::Sequential) = cumulative(observed_distribution(d))
 series_transform(d::Sequential, op) = series_transform(observed_distribution(d), op)
 
@@ -150,6 +157,12 @@ end
 # Forward-series transforms on each branch endpoint.
 thin(d::Parallel, p::Real) = _map_branches(b -> thin(b, p), d)
 thin(d::Parallel, p::Function) = _map_branches(b -> thin(b, p), d)
+function thin(
+        d::Parallel, breaks::AbstractVector{<:Real},
+        probabilities::AbstractVector{<:Real}
+    )
+    return _map_branches(b -> thin(b, breaks, probabilities), d)
+end
 cumulative(d::Parallel) = _map_branches(cumulative, d)
 series_transform(d::Parallel, op) = _map_branches(b -> series_transform(b, op), d)
 
@@ -354,9 +367,18 @@ _own_names(::Affine) = [:scale, :shift]
 _own_names(::Tilted) = [:rate]
 _own_names(::Transformed{<:Any, <:ThinOp}) = [:thin]
 _own_names(d::Modified) = _effect_names(get_effect(d))
-_own_names(::Union{Weighted, Transformed, TimeThinned}) = Symbol[]
+_own_names(::Union{Weighted, Transformed}) = Symbol[]
+_own_names(d::TimeThinned) = _prob_names(get_prob(d))
 
 _numbered(name::Symbol, n::Integer) = [Symbol(name, :_, i) for i in 1:n]
+_prob_names(::Function) = Symbol[]
+function _prob_names(f::PiecewiseProbability)
+    return vcat(
+        _numbered(:thin_breaks, length(f.breaks)),
+        _numbered(:thin_prob, length(f.probabilities))
+    )
+end
+
 _effect_names(::Real) = [:effect]
 _effect_names(::Function) = Symbol[]
 _effect_names(effect::AbstractVector) = _numbered(:effect, length(effect))
@@ -375,7 +397,15 @@ function _own_params(d::Transformed{<:Any, <:ThinOp})
     return [_extra(get_factor(d), (0.0, 1.0))]
 end
 _own_params(d::Modified) = _effect_params(get_effect(d))
-_own_params(::Union{Weighted, Transformed, TimeThinned}) = Any[]
+_own_params(::Union{Weighted, Transformed}) = Any[]
+_own_params(d::TimeThinned) = _prob_params(get_prob(d))
+
+_prob_params(::Function) = Any[]
+function _prob_params(f::PiecewiseProbability)
+    breaks = [_extra(b, (-Inf, Inf)) for b in f.breaks]
+    probabilities = [_extra(p, (0.0, 1.0)) for p in f.probabilities]
+    return vcat(breaks, probabilities)
+end
 
 _effect_params(effect::Real) = [_extra(effect, (-Inf, Inf))]
 _effect_params(::Function) = Any[]
@@ -432,7 +462,17 @@ function _with_own(d::Modified, inner, vals, ks)
 end
 _with_own(d::Weighted, inner, _, _) = Weighted(inner, get_weight(d))
 _with_own(d::Transformed, inner, _, _) = Transformed(inner, get_op(d))
-_with_own(d::TimeThinned, inner, _, _) = TimeThinned(inner, get_prob(d))
+function _with_own(d::TimeThinned, inner, vals, ks)
+    return TimeThinned(inner, _prob_with(get_prob(d), vals, ks))
+end
+
+_prob_with(f::Function, _, _) = f
+function _prob_with(f::PiecewiseProbability, vals, ks)
+    nbreaks = length(f.breaks)
+    breaks = [vals[ks[i]] for i in 1:nbreaks]
+    probabilities = [vals[ks[i]] for i in (nbreaks + 1):length(ks)]
+    return PiecewiseProbability(breaks, probabilities)
+end
 
 _effect_with(::Real, vals, ks) = vals[ks[1]]
 _effect_with(effect::Function, _, _) = effect

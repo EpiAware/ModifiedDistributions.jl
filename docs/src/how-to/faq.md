@@ -79,6 +79,7 @@ Inside a composed tree, a modifier's own parameters are parameters of the leaf.
 `uncertain` takes a prior on each, and `update`, `composed_to_table` and the fitting codec carry them with the delay's own.
 An `affine` layer gives `scale` and `shift`, `thin` gives `thin`, `tilt` gives `rate`, and a scalar `modify` effect gives `effect`.
 A per-bin effect gives `effect_1`, `effect_2` and so on, and a piecewise effect gives `breaks_1`, … and each non-zero `multiplier_i`.
+A thin by breaks and probabilities, `thin(d, breaks, probabilities)`, gives `thin_breaks_i` and `thin_prob_i`.
 A name used by several layers is numbered from the outermost, so two thins are `thin_1` and `thin_2`.
 
 ```julia
