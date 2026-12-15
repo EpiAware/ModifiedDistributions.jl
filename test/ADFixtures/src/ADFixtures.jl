@@ -116,13 +116,13 @@ forms), the `modify` hazard logpdf on both links (log and identity; gradient
 through the inner params and the effect), the `thin`/`cumulative`/generic
 `series_transform` forward transforms (`thin` scales the inner logpdf by its
 probability; the others delegate to it), a nested `weight`-over-`affine`
-stack (gradients through both wrappers at once), the `modify` discrete per-bin reporting-hazard logpdf
-(logit link, gradient through the effect vector), the `modify` numeric
+stack (gradients through both wrappers at once), the `modify` discrete per-bin
+reporting-hazard logpdf (logit link, gradient through the effect vector), the `modify` numeric
 cumulative-hazard logpdf (QuadGK quadrature, gradient through the inner
 params and a clamped additive effect), the ComposedDistributions extension
 (`thin` and `weight` of a `Sequential` chain, collapsing to the observed
-convolved total via the numeric quadrature), and the ConvolvedDistributions extension
-(`cdf` of a `convolved` delay with a `modify` component, exercising both
+convolved total via the numeric quadrature), and the ConvolvedDistributions
+extension (`cdf` of a `convolved` delay with a `modify` component, exercising both
 `primal_distribution` and the AD-safe `Modified` survival family).
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)

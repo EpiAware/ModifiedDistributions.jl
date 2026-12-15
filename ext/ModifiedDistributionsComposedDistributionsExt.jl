@@ -259,10 +259,10 @@ function leaf_var(d::Modified)
     throw(
         ArgumentError(
             "a hazard-modified (`Modified`) leaf has no analytic " *
-                "variance; the modified moment needs numeric cumulative-hazard " *
-                "integration. Draw the marginal with `rand` for a " *
-                "Monte-Carlo moment, or " *
-                "exclude the modified step."
+                "variance; the modified moment needs numeric " *
+                "cumulative-hazard integration. Draw the marginal with " *
+                "`rand` for a Monte-Carlo moment, or exclude the modified " *
+                "step."
         )
     )
 end

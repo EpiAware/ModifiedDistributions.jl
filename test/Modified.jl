@@ -709,9 +709,8 @@ end
     using Distributions
 
     base = Weibull(1.5, 2.0)
-    # Hazard off before t=1, on (multiplier 1) from t=1 onward -- matching
-    # the issue's own `t < 1.0 ? 0.0 : log(2.0)` convention (the breakpoint
-    # value itself uses the UPPER segment's multiplier).
+    # Hazard off before t=1, on (multiplier 1) from t=1 onward. The breakpoint
+    # value itself uses the upper segment's multiplier.
     d = modify(
         base, piecewise_effect(; breaks = [1.0], multipliers = [0.0, 1.0]);
         link = ModifiedDistributions.LogLink
@@ -782,7 +781,7 @@ occurrence_probability/is_defective" begin
     @test ccdf(g, 0.999) ≈ 1.0
 
     # Inside the window it matches the base's own hazard restarted from
-    # opens' cumulative hazard, the closed form the issue describes.
+    # the cumulative hazard at `opens`.
     expected_mid = exp(-(-logccdf(base, 2.0) - (-logccdf(base, 1.0))))
     @test ccdf(g, 2.0) ≈ expected_mid
 
