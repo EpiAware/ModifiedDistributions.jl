@@ -2,7 +2,7 @@
 
 ## Introduction
 
-The modifiers in this package each wrap one distribution and change one behaviour, and they stack. This tutorial walks a delay distribution through the four verbs in turn: an affine reparameterisation, the forward-series transforms [`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative), the generic [`series_transform`](/lib/public#ModifiedDistributions.series_transform) escape hatch, and a hazard [`modify`](/lib/public#ModifiedDistributions.modify) with both supported links. It closes with [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) / [`get_dist_recursive`](/lib/public#ConvolvedDistributions.get_dist_recursive) unwrapping a nested stack.
+The modifiers in this package each wrap one distribution and change one behaviour, and they stack. This tutorial walks a delay distribution through the four verbs in turn: an affine reparameterisation, the forward-series transforms [`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative), the generic [`series_transform`](/lib/public#ModifiedDistributions.series_transform) escape hatch, and a hazard [`modify`](/lib/public#ModifiedDistributions.modify) with both supported links. It closes with [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) / `get_dist_recursive` unwrapping a nested stack.
 
 ### What are we going to do in this exercise
 1. Reparameterise a distribution with [`affine`](/lib/public#ModifiedDistributions.affine).
@@ -68,7 +68,7 @@ draw(
 )
 ```
 
-![](pufusfo.png){width=600px height=350px}
+![](jihumdu.png){width=600px height=350px}
 
 The full distribution interface follows the transform, including `ccdf` computed directly by change of variables rather than via `1 - cdf`, so upper-tail probabilities stay precise. The two printed values agree.
 
@@ -83,31 +83,48 @@ x = 6.0
 
 ## Forward-series transforms on a daily-count series
 
-[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) do not change the distribution. They carry a deterministic operation intended for a count series that a downstream convolution layer produces, for example an expected incidence curve. The distribution methods stay transparent: `logpdf`, `rand` and the rest delegate straight to the base, so the two log-densities printed below are identical.
+[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carry a deterministic operation intended for a count series that a downstream convolution layer produces, for example an expected incidence curve. [`cumulative`](/lib/public#ModifiedDistributions.cumulative) and [`series_transform`](/lib/public#ModifiedDistributions.series_transform) leave the distribution alone. [`thin`](/lib/public#ModifiedDistributions.thin) changes it: thinning by `p` means the event is observed with probability `p`, so the thinned law is defective. It holds mass `p`, its density and cdf are `p` times the base's, and its `logpdf` gains `log(p)`.
 
 ```julia
 delay = Gamma(2.0, 1.0)
-td = thin(delay, 0.3)          # ascertain 30% of the series
-(thinned = logpdf(td, 2.0), base = logpdf(delay, 2.0))
+td = thin(delay, 0.3)          # ascertain 30% of events
+(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(delay, 2.0) + log(0.3))
 ```
 
 ```ansi
-(thinned = -1.3068528194400546, base = -1.3068528194400546)
+(thinned = -2.5108256237659905, base_plus_log_p = -2.5108256237659905)
 ```
 
-Sampling is likewise unchanged, because the forward op never touches the distribution: the same seed draws the same value from both.
+The total mass and the top of the cdf are the thinning probability.
 
 ```julia
-using Random
 (
-    thinned = rand(Random.MersenneTwister(1), td),
-    base = rand(Random.MersenneTwister(1), delay),
+    occurrence = occurrence_probability(td),
+    defective = is_defective(td),
+    cdf_at_infinity = cdf(td, Inf),
 )
 ```
 
 ```ansi
-(thinned = 1.4960845997447596, base = 1.4960845997447596)
+(occurrence = 0.3, defective = true, cdf_at_infinity = 0.3)
 ```
+
+A draw is `missing` when the event is not observed, which happens with probability `1 - p`.
+
+```julia
+using Random
+draws = rand(Random.MersenneTwister(1), td, 1_000)
+(
+    type = eltype(draws),
+    fraction_missing = count(ismissing, draws) / length(draws),
+)
+```
+
+```ansi
+(type = Union{Missing, Float64}, fraction_missing = 0.692)
+```
+
+To score a record with a weight and leave the law unchanged, use [`weight`](/lib/public#ModifiedDistributions.weight) instead.
 
 The op materialises only when a series is passed through it. The internal hook a convolution layer calls peels the ops off the wrapper and applies them in order; here we drive it directly on a synthetic daily count to show what the op does. Every day in the printed output is `0.3` times the input series.
 
@@ -168,7 +185,7 @@ ModifiedDistributions._apply_forward_ops(daily, shift_ops)
   4.0
 ```
 
-It stays transparent to the distribution in exactly the same way: the two log-densities printed below are identical.
+A generic series op is transparent to the distribution: the two log-densities printed below are identical.
 
 ```julia
 (transformed = logpdf(shift_op, 2.0), base = logpdf(delay, 2.0))
@@ -220,7 +237,7 @@ draw(
 )
 ```
 
-![](qbsavjy.png){width=600px height=350px}
+![](rjhrbtl.png){width=600px height=350px}
 
 The identity link gives additive hazards for a non-negative effect. A constant extra hazard `β` accrues from the support minimum, so the modified survival is the base survival times `exp(-β (t - m))`, and the two printed values agree.
 
@@ -242,12 +259,12 @@ Both paths are closed form, so the modified distribution samples and integrates 
 ```
 
 ```ansi
-(sample_mean = 1.292235482833193, cdf_at_2 = 0.8347011117784134)
+(sample_mean = 1.2999005596011515, cdf_at_2 = 0.8347011117784134)
 ```
 
 ## Unwrapping a nested stack
 
-The modifiers nest, and the [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) protocol peels them back off. `get_dist` removes one layer; [`get_dist_recursive`](/lib/public#ConvolvedDistributions.get_dist_recursive) keeps going until it reaches a distribution with no more wrappers.
+The modifiers nest, and the [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) protocol peels them back off. `get_dist` removes one layer; `get_dist_recursive`, from ConvolvedDistributions, keeps going until it reaches a distribution with no more wrappers.
 
 ```julia
 stack = weight(thin(affine(base; scale = 2.0), 0.3), 5.0)
@@ -264,6 +281,7 @@ Parameters:
 Recursive unwrapping returns the base `LogNormal` at the bottom of the stack — the very object we started with.
 
 ```julia
+using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(stack)
 ```
 
@@ -277,8 +295,8 @@ Parameters:
 ## Summary
 - [`affine`](/lib/public#ModifiedDistributions.affine) reparameterises any univariate distribution by exact change of variables.
 
-- [`thin`](/lib/public#ModifiedDistributions.thin), [`cumulative`](/lib/public#ModifiedDistributions.cumulative) and [`series_transform`](/lib/public#ModifiedDistributions.series_transform) stay transparent to every distribution method and act only on a downstream series.
+- [`thin`](/lib/public#ModifiedDistributions.thin) makes the law defective (mass `p`) and scales a downstream series by `p`; [`cumulative`](/lib/public#ModifiedDistributions.cumulative) and [`series_transform`](/lib/public#ModifiedDistributions.series_transform) stay transparent to every distribution method and act only on a downstream series.
 
 - [`modify`](/lib/public#ModifiedDistributions.modify) scales a survival curve (`log` link) or adds a constant hazard (`identity` link) in closed form.
 
-- [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) / [`get_dist_recursive`](/lib/public#ConvolvedDistributions.get_dist_recursive) recover the wrapped distribution from any depth of nesting.
+- [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) / `get_dist_recursive` recover the wrapped distribution from any depth of nesting.

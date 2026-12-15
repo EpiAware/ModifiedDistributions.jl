@@ -81,6 +81,24 @@ Compute the complementary cumulative distribution on the discrete per-bin path.
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
 ```julia
+ccdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function by integrating the tilted density over the upper tail (needs QuadGK.jl), so the far tail keeps its relative precision.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+ccdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function: the mass of the event not being observed plus the observed mass after `x`, the latter integrated over the upper tail (needs QuadGK.jl).
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
 ccdf(d::UnivariateDistribution, x::Real)
 ```
 
@@ -143,6 +161,24 @@ Compute the cumulative distribution function on the discrete per-bin path.
 See also: [`logcdf`](/lib/internals#Distributions.logcdf)
 
 ```julia
+cdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
+
+```
+
+Compute the cumulative distribution function by numeric integration of the tilted density (needs QuadGK.jl).
+
+See also: [`quantile`](/lib/internals#Statistics.quantile)
+
+```julia
+cdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
+
+```
+
+Compute the cumulative distribution function by numeric integration (needs QuadGK.jl). It reaches the mass, not one, as `x` grows.
+
+See also: [`quantile`](/lib/internals#Statistics.quantile)
+
+```julia
 cdf(d::UnivariateDistribution, x::Real)
 ```
 
@@ -157,7 +193,7 @@ cdf(d::ConvolvedDistributions.Convolved, x::Real) -> Any
 
 Compute the cumulative distribution function.
 
-Routes through [`convolved_cdf`](@ref) (S1, review A): an analytical fast path where a component pair collapses (`d1 + d2` names a distribution) or a component-specific method exists, otherwise AD-safe numeric quadrature. Any number of components is handled uniformly – there is no separate two-component-only path.
+Routes through [`convolved_cdf`](@ref) analytical fast path where a component pair collapses (`d1 + d2` names a distribution) or a component-specific method exists, otherwise AD-safe numeric quadrature. Any number of components is handled uniformly – there is no separate two-component-only path.
 
 See also: [`logcdf`](/lib/internals#Distributions.logcdf)
 
@@ -291,6 +327,27 @@ Compute the inverse log complementary cumulative distribution function on the di
 See also: [`logccdf`](/lib/internals#Distributions.logccdf)
 
 ```julia
+invlogccdf(d::ModifiedDistributions.Tilted, lp::Real) -> Any
+
+```
+
+Compute the inverse log complementary cumulative distribution function.
+
+See also: [`quantile`](/lib/internals#Statistics.quantile), [`logccdf`](/lib/internals#Distributions.logccdf)
+
+```julia
+invlogccdf(
+    d::ModifiedDistributions.TimeThinned,
+    lp::Real
+) -> Any
+
+```
+
+Compute the inverse log complementary cumulative distribution function.
+
+See also: [`quantile`](/lib/internals#Statistics.quantile), [`logccdf`](/lib/internals#Distributions.logccdf)
+
+```julia
 invlogccdf(d::UnivariateDistribution, lp::Real)
 ```
 
@@ -391,6 +448,27 @@ Compute the log complementary cumulative distribution on the discrete per-bin pa
 See also: [`ccdf`](/lib/internals#Distributions.ccdf)
 
 ```julia
+logccdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
+
+```
+
+Compute the log complementary cumulative distribution function.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf)
+
+```julia
+logccdf(
+    d::ModifiedDistributions.TimeThinned,
+    x::Real
+) -> Any
+
+```
+
+Compute the log complementary cumulative distribution function.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf)
+
+```julia
 logccdf(d::UnivariateDistribution, x::Real)
 ```
 
@@ -449,6 +527,24 @@ logcdf(
 ```
 
 Compute the log cumulative distribution on the discrete per-bin path.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+logcdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
+
+```
+
+Compute the log cumulative distribution function.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+logcdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
+
+```
+
+Compute the log cumulative distribution function.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -669,6 +765,24 @@ Compute the log probability mass on the discrete per-bin path.
 See also: [`pdf`](/lib/internals#Distributions.pdf)
 
 ```julia
+logpdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
+
+```
+
+Compute the log probability density, `logpdf(dist, x) + rate * x - logmgf`.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf)
+
+```julia
+logpdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
+
+```
+
+Compute the log probability density, `log(p(x)) + logpdf(dist, x)`.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf)
+
+```julia
 logpdf(d::Distribution{ArrayLikeVariate{N}}, x::AbstractArray{<:Real,N}) where {N}
 ```
 
@@ -836,6 +950,24 @@ Compute the probability mass for the bin containing `x` on the discrete per-bin 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf), [`cdf`](/lib/internals#Distributions.cdf)
 
 ```julia
+pdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
+
+```
+
+Compute the probability density function.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf)
+
+```julia
+pdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
+
+```
+
+Compute the probability density function.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf)
+
+```julia
 pdf(d::Distribution{ArrayLikeVariate{N}}, x::AbstractArray{<:Real,N}) where {N}
 ```
 
@@ -883,7 +1015,7 @@ pdf(d::ConvolvedDistributions.Convolved, x::Real) -> Any
 
 Compute the probability density function.
 
-Routes through [`convolved_pdf`](@ref) (S1, review A): an analytical fast path where one applies, otherwise the AD-safe numeric density convolution $f_X(x) = \int f_R(x - t) f_C(t) \, dt$. Any number of components is handled uniformly.
+Routes through [`convolved_pdf`](@ref) analytical fast path where one applies, otherwise the AD-safe numeric density convolution $f_X(x) = \int f_R(x - t) f_C(t) \, dt$. Any number of components is handled uniformly.
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf)
 
@@ -1004,6 +1136,27 @@ A trailing zero multiplier (as [`gate`](/lib/public#ModifiedDistributions.gate) 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
 ```julia
+quantile(d::ModifiedDistributions.Tilted, p::Real) -> Any
+
+```
+
+Compute the quantile by inverting the numeric `cdf`.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+quantile(
+    d::ModifiedDistributions.TimeThinned,
+    p::Real
+) -> Any
+
+```
+
+Compute the quantile by inverting the numeric `cdf`. A level above the occurrence probability has no quantile and throws a `DomainError`.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
 quantile(itr, p; sorted=false, alpha::Real=1.0, beta::Real=alpha)
 ```
 
@@ -1095,7 +1248,7 @@ quantile(
 
 Compute the quantile (inverse CDF) of the convolution.
 
-Routes through [`convolved_quantile`](@ref) (S1/S2.4, review A): exact where the components collapse to a named distribution (e.g. `Normal`+`Normal`, equal-scale `Gamma`, equal-rate `Exponential`), with no dependency on Optimization.jl. A fold that gets stuck falls back to the numeric quantile in the `ConvolvedDistributionsOptimizationExt` extension, for any number of components. A `Discrete`-typed convolution instead returns an exact lattice point from an upward summation scan, also with no Optimization.jl dependency.
+Routes through [`convolved_quantile`](@ref) exact where the components collapse to a named distribution (e.g. `Normal`+`Normal`, equal-scale `Gamma`, equal-rate `Exponential`), with no dependency on Optimization.jl. A fold that gets stuck falls back to the numeric quantile in the `ConvolvedDistributionsOptimizationExt` extension, for any number of components. A `Discrete`-typed convolution instead returns an exact lattice point from an upward summation scan, also with no Optimization.jl dependency.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 

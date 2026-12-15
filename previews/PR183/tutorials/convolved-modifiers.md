@@ -9,7 +9,7 @@ ConvolvedDistributions.jl sums independent delay distributions into a single tot
 
 2. Modify a stage with [`modify`](/lib/public#ModifiedDistributions.modify) or time-scale the fused total with [`affine`](/lib/public#ModifiedDistributions.affine).
 
-3. See that [`thin`](/lib/public#ModifiedDistributions.thin) attached between two fused delays stays transparent at the distribution level.
+3. See that [`thin`](/lib/public#ModifiedDistributions.thin) on one fused delay makes the fused total defective, scaling its cdf by the thinning probability.
 
 4. Collapse a ComposedDistributions.jl delay chain with modifiers via `observed_distribution`.
 
@@ -75,7 +75,7 @@ draw(
 )
 ```
 
-![](wuohpss.png){width=600px height=350px}
+![](xahrpdv.png){width=600px height=350px}
 
 ## Time-scaling a convolved delay
 
@@ -95,9 +95,9 @@ stretched = affine(total; scale = 2.0)
 (total_mean = 3.7860384307500734, stretched_mean = 7.572076861500147, cdf_at_6_base = 0.9065216141891149, cdf_at_6_stretched = 0.35674831173470944)
 ```
 
-## A forward op between fused delays is transparent at the distribution level
+## A thinned stage makes the fused total defective
 
-A forward op such as [`thin`](/lib/public#ModifiedDistributions.thin) or [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carries metadata for downstream count series without altering the delay density. When a thinned stage sits inside `convolved`, the fused distribution's CDF matches the unwrapped delay.
+A forward op such as [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carries metadata for downstream count series without altering the delay density. [`thin`](/lib/public#ModifiedDistributions.thin) does change it: a thinned stage is defective, so when it sits inside `convolved` the fused total is defective too, and its CDF is the unwrapped delay's CDF times the thinning probability.
 
 ```julia
 fused_plain = convolved(onset, report)
@@ -109,7 +109,7 @@ fused_thinned_stage = convolved(thin(onset, 0.3), report)
 ```
 
 ```ansi
-(cdf_plain = 0.6238028661157885, cdf_with_op_inside = 0.6238028661157885)
+(cdf_plain = 0.6238028661157885, cdf_with_op_inside = 0.18714085983473652)
 ```
 
 ## Modified steps inside a composed chain
@@ -138,7 +138,7 @@ Series-level convolution and ascertainment belong to [ComposableRecurrences.jl](
 
 - [`affine`](/lib/public#ModifiedDistributions.affine) rescales or shifts a fused `Convolved` distribution directly.
 
-- Forward ops ([`thin`](/lib/public#ModifiedDistributions.thin), [`cumulative`](/lib/public#ModifiedDistributions.cumulative), [`series_transform`](/lib/public#ModifiedDistributions.series_transform)) remain transparent inside `convolved`.
+- [`thin`](/lib/public#ModifiedDistributions.thin) inside `convolved` makes the fused total defective (its CDF scales by the thinning probability); [`cumulative`](/lib/public#ModifiedDistributions.cumulative) and [`series_transform`](/lib/public#ModifiedDistributions.series_transform) remain transparent.
 
 - `observed_distribution` preserves modifier wrappers across `Sequential` chains.
 

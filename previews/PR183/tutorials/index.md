@@ -19,7 +19,8 @@ Modifiers nest, so a real pipeline stacks several changes on one delay: an inter
 ```julia
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
 
-pipeline = thin(affine(modify(admission, -log(2.0)); shift = 0.5), 0.6)
+lagged = affine(modify(admission, -log(2.0)); shift = 0.5)
+pipeline = thin(lagged, 0.6)
 ```
 
 ```ansi
@@ -42,21 +43,23 @@ Parameters:
   op   = ModifiedDistributions.ThinOp{Float64}(0.6)
 ```
 
-Each stage compounds the three-day survival: halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission); `thin` does not touch the scalar distribution at all, only tagging it for later use against a count series.
+Each stage compounds the three-day survival: halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission); `thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
 
 ```julia
 (baseline_survival = ccdf(admission, 3.0),
     after_intervention = ccdf(modify(admission, -log(2.0)), 3.0),
-    after_reporting_lag = ccdf(pipeline, 3.0))
+    after_reporting_lag = ccdf(lagged, 3.0),
+    after_thinning = ccdf(pipeline, 3.0))
 ```
 
 ```ansi
-(baseline_survival = 0.19914827347145578, after_intervention = 0.44626032029685964, after_reporting_lag = 0.536001394759049)
+(baseline_survival = 0.19914827347145578, after_intervention = 0.44626032029685964, after_reporting_lag = 0.536001394759049, after_thinning = 0.7216008368554294)
 ```
 
 Unwrapping recovers the baseline delay underneath every layer.
 
 ```julia
+using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
@@ -119,16 +122,31 @@ Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) 
 
 ## Forward-series transforms
 
-[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence. They are transparent to every distribution method, so the two log-densities printed below are identical:
+[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence. `cumulative` is transparent to every distribution method. `thin` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```julia
 td = thin(Gamma(2.0, 1.0), 0.3)
-(thinned = logpdf(td, 2.0), base = logpdf(Gamma(2.0, 1.0), 2.0))
+(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(Gamma(2.0, 1.0), 2.0) + log(0.3),
+    mass = occurrence_probability(td))
 ```
 
 ```ansi
-(thinned = -1.3068528194400546, base = -1.3068528194400546)
+(thinned = -2.5108256237659905, base_plus_log_p = -2.5108256237659905, mass = 0.3)
 ```
+
+A draw from a thinned law is `missing` with probability `1 - p`. A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals (this needs QuadGK.jl loaded):
+
+```julia
+using QuadGK
+tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
+(mass = occurrence_probability(tt), cdf_at_3 = cdf(tt, 3.0))
+```
+
+```ansi
+(mass = 0.5591559199076725, cdf_at_3 = 0.15082651934416033)
+```
+
+Use [`weight`](/lib/public#ModifiedDistributions.weight) to score a record with a weight and leave the law unchanged.
 
 The generic [`series_transform`](/lib/public#ModifiedDistributions.series_transform) accepts any callable `series -> series` as an escape hatch. `thin` and `cumulative` cover the common cases; `series_transform` takes any callable `series -> series`.
 
@@ -148,9 +166,36 @@ md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
 
 The default `log` link gives proportional hazards; `link = identity` gives additive hazards for non-negative effects.
 
+## Exponential tilting
+
+[`tilt`](/lib/public#ModifiedDistributions.tilt) weights a continuous density by `exp(rate * t)` and renormalises. Forward and backward generation times during growth at rate `r` are the tilts by `+r` and `-r`. A `Gamma`, `Exponential` or `Normal` stays in its own family:
+
+```julia
+d = tilt(Gamma(2.5, 2.0), -0.15)
+(shape = shape(d), scale = scale(d))
+```
+
+```ansi
+(shape = 2.5, scale = 1.5384615384615383)
+```
+
+Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals (this needs QuadGK.jl loaded):
+
+```julia
+using QuadGK
+tl = tilt(LogNormal(1.0, 0.5), -0.15)
+(median = quantile(tl, 0.5), cdf_at_median = cdf(tl, quantile(tl, 0.5)))
+```
+
+```ansi
+(median = 2.4607077293221495, cdf_at_median = 0.5000000000000001)
+```
+
+A rate at which the moment generating function is not finite throws a `DomainError`.
+
 ## Unwrapping
 
-Modifiers nest, and [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) / [`get_dist_recursive`](/lib/public#ConvolvedDistributions.get_dist_recursive) peel them back off:
+Modifiers nest, and [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) / `get_dist_recursive` (from ConvolvedDistributions) peel them back off:
 
 ```julia
 nested = weight(affine(Normal(0, 1); scale = 2.0), 3.0)

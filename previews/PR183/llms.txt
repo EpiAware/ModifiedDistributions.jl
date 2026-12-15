@@ -10,46 +10,7 @@ Repository: https://github.com/EpiAware/ModifiedDistributions.jl. Load only the 
 
 Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ModifiedDistributions.<symbol>`.
 
-- `AbstractModifiedDistribution`: Supertype of the single-base modifier leaves that wrap one inner distribution and modify it: `Affine`, `Weighted`, `Transformed`, `Modified`.
-- `Affine`: The distribution of a deterministic affine transform `Y = scale * X + shift` of an inner distribution `X`, with `scale > 0` and any real `shift`.
-- `CumulativeOp`: The forward op carried by `cumulative`: accumulate a downstream count series with a running sum.
-- `HazardLink`: A link for the hazard modification carried by a `Modified` distribution.
-- `IdentityLink`: The identity link (additive hazards): `g = g⁻¹ = identity`.
-- `LogLink`: The log link (proportional hazards): `g = log`, `g⁻¹ = exp`.
-- `LogitLink`: The logit link (discrete-time reporting hazard): `g = logit`, `g⁻¹ = logistic`.
-- `Modified`: A distribution whose hazard is modified through a link.
-- `PiecewiseEffect`: A piecewise-constant proportional-hazards multiplier, for `modify` under the log link.
-- `ThinOp`: The forward op carried by `thin`: multiply a downstream count series by a fixed factor (thinning / rescaling of expected counts).
-- `Transformed`: A distribution carrying a forward-transform op, intended for a count series a downstream convolution layer produces.
-- `Weighted`: A distribution wrapper that applies a weight to the log-probability of an underlying distribution.
-- `affine`: Create an affine-transformed distribution `Y = scale * X + shift`.
-- `apply_hazard_effects`: Modify a delay PMF through its discrete-time hazard with additive logit effects.
-- `combine_weights`: Combine constructor weight with observation weight using dispatch-based rules.
-- `cumulative`: Accumulate a distribution's forward count series.
-- `delay_hazard`: Discrete-time reporting hazard of a delay PMF.
-- `effective_intensity`: Return the effective intensity of a declared factor within a composed tree.
-- `gate`: Gate a distribution to a finite window: the event can only occur in `[opens, closes]`, and never occurs outside it.
-- `get_dist`: Extract the underlying distribution from an affine-transformed distribution.
-- `get_dist_recursive`: The innermost base distribution beneath every wrapper of `d`.
-- `get_effect`: Return the hazard effect of a `Modified` distribution.
-- `get_factor`: Return the multiplicative factor of a `ThinOp`.
-- `get_link`: Return the hazard link of a `Modified` distribution.
-- `get_op`: Return the forward op of a `Transformed` distribution.
-- `get_scale`: Return the multiplicative scale of an `Affine` distribution.
-- `get_shift`: Return the additive shift of an `Affine` distribution.
-- `get_weight`: Return the likelihood weight of a `Weighted` distribution.
-- `hazard_link`: Wrap a link and its inverse as a `HazardLink`.
-- `hazard_to_pmf`: Delay PMF reconstructed from a discrete-time hazard.
-- `intensity`: Return the declared intensity (expected-count factor) a `thin` node carries.
-- `is_defective`: Report whether a law is sub-stochastic (defective).
-- `modify`: Modify the hazard of a distribution through a link.
-- `occurrence_probability`: Return the total probability mass a `Modified` law holds.
-- `piecewise_effect`: Build a `PiecewiseEffect`: a piecewise-constant proportional-hazards multiplier, for `modify` under the log link.
-- `series_transform`: Map a distribution's convolved count series through a forward op.
-- `thin`: Thin a distribution's forward count by a probability `p`.
-- `thin_factors`: The `thin` factors of a distribution, outermost first, as a tuple.
-- `thin_layer_key`: Name of the `i`-th thin factor among `n` nested `thin` layers.
-- `weight`: Create a weighted distribution where the log-probability is scaled by `w`.
+Public symbols (43): `AbstractModifiedDistribution`, `Affine`, `CumulativeOp`, `HazardLink`, `IdentityLink`, `LogLink`, `LogitLink`, `Modified`, `PiecewiseEffect`, `ThinOp`, `Tilted`, `TimeThinned`, `Transformed`, `Weighted`, `affine`, `apply_hazard_effects`, `combine_weights`, `cumulative`, `delay_hazard`, `effective_intensity`, `gate`, `get_dist`, `get_effect`, `get_factor`, `get_link`, `get_op`, `get_prob`, `get_scale`, `get_shift`, `get_weight`, `hazard_link`, `hazard_to_pmf`, `intensity`, `is_defective`, `modify`, `occurrence_probability`, `piecewise_effect`, `series_transform`, `thin`, `thin_factors`, `thin_layer_key`, `tilt`, `weight`.
 
 ## Overview
 

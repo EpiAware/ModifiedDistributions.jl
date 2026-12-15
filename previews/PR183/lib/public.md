@@ -32,7 +32,7 @@ true
 Supertype of the single-base modifier leaves that wrap one inner distribution
 and modify it: [`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
 [`Modified`](@ref). CensoredDistributions' `TimeChange` and `Shared` leaves
-stay upstream until the migration (CensoredDistributions#343) lands.
+stay upstream.
 Parametric on variate form for symmetry with the upstream hierarchy.
 
 Required methods a concrete subtype implements (the leaf interface):
@@ -319,14 +319,73 @@ series by a fixed factor (thinning / rescaling of expected counts).
 # See also
 - [`thin`](@ref): the constructor verb.
 
+## `Tilted`
+
+
+
+An exponentially tilted continuous distribution, with density
+`pdf(dist, t) * exp(rate * t) / M`, where `M = E[exp(rate * T)]` is the moment
+generating function of `dist` at `rate`.
+
+Construct it with [`tilt`](@ref), which returns the closed-form law for a
+`Gamma`, `Exponential` or `Normal` base and a `Tilted` for any other
+continuous base.
+The normalising constant uses the base's `mgf` where `Distributions` defines
+one, and a numeric integral otherwise (this needs QuadGK.jl loaded).
+The tilted law is proper, even when the base is defective.
+
+The `cdf` is a numeric integral (QuadGK.jl) of the tilted density, and the
+`quantile` inverts it.
+The `ccdf` integrates the upper tail directly, so it keeps its relative
+precision far into the tail.
+
+# Fields
+- `dist`: the base distribution.
+- `rate`: the tilt `rate`.
+- `logmgf`: `log(M)`, computed once at construction.
+
+See also: [`tilt`](@ref)
+
+## `TimeThinned`
+
+
+
+A distribution thinned by a probability that depends on the event time: the
+event at `t` is observed with probability `p(t)`, so the density is
+`p(t) * pdf(dist, t)`.
+
+Construct it with [`thin`](@ref)`(dist, p)` for a function `p`.
+The law is defective, with the convention of a fixed [`thin`](@ref):
+
+- [`occurrence_probability`](@ref) is the integral of `p(t) * pdf(dist, t)`;
+- `cdf(d, Inf)` is that mass;
+- `rand` returns `missing` when the event is not observed, so a batch draw is a
+  `Vector{Union{Missing, Float64}}`;
+- `quantile` and `invlogccdf` are undefined above the mass and throw a
+  `DomainError`.
+
+The mass and the `cdf` are numeric integrals (QuadGK.jl).
+`p` must return a value in ``[0, 1]``; a value outside it throws a
+`DomainError` where it is evaluated.
+A function carries no parameters, so only the base parameters join `params()`.
+
+# Fields
+- `dist`: the base distribution.
+- `prob`: the detection probability as a function of the event time.
+- `mass`: the occurrence probability, computed once at construction.
+
+See also: [`thin`](@ref), [`occurrence_probability`](@ref)
+
 ## `Transformed`
 
 
 
 A distribution carrying a forward-transform op, intended for a count series a
-downstream convolution layer produces. Transparent to `logpdf` and to every
-other distribution method (they delegate to the inner distribution). Construct
-with the generic [`series_transform`](@ref) or the specialised [`thin`](@ref) /
+downstream convolution layer produces. A generic or [`cumulative`](@ref) op is
+transparent to every distribution method (they delegate to the inner
+distribution). A [`thin`](@ref) op makes the law defective: it holds the
+thinning probability as its total mass. Construct with the generic
+[`series_transform`](@ref) or the specialised [`thin`](@ref) /
 [`cumulative`](@ref).
 
 # See also
@@ -690,33 +749,6 @@ Extract the underlying distribution from a hazard-modified distribution.
 
 Returns the base distribution before the modification was applied.
 
-## `get_dist_recursive`
-
-    get_dist_recursive(d)
-
-The innermost base distribution beneath every wrapper of `d`.
-
-This is the fixed point of [`get_dist`](@ref): it unwraps one layer at a time
-until `get_dist` returns its argument.
-When a layer unwraps to a vector of distributions, as a `Product` does, the
-recursion is applied to each element and a vector is returned.
-Wrapper packages only add a [`get_dist`](@ref) method for their own types.
-
-# Arguments
-- `d`: a distribution, or a wrapper around one.
-
-# Examples
-```jldoctest
-using ConvolvedDistributions, Distributions
-
-d = truncated(truncated(Gamma(2.0, 1.5); upper = 8.0); upper = 4.0)
-ConvolvedDistributions.get_dist_recursive(d) == Gamma(2.0, 1.5)
-
-# output
-
-true
-```
-
 ## `get_effect`
 
 
@@ -827,6 +859,34 @@ ModifiedDistributions.ThinOp{Float64}(0.3)
 
 # See also
 - [`get_factor`](@ref): the factor of a [`ThinOp`](@ref).
+
+## `get_prob`
+
+
+
+Return the detection probability function of a [`TimeThinned`](@ref)
+distribution.
+
+The function `p(t)` giving the probability that an event at time `t` is
+observed.
+
+# Arguments
+- `d`: a [`TimeThinned`](@ref) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions, QuadGK
+
+d = thin(Exponential(2.0), t -> 0.5)
+ModifiedDistributions.get_prob(d)(3.0)
+
+# output
+
+0.5
+```
+
+# See also
+- [`get_dist`](@ref): the base distribution.
 
 ## `get_scale`
 
@@ -1237,14 +1297,29 @@ true
 
 
 
-Thin a distribution's forward count by a probability `p`.
+Thin a distribution by a probability `p`: the event occurs with probability `p`.
 
-`thin(d, p)` is [`series_transform`](@ref) with a fixed factor `p ∈ [0, 1]` intended to
-be multiplied into a downstream count series (e.g. ascertainment of cases, the
-infection fatality ratio for deaths). Transparent to `logpdf`. `thin(d, nothing)`
-returns `d` unchanged. For count-series convolutions directly, pass
-`gain = p` on `Convolution` or `Recurrence` in
-[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
+`thin(d, p)` carries a fixed factor `p ∈ [0, 1]` (e.g. ascertainment of cases,
+the infection fatality ratio for deaths). The thinned law is defective, with
+the standard convention for a law that holds less than unit mass:
+
+- [`occurrence_probability`](@ref) is `p` times that of `d`, so `is_defective`
+  is `true` for `p < 1`, and `cdf(d, Inf) == p`;
+- `pdf` and `cdf` are `p` times those of `d`, and `logpdf` is
+  `log(p) + logpdf(d)`;
+- `rand` returns `missing` with probability `1 - p`, and a batch draw is then a
+  `Vector{Union{Missing, Float64}}`;
+- `quantile` and `invlogccdf` are undefined above the mass `p` and throw a
+  `DomainError` there.
+
+The same factor scales a downstream count series (`gain = p` on `Convolution`
+or `Recurrence` in
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)),
+so a kernel built from a thinned law sums to `p` times that of `d`.
+`thin(d, nothing)` returns `d` unchanged. To score a record with a weight and
+leave the law unchanged, use [`weight`](@ref) instead.
+A function `p` of the event time gives a [`TimeThinned`](@ref) law with density
+`p(t) * pdf(d, t)`.
 
 # Arguments
 - `d`: the inner distribution.
@@ -1255,16 +1330,41 @@ returns `d` unchanged. For count-series convolutions directly, pass
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-logpdf(d, 2.0) == logpdf(LogNormal(1.5, 0.5), 2.0)
+(occurrence_probability(d), is_defective(d), cdf(d, Inf))
 
 # output
 
-true
+(0.3, true, 0.3)
 ```
 
 # See also
 - [`series_transform`](@ref): the generic forward transform
 - [`cumulative`](@ref): cumulative-sum a series
+- [`weight`](@ref): score a record with a weight and leave the law unchanged
+
+
+
+Thin a distribution by a detection probability that depends on the event time.
+
+`thin(d, p)` with a function `p` gives a defective law with density
+`p(t) * pdf(d, t)`; see [`TimeThinned`](@ref).
+The probability must stay in ``[0, 1]``.
+
+# Arguments
+- `d`: a continuous distribution.
+- `p`: a function of the event time returning a probability in ``[0, 1]``.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions, QuadGK
+
+d = thin(Exponential(2.0), t -> 0.5)
+round(occurrence_probability(d); digits = 6)
+
+# output
+
+0.5
+```
 
 ## `thin_factors`
 
@@ -1322,6 +1422,40 @@ using ModifiedDistributions
 
 (:thin, :thin_2)
 ```
+
+## `tilt`
+
+
+
+Tilt a continuous distribution exponentially: the density is proportional to
+`pdf(d, t) * exp(rate * t)`.
+
+A negative rate shifts mass to earlier times, a positive rate to later ones.
+`Gamma`, `Exponential` and `Normal` bases stay in their own family:
+`tilt(Gamma(a, θ), r)` is `Gamma(a, θ / (1 - r θ))`.
+Other continuous bases return a [`Tilted`](@ref), with the normalising
+constant from the base's moment generating function or, where it has none, a
+numeric integral (QuadGK.jl).
+A rate at which the moment generating function is not finite throws a
+`DomainError`.
+
+# Arguments
+- `dist`: a continuous distribution.
+- `rate`: the tilt; the density is scaled by `exp(rate * t)`.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+d = tilt(Gamma(2.5, 2.0), -0.15)
+(shape(d), round(scale(d); digits = 4))
+
+# output
+
+(2.5, 1.5385)
+```
+
+See also: [`Tilted`](@ref)
 
 ## `weight`
 
