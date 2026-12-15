@@ -328,3 +328,26 @@ ModifiedDistributions.get_prob(d)(3.0)
 - [`get_dist`](@ref): the base distribution.
 "
 get_prob(d::TimeThinned) = d.prob
+
+@doc "
+
+Return the tilt rate of a [`Tilted`](@ref) distribution.
+
+# Arguments
+- `d`: a [`Tilted`](@ref) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+ModifiedDistributions.get_rate(ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2))
+
+# output
+
+0.2
+```
+
+# See also
+- [`tilt`](@ref): build the tilted distribution.
+"
+get_rate(d::Tilted) = d.rate

@@ -13,13 +13,14 @@ __precompile__(false)
 
 using ModifiedDistributions
 import Distributions
-using Distributions: DiscreteNonParametric, Exponential, Gamma, LogNormal,
+using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma, LogNormal,
     Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf,
     pdf, quantile
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
-using ComposedDistributions: compete, event, resolve, sequential
+using ComposedDistributions: compete, event, resolve, sequential,
+    set_extra_leaf_params
 # ConvolvedDistributions is a dependency of ModifiedDistributions; its
 # AD-safe Modified survival and primal window reconstruction are exercised
 # below.
@@ -643,6 +644,90 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [0.1, 0.2, -0.1, 0.3, 0.0],
         (Constant(disc_base),)
+    )
+
+    # The modifier parameters a fit estimates, set through the leaf-protocol
+    # setter the codec uses: the gradient reaches each value through the rebuild.
+    _push!(
+        "Extras affine scale and shift logpdf",
+        (θ, x_eval) -> logpdf(
+            set_extra_leaf_params(
+                affine(Gamma(2.0, 1.0); scale = 2.0, shift = 0.5),
+                (scale = θ[1], shift = θ[2])
+            ), x_eval
+        ),
+        [1.5, 0.3], (Constant(2.2),)
+    )
+    _push!(
+        "Extras thin factor over affine logpdf",
+        (θ, x_eval) -> logpdf(
+            set_extra_leaf_params(
+                thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 0.5), 0.6),
+                (thin = θ[1], shift = θ[2], scale = θ[3])
+            ), x_eval
+        ),
+        [0.4, 0.3, 1.8], (Constant(2.2),)
+    )
+    _push!(
+        "Extras tilt rate cdf",
+        (θ, x_eval) -> cdf(
+            set_extra_leaf_params(
+                ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2), (rate = θ[1],)
+            ), x_eval
+        ),
+        [0.1], (Constant(2.2),)
+    )
+    _push!(
+        "Extras hazard effect logpdf",
+        (θ, x_eval) -> logpdf(
+            set_extra_leaf_params(
+                modify(Weibull(1.5, 2.0), 0.3), (effect = θ[1],)
+            ), x_eval
+        ),
+        [0.4], (Constant(2.2),)
+    )
+    _push!(
+        "Extras piecewise breaks and multiplier logpdf",
+        (θ, x_eval) -> logpdf(
+            set_extra_leaf_params(
+                modify(
+                    Weibull(1.5, 2.0),
+                    piecewise_effect(;
+                        breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]
+                    )
+                ),
+                (
+                    breaks_1 = θ[1], breaks_2 = θ[2], multiplier_1 = θ[4],
+                    multiplier_2 = θ[3], multiplier_3 = θ[5],
+                )
+            ), x_eval
+        ),
+        [1.2, 3.1, 1.5, 0.9, 0.6], (Constant(2.2),)
+    )
+    _push!(
+        "Extras gate window logpdf",
+        (θ, x_eval) -> logpdf(
+            set_extra_leaf_params(
+                gate(Weibull(1.5, 2.0), 1.0, 3.0),
+                (breaks_1 = θ[1], breaks_2 = θ[2], multiplier_1 = θ[3])
+            ), x_eval
+        ),
+        [0.8, 3.2, 1.1], (Constant(2.2),)
+    )
+    _push!(
+        "Extras per-bin effect cdf",
+        (θ, x_eval) -> cdf(
+            set_extra_leaf_params(
+                modify(
+                    Binomial(4, 0.5), [0.1, 0.2, -0.1, 0.3, 0.0]; link = logit
+                ),
+                (
+                    effect_1 = θ[1], effect_2 = θ[2], effect_3 = θ[3],
+                    effect_4 = θ[4], effect_5 = θ[5],
+                )
+            ), x_eval
+        ),
+        [0.1, 0.4, -0.1, 0.3, -0.2], (Constant(2.0),)
     )
 
     # Discrete per-bin reporting hazard: cdf path.
