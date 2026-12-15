@@ -46,7 +46,7 @@ import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution, Gamma, Exponential, Normal,
     VariateForm, Univariate, Continuous, Discrete,
-    ValueSupport, Product, product_distribution
+    ValueSupport, Product, product_distribution, variate_form
 import EpiAwareADTools: primal, primal_distribution
 # The shared generics (`get_dist`, `occurrence_probability`) are owned by
 # ConvolvedDistributions; this package adds methods for its wrappers and
@@ -78,6 +78,8 @@ export modify
 # `tilt`: an exponentially tilted continuous law, density ∝ pdf(d, t)
 # exp(rate t).
 export tilt
+# `conditioned_on`: the law of a distribution given an event, drawn by rejection.
+export conditioned_on
 # `piecewise_effect`: a piecewise-constant proportional-hazards multiplier,
 # closed-form under the log link; `gate` its finite-window special case,
 # producing a deliberately defective law.
@@ -104,6 +106,7 @@ include("Modified.jl")
 include("Tilted.jl")
 include("TimeThinned.jl")
 include("PiecewiseThin.jl")
+include("ConditionedOn.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
 include("reporting_hazard.jl")

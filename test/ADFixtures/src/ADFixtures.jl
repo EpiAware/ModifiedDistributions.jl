@@ -661,6 +661,27 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.5, 2.0, 1.2, 0.4, 0.9], ()
     )
 
+    # A law conditioned on an event, scored with the probability of the event
+    # as a function of the base so the gradient moves with its parameters.
+    _push!(
+        "ConditionedOn LogNormal logpdf",
+        (θ, x_eval) -> logpdf(
+            conditioned_on(
+                LogNormal(θ[1], θ[2]), x -> x > 1.5; prob = b -> ccdf(b, 1.5)
+            ), x_eval
+        ),
+        [1.0, 0.5], (Constant(2.2),)
+    )
+    _push!(
+        "ConditionedOn Weibull logpdf",
+        (θ, x_eval) -> logpdf(
+            conditioned_on(
+                Weibull(θ[1], θ[2]), x -> x > 1.0; prob = b -> ccdf(b, 1.0)
+            ), x_eval
+        ),
+        [1.5, 2.0], (Constant(2.2),)
+    )
+
     # The modifier parameters a fit estimates, set through the leaf-protocol
     # setter the codec uses: the gradient reaches each value through the rebuild.
     _push!(
