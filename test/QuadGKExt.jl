@@ -155,6 +155,7 @@ end
 
 @testitem "QuadGK numeric path: :logit on a continuous base errors above one" begin
     using Distributions
+    using LogExpFunctions: logit
     using QuadGK
 
     # LogitLink's `_logit` clamps to [1e-12, 1 - 1e-12], correct for the
@@ -162,7 +163,7 @@ end
     # a base hazard above one is a rate, not a probability, so the continuous
     # numeric path must reject it rather than pin every out-of-domain rate to
     # the same clamped logit value.
-    d = modify(LogNormal(0.0, 0.3), 0.5; link = :logit)
+    d = modify(LogNormal(0.0, 0.3), 0.5; link = logit)
     @test_throws DomainError logccdf(d, 5.0)
     @test_throws DomainError logpdf(d, 5.0)
 
@@ -171,9 +172,8 @@ end
     # from the unclamped logit/logistic pair.
     base = LogNormal(3.0, 0.3)
     β = -0.2
-    d2 = modify(base, β; link = :logit)
+    d2 = modify(base, β; link = logit)
     x = 5.0
-    logit(p) = log(p) - log(1 - p)
     logistic(z) = inv(1 + exp(-z))
     hazard(u) = pdf(base, u) / ccdf(base, u)
     modhazard(u) = max(logistic(logit(hazard(u)) + β), 0.0)

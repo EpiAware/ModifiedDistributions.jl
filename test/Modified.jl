@@ -1,5 +1,6 @@
 @testitem "Modified constructor and link normalisation" begin
     using Distributions
+    using LogExpFunctions: logit
 
     base = LogNormal(1.5, 0.5)
 
@@ -9,22 +10,19 @@
     @test d.link === ModifiedDistributions.LogLink
     @test d.effect == 0.5
 
-    # Bare functions and symbols normalise onto the named links.
+    # The functions `log`, `identity` and `logit` normalise onto the named links.
     @test modify(base, 0.5; link = log).link ===
         ModifiedDistributions.LogLink
     @test modify(base, 0.5; link = identity).link ===
-        ModifiedDistributions.IdentityLink
-    @test modify(base, 0.5; link = :log).link ===
-        ModifiedDistributions.LogLink
-    @test modify(base, 0.5; link = :identity).link ===
         ModifiedDistributions.IdentityLink
     @test modify(
         base, 0.5; link = ModifiedDistributions.LogLink
     ).link ===
         ModifiedDistributions.LogLink
 
-    # Unknown link symbols throw.
+    # Anything else is not a link and throws, symbols included.
     @test_throws ArgumentError modify(base, 0.5; link = :cloglog)
+    @test_throws ArgumentError modify(base, 0.5; link = :log)
 
     # A discrete base with a scalar effect is rejected: the discrete path needs
     # a per-bin vector effect.
@@ -52,7 +50,7 @@
 
     # General links on a CONTINUOUS base now construct too: they take the
     # numeric cumulative-hazard path (evaluated by the QuadGK extension, #77b).
-    @test modify(base, 0.5; link = :logit) isa ModifiedDistributions.Modified
+    @test modify(base, 0.5; link = logit) isa ModifiedDistributions.Modified
     @test modify(base, 0.5; link = ModifiedDistributions.LogitLink) isa
         ModifiedDistributions.Modified
     cloglog = ModifiedDistributions.hazard_link(
@@ -68,7 +66,7 @@
     # A discrete base accepts a per-bin vector effect under ANY link (the
     # per-bin reconstruction is link-agnostic and needs no numeric integration).
     disc = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
-    for lk in (:logit, log, identity, cloglog)
+    for lk in (logit, log, identity, cloglog)
         @test modify(disc, fill(0.1, 5); link = lk) isa
             ModifiedDistributions.Modified
     end
@@ -96,7 +94,6 @@ end
     @test eltype(d) == Float64
 
     # `nothing` means "no modification": the base flows through unchanged.
-    @test modify(base, nothing) === base
 end
 
 @testitem "Modified log link proportional-hazards identities" begin
@@ -389,6 +386,7 @@ end
 
 @testitem "Modified discrete per-bin reporting-hazard reconstruction" begin
     using Distributions
+    using LogExpFunctions: logit
 
     # A discretised, truncated LogNormal delay as a plain discrete distribution
     # over the integer grid 0:(n-1).
@@ -402,7 +400,7 @@ end
 
     # The logit-link discrete path equals `apply_hazard_effects` lifted onto the
     # distribution.
-    m = modify(ic, effects; link = :logit)
+    m = modify(ic, effects; link = logit)
     mpmf = [pdf(m, Float64(b)) for b in 0:(n - 1)]
     ref = ModifiedDistributions.apply_hazard_effects(base_pmf, effects)
     @test mpmf ≈ ref
@@ -413,7 +411,7 @@ end
     # accumulates the pmf and is complementary. This holds even for links whose
     # inverse is not bounded to [0, 1].
     for link in (
-            :logit, log, identity,
+            logit, log, identity,
             ModifiedDistributions.hazard_link(h -> h, e -> e),
         )
         mm = modify(ic, effects; link = link)
@@ -432,7 +430,7 @@ end
     # or a linear custom link) can push a bin's hazard outside [0, 1] and yield a
     # formally-normalised but improper reconstruction, so this proper-mass check
     # is logit-specific.
-    ml = modify(ic, effects; link = :logit)
+    ml = modify(ic, effects; link = logit)
     for b in 0:(n - 1)
         @test pdf(ml, Float64(b)) >= 0
     end
@@ -441,7 +439,7 @@ end
 
     # Zero effect reconstructs the baseline hazard with the final-bin
     # maximum-delay constraint; the first n-1 bins match the raw masses.
-    m0 = modify(ic, zeros(n); link = :logit)
+    m0 = modify(ic, zeros(n); link = logit)
     m0pmf = [pdf(m0, Float64(b)) for b in 0:(n - 1)]
     @test m0pmf[1:(n - 1)] ≈ base_pmf[1:(n - 1)]
     @test sum(m0pmf) ≈ 1.0
@@ -536,6 +534,7 @@ end
 
 @testitem "Modified occurrence_probability and is_defective: proper laws are never defective" begin
     using Distributions
+    using LogExpFunctions: logit
 
     # Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, always decays
     # to zero. Never defective regardless of the sign of β.
@@ -558,7 +557,7 @@ end
     grid = collect(0:4)
     base = DiscreteNonParametric(grid, fill(0.2, 5))
     for beta in (fill(0.3, 5), fill(-0.9, 5))
-        d = modify(base, beta; link = :logit)
+        d = modify(base, beta; link = logit)
         @test occurrence_probability(d) == 1.0
         @test !is_defective(d)
     end
@@ -650,6 +649,7 @@ end
 
 @testitem "modify with a PiecewiseEffect only pairs with the log link" begin
     using Distributions
+    using LogExpFunctions: logit
 
     base = Weibull(1.5, 2.0)
     pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
@@ -660,7 +660,7 @@ end
     @test_throws ArgumentError modify(
         base, pe; link = ModifiedDistributions.IdentityLink
     )
-    @test_throws ArgumentError modify(base, pe; link = :logit)
+    @test_throws ArgumentError modify(base, pe; link = logit)
     @test_throws ArgumentError modify(base, pe; link = identity)
 end
 
@@ -846,6 +846,7 @@ end
 
 @testitem "Modified invlogccdf across analytic, numeric, discrete, and wrapped forms" begin
     using Distributions
+    using LogExpFunctions: logit
     using QuadGK
 
     bases = (Exponential(2.0), LogNormal(1.0, 0.5), Weibull(2.0, 3.0))
@@ -891,7 +892,7 @@ end
 
     # Discrete per-bin reporting hazard invlogccdf matches DiscreteNonParametric.
     disc = DiscreteNonParametric(collect(0:4), [0.1, 0.2, 0.3, 0.25, 0.15])
-    dm = modify(disc, [0.3, -0.2, 0.1, 0.0, 0.0]; link = :logit)
+    dm = modify(disc, [0.3, -0.2, 0.1, 0.0, 0.0]; link = logit)
     pmf = [pdf(dm, Float64(b)) for b in 0:4]
     ref_disc = DiscreteNonParametric(collect(0:4), pmf ./ sum(pmf))
     for lp in (0.0, -0.1, -0.5, -1.5, -5.0, -Inf)
@@ -1095,17 +1096,26 @@ end
     end
 end
 
-@testitem "The hazard-link Symbol check rejects unknown names eagerly" begin
+@testitem "The hazard-link argument takes functions and rejects anything else" begin
     using ModifiedDistributions, Distributions
-    using EpiAwarePackageTools: test_option_validation
+    using LogExpFunctions: logit
 
-    # Valid link names resolve; any other name is refused with an error that
-    # names it and lists every valid entry.
-    for s in (:log, :identity, :logit)
-        @test ModifiedDistributions._as_hazard_link(s) isa ModifiedDistributions.HazardLink
+    for l in (log, identity, logit)
+        @test ModifiedDistributions._as_hazard_link(l) isa ModifiedDistributions.HazardLink
     end
-    test_option_validation(
-        ModifiedDistributions._as_hazard_link, (:log, :identity, :logit)
-    )
+    custom = ModifiedDistributions.hazard_link(log, exp)
+    @test ModifiedDistributions._as_hazard_link(custom) === custom
+
+    # Symbols and unknown functions are refused, with an error that names the
+    # accepted links.
+    for bad in (:log, :identity, :logit, :nope, sqrt)
+        err = try
+            ModifiedDistributions._as_hazard_link(bad)
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("hazard_link", err.msg)
+    end
     @test_throws ArgumentError modify(Exponential(1.0), 0.5; link = :nope)
 end

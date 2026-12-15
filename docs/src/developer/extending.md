@@ -8,7 +8,8 @@ This page describes the pattern the built-in modifiers follow, using them as wor
 1. **A wrapper struct** subtyping `UnivariateDistribution`, holding the inner distribution plus the modifier's parameters.
    Validate parameters in an inner constructor — see `Affine`'s positive-scale check in [`src/Affine.jl`](https://github.com/EpiAware/ModifiedDistributions.jl/blob/main/src/Affine.jl).
 2. **A lowercase constructor verb** (`affine`, `weight`, `thin`, `modify`) as the user-facing entry point.
-   If an "absent" parameter is meaningful, add a `::Nothing` passthrough method returning the distribution unchanged, as `weight(d, nothing)` and `thin(d, nothing)` do.
+   Keep one spelling per operation: no aliases, and no `::Nothing` passthrough that returns the distribution unchanged.
+   Callers that have nothing to apply do not call the verb.
 3. **A `get_dist` method** exposing the inner distribution, one line:
 
    ```julia
@@ -36,8 +37,9 @@ Remember `Base.eltype` — without it, batch sampling `rand(rng, d, n)` falls ba
 
 ## Forward-transform ops
 
-A new forward op (alongside `ThinOp`/`CumulativeOp`) does not need a new wrapper type.
-Implement `_apply_op(op, series)` and, if the op has a displayable parameter, `_op_params(op)`; then construct it with `series_transform(d, op)`.
+A new forward op does not need a new wrapper type.
+Pass any callable `series -> series` to `series_transform(d, f)`.
+`thin` and `cumulative` carry typed ops of their own, which stay private; read a thin factor through `thin_factors` or `get_factor`.
 
 ## AD friendliness
 
@@ -47,7 +49,7 @@ Add a gradient scenario for your modifier to `test/ADFixtures/src/ADFixtures.jl`
 ## Checklist
 
 - [ ] Struct + validated inner constructor
-- [ ] Constructor verb (+ `Nothing` passthrough if applicable)
+- [ ] Constructor verb
 - [ ] `get_dist` method
 - [ ] Delegations + overridden behaviour
 - [ ] `Base.eltype`

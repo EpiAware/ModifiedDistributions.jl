@@ -200,17 +200,20 @@ round(cloglog.invlink(cloglog.g(0.3)); digits = 6)
 "
 hazard_link(g, invlink) = HazardLink(g, invlink)
 
-# Normalise a user-facing `link` argument to a `HazardLink`. The bare functions
-# `log`/`identity` and the symbols `:log`/`:identity`/`:logit` map onto the
-# named links, so the verb accepts either idiom; a `HazardLink` flows through.
+# Normalise a user-facing `link` argument to a `HazardLink`. The functions
+# `log`, `identity` and `logit` map onto the named links; a `HazardLink` (from
+# `hazard_link`) flows through. Nothing else is a link.
 _as_hazard_link(l::HazardLink) = l
 _as_hazard_link(::typeof(log)) = LogLink
 _as_hazard_link(::typeof(identity)) = IdentityLink
-function _as_hazard_link(s::Symbol)
-    s === :log && return LogLink
-    s === :identity && return IdentityLink
-    s === :logit && return LogitLink
-    throw(ArgumentError("unknown link $(s); use :log, :identity or :logit"))
+_as_hazard_link(::typeof(logit)) = LogitLink
+function _as_hazard_link(l)
+    throw(
+        ArgumentError(
+            "unknown link $(l); use `log`, `identity`, `logit` or " *
+                "`hazard_link(g, invlink)`"
+        )
+    )
 end
 
 @doc "
@@ -486,7 +489,7 @@ chosen by dispatch:
   needs a base with a finite lower support bound `m`;
 - a per-bin vector effect requires a discrete base and reshapes each delay
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
-  any link (including `:logit` or a user callable);
+  any link (including `logit` or a custom `hazard_link`);
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
   under a general link, is time-varying and takes the numeric cumulative-hazard
   path. It constructs freely, but evaluating it needs a quadrature backend
@@ -494,7 +497,7 @@ chosen by dispatch:
   backend.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
-same numeric path. The `:logit` link is a probability link for a discrete base;
+same numeric path. The `logit` link is a probability link for a discrete base;
 on a continuous base, whose hazard is a rate that can exceed one, use a rate
 link (`log`, `identity`, or a custom `hazard_link`).
 
@@ -505,12 +508,14 @@ link (`log`, `identity`, or a custom `hazard_link`).
   per-bin vector on a discrete base.
 
 # Keyword Arguments
-- `link`: the hazard link. The functions `log` (default) and `identity`, the
-  symbols `:log`/`:identity`/`:logit`, or a [`HazardLink`](@ref).
+- `link`: the hazard link. The functions `log` (default), `identity` and
+  `logit` (from LogExpFunctions.jl), or a [`HazardLink`](@ref) from
+  [`hazard_link`](@ref).
 
 # Examples
 ```jldoctest
 using ModifiedDistributions, Distributions
+using LogExpFunctions: logit
 
 # Proportional hazards: halve the hazard of a LogNormal delay.
 d = modify(LogNormal(1.5, 0.5), -log(2.0); link = log)
@@ -523,7 +528,7 @@ round(cdf(da, 2.0); digits = 4)
 # Discrete-time reporting hazard: a per-bin effect vector on a discrete delay.
 grid = collect(0:4)
 base = DiscreteNonParametric(grid, fill(0.2, 5))
-dr = modify(base, [0.4, 0.2, 0.0, -0.2, 0.0]; link = :logit)
+dr = modify(base, [0.4, 0.2, 0.0, -0.2, 0.0]; link = logit)
 round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
 
 # output
@@ -537,30 +542,6 @@ round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
 """
 function modify(dist, effect; link = log)
     return Modified(dist, effect, _as_hazard_link(link))
-end
-
-@doc "
-
-Return the distribution unmodified when the effect is `nothing`.
-
-This lets callers thread an optional hazard effect through
-`modify(dist, effect)` and pass `nothing` to mean \"no modification\": the
-distribution is returned unchanged, mirroring `weight(dist, nothing)`.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = LogNormal(1.5, 0.5)
-modify(d, nothing) === d
-
-# output
-
-true
-```
-"
-function modify(dist, ::Nothing; link = log)
-    return dist
 end
 
 @doc "

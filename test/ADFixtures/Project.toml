@@ -15,6 +15,7 @@ DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+LogExpFunctions = "2ab3a3ac-af41-5b50-aa03-7779005ae688"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
@@ -25,10 +26,11 @@ ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "6fb26c1b"}  # pragma: allowlist secret
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "46f1348cc9fb57af77bcba55acc709e6b47f31fc"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e0fa58ed7e87d05e6a13fbfa9952056d21601564"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "4d64bac"}  # pragma: allowlist secret
 ModifiedDistributions = {path = "../.."}
 
 [compat]
+LogExpFunctions = "0.3, 1"
 SurvivalDistributions = "0.1"
 CensoredDistributions = "0.2.22, 0.3"
 ComposedDistributions = "0.2"

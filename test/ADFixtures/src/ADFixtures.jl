@@ -29,6 +29,7 @@ using CensoredDistributions: primary_censored, interval_censored
 # cumulative-hazard quadrature (the callable/general-link `modify` path) is
 # exercised below.
 using QuadGK: QuadGK
+using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
@@ -248,7 +249,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             base,
             obs
         ) -> sum(
-            x -> logpdf(modify(base, θ; link = :logit), x), obs
+            x -> logpdf(modify(base, θ; link = logit), x), obs
         ),
         [0.1, 0.2, -0.1, 0.3, 0.0],
         (Constant(disc_base), Constant(obs_disc))
@@ -596,7 +597,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # Discrete per-bin reporting hazard: cdf path.
     _push!(
         "Modified discrete logit-link per-bin cdf",
-        (θ, base, x_eval) -> cdf(modify(base, θ; link = :logit), x_eval),
+        (θ, base, x_eval) -> cdf(modify(base, θ; link = logit), x_eval),
         [0.1, 0.2, -0.1, 0.3, 0.0],
         (Constant(disc_base), Constant(2.0))
     )

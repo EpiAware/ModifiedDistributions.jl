@@ -158,7 +158,7 @@ end
     ) === g
     # A mixed-support weighted product (a ProductDistribution, not a Product)
     # unwraps component-wise through ConvolvedDistributions' own methods.
-    mixed = weight([Normal(), Poisson(2.0)])
+    mixed = product_distribution(weight.([Normal(), Poisson(2.0)]))
     comps = ConvolvedDistributions.get_dist_recursive(mixed)
     @test comps isa AbstractVector
     @test comps[1] isa Normal

@@ -23,7 +23,6 @@
 
     # nothing threads through unchanged.
     base = Gamma(2.0, 1.0)
-    @test thin(base, nothing) === base
 
     c = cumulative(Gamma(2.0, 1.0))
     @test c isa ModifiedDistributions.Transformed
@@ -284,28 +283,27 @@ end
     @test value_support(typeof(nested)) === Continuous
 end
 
-@testitem "intensity reads a thin node's declared factor" begin
+@testitem "effective_intensity at an empty path reads a thin node's declared factor" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
-    @test intensity(node) == 0.3
-    @test intensity(node) ===
-        ModifiedDistributions.get_factor(ModifiedDistributions.get_op(node))
+    @test effective_intensity(node, ()) == 0.3
+    @test effective_intensity(node, ()) ===
+        ModifiedDistributions.get_factor(node)
 
-    # A node with no factor errors clearly rather than returning a default.
-    # The message names the `thin`/`ThinOp` requirement, distinguishing this
-    # branch from the composed-tree error `effective_intensity` raises below.
+    # A node with no factor errors clearly rather than returning a default,
+    # distinguishing this branch from the composed-tree error raised below.
     no_factor_msg = ArgumentError(
         "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-            "carrying a `ThinOp`) has a declared factor"
+            "carrying a thin factor) has a declared factor"
     )
-    @test_throws no_factor_msg intensity(Gamma(2.0, 1.0))
+    @test_throws no_factor_msg effective_intensity(Gamma(2.0, 1.0), ())
 
-    # A Transformed carrying a non-ThinOp (cumulative / a bare callable) has
+    # A Transformed carrying a non-thin op (cumulative / a bare callable) has
     # no declared factor either.
-    @test_throws no_factor_msg intensity(cumulative(Gamma(2.0, 1.0)))
-    @test_throws no_factor_msg intensity(
-        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s)
+    @test_throws no_factor_msg effective_intensity(cumulative(Gamma(2.0, 1.0)), ())
+    @test_throws no_factor_msg effective_intensity(
+        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s), ()
     )
 end
 
@@ -313,12 +311,11 @@ end
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
-    @test effective_intensity(node, ()) == intensity(node)
     @test effective_intensity(node, ()) == 0.3
 
     # A non-empty path needs a composed tree (ComposedDistributions loaded);
     # without it this errors clearly rather than silently misreading, with a
-    # message distinct from `intensity`'s no-declared-factor error above.
+    # message distinct from the no-declared-factor error above.
     @test_throws ArgumentError(
         "effective_intensity(tree, path) with a non-empty path needs a " *
             "composed tree to descend; load ComposedDistributions.jl (`using " *
@@ -347,4 +344,27 @@ end
     # The empty and single-layer cases infer concretely.
     @test @inferred(thin_factors(thin(thin(g, 0.4), 0.7))) == (0.7, 0.4)
     @test @inferred(thin_factors(g)) == ()
+end
+
+@testitem "is_defective: a thin law and anything wrapping one is defective" begin
+    using ModifiedDistributions, Distributions
+
+    base = Gamma(2.0, 1.0)
+    thinned = thin(base, 0.4)
+    @test is_defective(thinned)
+    @test occurrence_probability(thinned) ≈ 0.4
+
+    # Wrappers forward the mass of the law they wrap.
+    @test is_defective(affine(thinned; scale = 2.0))
+    @test is_defective(weight(thinned, 2.0))
+    @test is_defective(cumulative(thinned))
+    @test occurrence_probability(affine(thinned; scale = 2.0)) ≈ 0.4
+
+    # Nested thins multiply, and a factor of one leaves the law proper.
+    nested = thin(thin(base, 0.5), 0.6)
+    @test is_defective(nested)
+    @test occurrence_probability(nested) ≈ 0.3
+    @test !is_defective(thin(base, 1.0))
+    @test !is_defective(affine(thin(base, 1.0); scale = 2.0))
+    @test !is_defective(base)
 end

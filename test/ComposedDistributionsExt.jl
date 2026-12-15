@@ -45,8 +45,6 @@
     @test logpdf(th, x) ≈ log(0.5) + logpdf(obs, x)
 
     # nothing threads through unchanged, mirroring the univariate forms.
-    @test weight(seq, nothing) === seq
-    @test thin(seq, nothing) === seq
 end
 
 @testitem "Composed extension: forward transforms and affine on a chain" begin
@@ -127,7 +125,6 @@ end
     @test logpdf(mi, x) ≈ logpdf(modify(obs, 0.2; link = identity), x)
 
     # nothing threads through unchanged, mirroring weight/thin.
-    @test modify(seq, nothing) === seq
 end
 
 @testitem "Composed extension: modifiers map over Parallel endpoints" begin
@@ -183,9 +180,6 @@ end
 
     # nothing threads through unchanged, mirroring the univariate/Sequential
     # forms (this replaces the previous unsupported/erroring behaviour).
-    @test weight(par, nothing) === par
-    @test thin(par, nothing) === par
-    @test modify(par, nothing) === par
 end
 
 @testitem "Composed extension: Parallel modifiers nest and take vector weights" begin

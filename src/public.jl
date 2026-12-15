@@ -22,24 +22,18 @@ public Weighted
 # weighting API CensoredDistributions' tests call.
 public combine_weights
 public Transformed
-# The forward-op types carried by thin/cumulative: public so downstream
-# packages (CensoredDistributions' convolution and reporting layers) can
-# dispatch on Transformed{D, <:ThinOp} and read ThinOp's factor field
-# without reaching into internals.
-public ThinOp
 # The thin factors of a wrapped distribution, outermost first.
 public thin_factors
 # Name of the i-th of n nested thin factors in a parameter table.
 public thin_layer_key
-public CumulativeOp
 public Modified
 public Tilted
 public TimeThinned
 # The hazard-link machinery: `HazardLink` for dispatch, the named link
 # constants for explicit `link =` arguments, and `hazard_link` to wrap a
 # custom link pair. Qualified access (`ModifiedDistributions.LogLink`) is
-# intended; the bare functions `log`/`identity` and the symbols
-# `:log`/`:identity` cover the common cases without any qualification.
+# intended; the functions `log`, `identity` and `logit` cover the common cases
+# without any qualification.
 public HazardLink
 public LogLink
 public IdentityLink

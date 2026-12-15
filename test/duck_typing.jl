@@ -130,22 +130,20 @@ end
     @test logpdf(weight(duck, 0.0), 2.0) == -Inf
     @test logpdf(weight(duck), (value = 2.0, weight = 3.0)) ≈ 3.0 * logpdf(ref, 2.0)
     @test logpdf(weight(duck), 2.0) == -Inf
-    @test weight(duck, nothing) === duck
     @test eltype(wd) === Float64
     @test rand(MersenneTwister(2), wd, 4) isa Vector{Float64}
 
     wvec = weight(duck, [1.0, 2.0])
     @test logpdf(wvec, [1.5, 2.5]) ≈ logpdf(weight(ref, [1.0, 2.0]), [1.5, 2.5])
-    wmix = weight([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0])
+    wmix = product_distribution(weight.([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0]))
     @test logpdf(wmix, [1.5, 3.0]) ≈
         logpdf(ref, 1.5) + 3.0 * logpdf(Uniform(2.0, 5.0), 3.0)
-    wmiss = weight([duck, _DuckUniform(2.0, 5.0)])
+    wmiss = product_distribution(weight.([duck, _DuckUniform(2.0, 5.0)]))
     @test logpdf(wmiss, (values = [1.5, 3.0], weights = [2.0, 0.5])) ≈
         2.0 * logpdf(ref, 1.5) + 0.5 * logpdf(Uniform(2.0, 5.0), 3.0)
 
     # Transformed (thin, cumulative, series_transform)
     td = @inferred thin(duck, 0.4)
-    @test thin(duck, nothing) === duck
     cd = @inferred cumulative(duck)
     sd = @inferred series_transform(duck, s -> 0.5 .* s)
     for d in (cd, sd)
@@ -170,7 +168,6 @@ end
     mr_log = modify(ref, 0.3)
     @test md_log isa UnivariateDistribution{Continuous}
     @test eltype(md_log) === Float64
-    @test modify(duck, nothing) === duck
     for x in (1.2, 2.0, 2.8)
         @test logpdf(md_log, x) ≈ logpdf(mr_log, x)
         @test cdf(md_log, x) ≈ cdf(mr_log, x)
@@ -208,6 +205,7 @@ end
     DuckDistFixtures,
 ] begin
     using ModifiedDistributions, Distributions, QuadGK
+    using LogExpFunctions: logit
 
     duck = _DuckUniform(1.0, 3.0)
     ref = Uniform(1.0, 3.0)
@@ -220,8 +218,8 @@ end
         @test cdf(num_duck, x) ≈ cdf(num_ref, x) rtol = 1.0e-6
     end
 
-    logit_duck = modify(_DuckExp(0.5), 0.4; link = :logit)
-    logit_ref = modify(Exponential(2.0), 0.4; link = :logit)
+    logit_duck = modify(_DuckExp(0.5), 0.4; link = logit)
+    logit_ref = modify(Exponential(2.0), 0.4; link = logit)
     @test logpdf(logit_duck, 2.0) ≈ logpdf(logit_ref, 2.0) rtol = 1.0e-6
     @test occurrence_probability(logit_duck) ≈ occurrence_probability(logit_ref) rtol = 1.0e-6
 end

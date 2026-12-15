@@ -79,6 +79,7 @@ end
 
 @testitem "ComposableRecurrences: discrete wrappers, Recurrence and ambiguity" begin
     using ModifiedDistributions, Distributions, Test
+    using LogExpFunctions: logit
     using ComposableRecurrences, CensoredDistributions
     using ComposableRecurrences: delay_masses, Recurrence
 
@@ -90,7 +91,7 @@ end
     @test_throws ArgumentError delay_masses(affine(p; scale = 1.5), 6)
 
     # A per-bin modified discrete delay under a thin.
-    dm = modify(DiscreteUniform(0, 4), [0.3, -0.2, 0.1, 0.0, 0.0]; link = :logit)
+    dm = modify(DiscreteUniform(0, 4), [0.3, -0.2, 0.1, 0.0, 0.0]; link = logit)
     @test delay_masses(thin(dm, 0.4), 6) ≈ 0.4 .* delay_masses(dm, 6)
 
 
