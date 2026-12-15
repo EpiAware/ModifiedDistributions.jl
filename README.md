@@ -20,7 +20,7 @@ Each of these is a small change to one distribution, but deriving it by hand eac
 
 ModifiedDistributions wraps each change as one small, composable piece that is still a complete distribution.
 
-- Every wrapper stays a complete distribution (sampling, quantiles, moments), so a modified delay drops into a probabilistic programming model exactly like the distribution it wraps.
+- Every wrapper stays a complete distribution (sampling, quantiles, moments), so a modified delay works anywhere the distribution it wraps does.
 - Wrappers nest and unwrap cleanly, so a pipeline built from several small changes stays inspectable and reversible rather than collapsing into one opaque function.
 - Weighting a likelihood is a one-line wrapper instead of an ad hoc `n * logpdf(...)` term.
 - Hazard-scale changes, such as an intervention that shifts risk, have no Distributions.jl counterpart and are given here in closed form.
@@ -80,7 +80,7 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 - [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
   Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
-- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified or weighted distribution plugs into.
+- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) fits these distributions to data.
 
 ## Where to learn more
 
