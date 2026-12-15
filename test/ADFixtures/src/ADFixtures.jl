@@ -594,6 +594,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.0, 0.5, 1.5], (Constant(2.2),)
     )
 
+    # A gate rebuilt through its accessors, with the window and the open
+    # multiplier active: a fit replaces the effect parameters alone.
+    _push!(
+        "Modified gate with_effect window and multiplier logpdf",
+        (θ, x_eval) -> begin
+            g = gate(LogNormal(θ[1], θ[2]), 1.0, 4.0)
+            br = ModifiedDistributions.get_breaks(g)
+            m = ModifiedDistributions.get_multipliers(g)
+            effect = piecewise_effect(;
+                breaks = [br[1] + θ[3], br[2]], multipliers = [m[1], θ[4], m[3]]
+            )
+            return logpdf(ModifiedDistributions.with_effect(g, effect), x_eval)
+        end,
+        [1.0, 0.5, 0.2, 1.3], (Constant(2.2),)
+    )
+
+    # The per-bin effect read back as plain scalars through `params`.
+    _push!(
+        "Modified discrete per-bin params sum",
+        (θ, base) -> sum(
+            abs2, Distributions.params(modify(base, θ; link = logit))[3:end]
+        ),
+        [0.1, 0.2, -0.1, 0.3, 0.0],
+        (Constant(disc_base),)
+    )
+
     # Discrete per-bin reporting hazard: cdf path.
     _push!(
         "Modified discrete logit-link per-bin cdf",

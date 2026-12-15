@@ -68,6 +68,17 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 
 The epinowcast reference-by-report expected-count matrix layer stays upstream in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
 
+## Which parts of a modified distribution can I fit?
+
+`params(d)` lists the base parameters followed by the modifier parameters: the scale and shift of `affine`, the weight of `weight`, the factor of `thin`, the rate of `tilt` and a scalar `modify` effect.
+A per-bin vector effect on a discrete base is one parameter per bin.
+A piecewise effect is read with `get_breaks` and `get_multipliers` and rebuilt with `with_effect`, which keeps the base and the link.
+Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else.
+The zero and one multipliers of a `gate` are structure, so fit its window through the breaks.
+
+A callable `effect(t)` or a thin probability function carries no parameters, so a fit cannot see inside it.
+Use a piecewise or scalar effect for a quantity you want to fit.
+
 ## Does this work with composed distribution chains?
 
 Yes.

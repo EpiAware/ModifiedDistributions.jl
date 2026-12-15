@@ -593,16 +593,16 @@ function gate(dist, opens::Real, closes::Real)
     return modify(dist, effect; link = LogLink)
 end
 
-# Parameter extraction: inner params followed by the hazard effect. A callable
-# effect carries no numeric parameters, so only the base params surface then;
-# a PiecewiseEffect likewise carries its own breaks/multipliers rather than a
-# single scalar, so it is left off this flat tuple too (surfacing them as
-# free parameters is a composed-tree-level decision, out of scope here).
-function params(d::Modified)
-    base = params(d.dist)
-    return d.effect isa Union{Function, PiecewiseEffect} ? base :
-        (base..., d.effect)
-end
+# Parameter extraction: inner params followed by the hazard effect. A scalar
+# effect is one parameter and a per-bin vector effect is one parameter per bin.
+# A callable carries no numeric parameters, and a `PiecewiseEffect` is read
+# through `get_breaks`/`get_multipliers` and rebuilt with `with_effect`, because
+# the zero and one multipliers of a `gate` are structure rather than parameters.
+params(d::Modified) = (params(d.dist)..., _effect_params(d.effect)...)
+
+_effect_params(::Union{Function, PiecewiseEffect}) = ()
+_effect_params(effect::AbstractVector) = Tuple(effect)
+_effect_params(effect) = (effect,)
 
 # Hazard modification never changes the support, so element type, support
 # bounds and membership all delegate to the base distribution.
