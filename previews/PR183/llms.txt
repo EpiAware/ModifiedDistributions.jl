@@ -10,7 +10,7 @@ Repository: https://github.com/EpiAware/ModifiedDistributions.jl. Load only the 
 
 Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ModifiedDistributions.<symbol>`.
 
-Public symbols (43): `AbstractModifiedDistribution`, `Affine`, `HazardLink`, `IdentityLink`, `LogLink`, `LogitLink`, `Modified`, `PiecewiseEffect`, `Tilted`, `TimeThinned`, `Transformed`, `Weighted`, `affine`, `apply_hazard_effects`, `combine_weights`, `cumulative`, `delay_hazard`, `effective_intensity`, `gate`, `get_breaks`, `get_dist`, `get_effect`, `get_factor`, `get_link`, `get_multipliers`, `get_op`, `get_prob`, `get_scale`, `get_shift`, `get_weight`, `hazard_link`, `hazard_to_pmf`, `is_defective`, `modify`, `occurrence_probability`, `piecewise_effect`, `series_transform`, `thin`, `thin_factors`, `thin_layer_key`, `tilt`, `weight`, `with_effect`.
+Public symbols (48): `AbstractModifiedDistribution`, `Affine`, `ConditionedOn`, `HazardLink`, `IdentityLink`, `LogLink`, `LogitLink`, `Modified`, `PiecewiseEffect`, `PiecewiseProbability`, `Tilted`, `TimeThinned`, `Transformed`, `Weighted`, `affine`, `apply_hazard_effects`, `combine_weights`, `conditioned_on`, `cumulative`, `delay_hazard`, `effective_intensity`, `gate`, `get_breaks`, `get_dist`, `get_effect`, `get_factor`, `get_link`, `get_multipliers`, `get_op`, `get_prob`, `get_rate`, `get_scale`, `get_shift`, `get_weight`, `hazard_link`, `hazard_to_pmf`, `is_defective`, `modify`, `occurrence_probability`, `piecewise_effect`, `series_transform`, `shift_effect`, `thin`, `thin_factors`, `thin_layer_key`, `tilt`, `weight`, `with_effect`.
 
 ## Overview
 

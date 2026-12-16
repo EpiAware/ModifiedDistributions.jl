@@ -52,7 +52,7 @@ typeof(observed)
 ```
 
 ```ansi
-ConvolvedDistributions.Convolved{Tuple{Distributions.Gamma{Float64}, Distributions.LogNormal{Float64}}, ConvolvedDistributions.AnalyticalSolver{ConvolvedDistributions.GaussLegendre{ConvolvedDistributions._GL{Vector{Float64}, Vector{Float64}}}}, Distributions.Continuous}
+ConvolvedDistributions.Convolved{Tuple{Distributions.Gamma{Float64}, Distributions.LogNormal{Float64}}, ConvolvedDistributions.AnalyticalSolver{ConvolvedDistributions.GaussLegendre{64}}, Distributions.Continuous}
 ```
 
 ## A modifier lands on the observed scalar
@@ -76,7 +76,7 @@ typeof(unwrapped)
 ```
 
 ```ansi
-ConvolvedDistributions.Convolved{Tuple{Distributions.Gamma{Float64}, Distributions.LogNormal{Float64}}, ConvolvedDistributions.AnalyticalSolver{ConvolvedDistributions.GaussLegendre{ConvolvedDistributions._GL{Vector{Float64}, Vector{Float64}}}}, Distributions.Continuous}
+ConvolvedDistributions.Convolved{Tuple{Distributions.Gamma{Float64}, Distributions.LogNormal{Float64}}, ConvolvedDistributions.AnalyticalSolver{ConvolvedDistributions.GaussLegendre{64}}, Distributions.Continuous}
 ```
 
 It behaves like the collapsed total: the two log-densities printed below are identical.
@@ -126,7 +126,7 @@ draw(
 )
 ```
 
-![](xucqnxz.png){width=600px height=350px}
+![](fbxvgda.png){width=600px height=350px}
 
 [`thin`](/lib/public#ModifiedDistributions.thin) attaches a forward-series op to the chain's observed total and makes it defective, exactly as it does for a plain distribution: the total holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed below show.
 

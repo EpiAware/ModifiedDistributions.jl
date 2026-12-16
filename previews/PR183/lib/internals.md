@@ -816,6 +816,18 @@ Compute the log probability density, `log(p(x)) + logpdf(dist, x)`.
 See also: [`pdf`](/lib/internals#Distributions.pdf)
 
 ```julia
+logpdf(
+    d::ModifiedDistributions.ConditionedOn{<:Any, <:Any, <:Any, Distributions.Univariate},
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability density, `logpdf(dist, x) - log(prob)` where the condition holds and `-Inf` elsewhere. It needs `prob`.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf)
+
+```julia
 logpdf(d::Distribution{ArrayLikeVariate{N}}, x::AbstractArray{<:Real,N}) where {N}
 ```
 
@@ -993,6 +1005,18 @@ See also: [`logpdf`](/lib/internals#Distributions.logpdf)
 
 ```julia
 pdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
+
+```
+
+Compute the probability density function.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf)
+
+```julia
+pdf(
+    d::ModifiedDistributions.ConditionedOn{<:Any, <:Any, <:Any, Distributions.Univariate},
+    x::Real
+) -> Any
 
 ```
 

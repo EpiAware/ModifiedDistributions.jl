@@ -7,7 +7,7 @@ Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) 
 A delay distribution in an infectious disease model is rarely used exactly as fitted. An intervention changes its hazard, a reporting lag shifts it in time, and the counts it is scored against arrive with weights or an ascertainment probability. Each of these is a small change to one distribution, but deriving it by hand each time scatters change-of-variables maths and ad hoc `n * logpdf(...)` terms through model code.
 
 ModifiedDistributions wraps each change as one small, composable piece that is still a complete distribution.
-- Every wrapper stays a complete distribution (sampling, quantiles, moments), so a modified delay drops into a probabilistic programming model exactly like the distribution it wraps.
+- Every wrapper stays a complete distribution (sampling, quantiles, moments), so a modified delay works anywhere the distribution it wraps does.
 
 - Wrappers nest and unwrap cleanly, so a pipeline built from several small changes stays inspectable and reversible rather than collapsing into one opaque function.
 
@@ -93,7 +93,7 @@ Distributions.jl already supports affine arithmetic on some distributions (`2.0 
 
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
 
-- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) is the emerging home for probabilistic-programming integrations (Turing.jl, DynamicPPL, Bijectors) that a modified or weighted distribution plugs into.
+- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) fits these distributions to data.
 
 ## Where to learn more
 - Want to get started running code? See the [tutorials](/tutorials/index#getting-started).

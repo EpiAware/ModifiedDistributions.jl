@@ -79,6 +79,35 @@ distribution, so it works anywhere a distribution is expected.
 # See also
 - [`affine`](@ref): constructor function
 
+## `ConditionedOn`
+
+
+
+A distribution conditioned on an event: the law of ``X`` given that
+`pred(X)` is true.
+
+Construct it with [`conditioned_on`](@ref)`(dist, pred; prob, max_tries)`.
+It wraps any distribution, a composed law included: `pred` receives exactly what
+`rand` returns for the base, whether a number or a record of draws.
+
+- `rand` draws from the base until `pred` holds, and throws an error after
+  `max_tries` draws that all fail.
+- `logpdf` is `logpdf(dist, x) - log(prob)` where `pred(x)` holds and `-Inf`
+  elsewhere. It needs `prob`, the probability of the condition under the
+  base: a number, or a function of the base law, so that it moves with fitted
+  parameters. Without `prob`, `logpdf` throws an error rather than guess.
+- `cdf` and `quantile` are not available: they need the probability of the
+  condition up to each point, which a general `pred` does not give.
+
+# Fields
+- `dist`: the base distribution.
+- `pred`: the event, a function from a value to `true` or `false`.
+- `prob`: `nothing`, the probability of the event, or a function of the base
+  law that returns it.
+- `max_tries`: the most draws `rand` tries before it gives up.
+
+See also: [`conditioned_on`](@ref)
+
 ## `HazardLink`
 
 
@@ -297,6 +326,23 @@ ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.
 # See also
 - [`modify`](@ref): the verb `piecewise_effect` is an `effect` argument to.
 - [`gate`](@ref): the finite-window special case (a defective law).
+
+## `PiecewiseProbability`
+
+
+
+A detection probability that is constant on each segment between breakpoints.
+
+The segments are `[-Inf, breaks[1])`, `[breaks[1], breaks[2])`, ...,
+`[breaks[end], Inf)`, as for a [`piecewise_effect`](@ref), and segment `i` has
+probability `probabilities[i]`.
+Calling it at `t` gives the probability of the segment `t` falls in.
+
+Build a thinned law from it with [`thin`](@ref)`(dist, breaks, probabilities)`.
+
+# Fields
+- `breaks`: strictly increasing breakpoints on the base's time axis.
+- `probabilities`: one more entry than `breaks`, each in ``[0, 1]``.
 
 ## `Tilted`
 
@@ -530,6 +576,40 @@ using ModifiedDistributions
 (6.0, 2.0, missing, [3.0, 6.0])
 ```
 
+## `conditioned_on`
+
+
+
+Condition a distribution on an event.
+
+`conditioned_on(d, pred)` is the law of `X ~ d` given `pred(X)`.
+Draws are rejection samples; `logpdf` needs the probability of the event as
+`prob`, either a number or a function of the base law (so it moves with fitted
+parameters); see [`ConditionedOn`](@ref).
+
+# Arguments
+- `d`: the base distribution.
+- `pred`: a function from a value to `true` or `false`.
+
+# Keyword Arguments
+- `prob`: the probability of the event under `d`, a number or a function of
+  `d`. Needed by `logpdf`.
+- `max_tries`: the most draws `rand` tries before it gives up; default `1000`.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+d = conditioned_on(Exponential(2.0), x -> x > 1.0; prob = b -> ccdf(b, 1.0))
+round(logpdf(d, 2.0), digits = 4)
+
+# output
+
+-1.1931
+```
+
+See also: [`ConditionedOn`](@ref)
+
 ## `cumulative`
 
 
@@ -698,7 +778,8 @@ They are strictly increasing; the [`PiecewiseEffect`](@ref) constructor
 rejects anything else.
 
 # Arguments
-- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref).
+- `d`: a [`Modified`](@ref) distribution with a [`piecewise_effect`](@ref), or a
+  [`TimeThinned`](@ref) law with piecewise probabilities.
 
 # Examples
 ```jldoctest
@@ -934,6 +1015,29 @@ ModifiedDistributions.get_prob(d)(3.0)
 
 # See also
 - [`get_dist`](@ref): the base distribution.
+
+## `get_rate`
+
+
+
+Return the tilt rate of a [`Tilted`](@ref) distribution.
+
+# Arguments
+- `d`: a [`Tilted`](@ref) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+ModifiedDistributions.get_rate(ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2))
+
+# output
+
+0.2
+```
+
+# See also
+- [`tilt`](@ref): build the tilted distribution.
 
 ## `get_scale`
 
@@ -1290,6 +1394,39 @@ true
 # See also
 - [`thin`](@ref), [`cumulative`](@ref): specialised forward transforms
 
+## `shift_effect`
+
+
+
+Re-origin a piecewise effect from calendar time to time since an origin.
+
+A [`piecewise_effect`](@ref) is written on calendar time.
+A delay is measured from its origin, so an origin at calendar time `s` needs
+the breakpoints moved back by `s`.
+The multipliers stay as they are, and `s = 0` returns an equal effect.
+
+# Arguments
+- `effect`: a [`PiecewiseEffect`](@ref) on calendar time.
+- `s`: the calendar time of the origin.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+e = piecewise_effect(; breaks = [4.0, 6.0], multipliers = [1.0, 2.0, 0.5])
+ModifiedDistributions.shift_effect(e, 3.0).breaks
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 3.0
+```
+
+# See also
+- [`piecewise_effect`](@ref): build the effect.
+- [`with_effect`](@ref): rebuild a modified law with the shifted effect.
+
 ## `thin`
 
 
@@ -1362,6 +1499,36 @@ round(occurrence_probability(d); digits = 6)
 
 0.5
 ```
+
+
+
+Thin a distribution by a detection probability that is constant between
+breakpoints.
+
+`thin(d, breaks, probabilities)` gives a defective law with density
+`p(t) * pdf(d, t)`, where `p` is `probabilities[i]` on the `i`-th segment (see
+[`PiecewiseProbability`](@ref)).
+The mass, `cdf` and `ccdf` are exact and need no QuadGK.jl.
+The breaks and the probabilities are parameters, so a fit can estimate them.
+
+# Arguments
+- `d`: a continuous distribution.
+- `breaks`: strictly increasing breakpoints.
+- `probabilities`: one more entry than `breaks`, each in ``[0, 1]``.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+
+d = thin(Exponential(2.0), [1.0], [0.2, 0.8])
+round(occurrence_probability(d); digits = 4)
+
+# output
+
+0.5639
+```
+
+See also: [`TimeThinned`](@ref)
 
 ## `thin_factors`
 
