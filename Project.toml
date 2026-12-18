@@ -53,4 +53,4 @@ EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev =
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "5dd79e9"}  # pragma: allowlist secret
 
 [workspace]
-projects = ["test", "docs"]
+projects = ["test"]
