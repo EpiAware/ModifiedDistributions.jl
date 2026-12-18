@@ -97,7 +97,7 @@ end
     @test total < 1
     # A quantile above the total mass is undefined and must throw, not return
     # Inf.
-    @test_throws ArgumentError quantile(d, min(total + 0.3, 0.999))
+    @test_throws DomainError quantile(d, min(total + 0.3, 0.999))
     # A quantile within the mass still resolves.
     q = quantile(d, total / 2)
     @test cdf(d, q) ≈ total / 2 rtol = 1.0e-3
@@ -153,32 +153,9 @@ end
     @test cdf(d, q) ≈ 0.7 rtol = 1.0e-4
 end
 
-@testitem "QuadGK numeric path: ForwardDiff through the quadrature" begin
-    using Distributions
-    using QuadGK
-    using ForwardDiff
-
-    base = Gamma(2.0, 1.5)
-    x = 2.0
-
-    # d/dβ of the numeric proportional-hazard logccdf must match the closed
-    # form: logccdf*(x) = exp(β) logccdf(base, x), so the derivative is
-    # exp(β) logccdf(base, x).
-    g(β) = logccdf(modify(base, _ -> β; link = log), x)
-    β0 = 0.3
-    @test ForwardDiff.derivative(g, β0) ≈
-        exp(β0) * logccdf(base, x) rtol = 1.0e-5
-
-    # Differentiating with respect to a BASE parameter through the quadrature
-    # must match the same derivative through the closed form.
-    gnum(μ) = logccdf(modify(LogNormal(μ, 0.5), _ -> 0.3; link = log), x)
-    gclosed(μ) = logccdf(modify(LogNormal(μ, 0.5), 0.3; link = log), x)
-    @test ForwardDiff.derivative(gnum, 0.4) ≈
-        ForwardDiff.derivative(gclosed, 0.4) rtol = 1.0e-5
-end
-
 @testitem "QuadGK numeric path: :logit on a continuous base errors above one" begin
     using Distributions
+    using LogExpFunctions: logit
     using QuadGK
 
     # LogitLink's `_logit` clamps to [1e-12, 1 - 1e-12], correct for the
@@ -186,7 +163,7 @@ end
     # a base hazard above one is a rate, not a probability, so the continuous
     # numeric path must reject it rather than pin every out-of-domain rate to
     # the same clamped logit value.
-    d = modify(LogNormal(0.0, 0.3), 0.5; link = :logit)
+    d = modify(LogNormal(0.0, 0.3), 0.5; link = logit)
     @test_throws DomainError logccdf(d, 5.0)
     @test_throws DomainError logpdf(d, 5.0)
 
@@ -195,9 +172,8 @@ end
     # from the unclamped logit/logistic pair.
     base = LogNormal(3.0, 0.3)
     β = -0.2
-    d2 = modify(base, β; link = :logit)
+    d2 = modify(base, β; link = logit)
     x = 5.0
-    logit(p) = log(p) - log(1 - p)
     logistic(z) = inv(1 + exp(-z))
     hazard(u) = pdf(base, u) / ccdf(base, u)
     modhazard(u) = max(logistic(logit(hazard(u)) + β), 0.0)

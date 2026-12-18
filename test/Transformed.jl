@@ -23,7 +23,6 @@
 
     # nothing threads through unchanged.
     base = Gamma(2.0, 1.0)
-    @test thin(base, nothing) === base
 
     c = cumulative(Gamma(2.0, 1.0))
     @test c isa ModifiedDistributions.Transformed
@@ -36,13 +35,14 @@
     @test logpdf(g, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
 end
 
-@testitem "forward transforms are transparent to logpdf/cdf" setup = [
+@testitem "cumulative and series_transform are transparent to \
+logpdf/cdf" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions
 
     inner = base_dist()
-    for d in (thin(inner, 0.3), cumulative(inner))
+    for d in (cumulative(inner), series_transform(inner, s -> 0.5 .* s))
         for x in [0.5, 1.0, 2.0, 4.0]
             @test logpdf(d, x) == logpdf(inner, x)
             @test pdf(d, x) == pdf(inner, x)
@@ -63,13 +63,67 @@ end
     end
 end
 
+@testitem "thin is a defective law" setup = [BaseDistFixture] begin
+    using ModifiedDistributions, Distributions, Random
+
+    inner = base_dist()
+    p = 0.3
+    d = thin(inner, p)
+
+    # The mass is the thinning probability, and the cdf tops out there.
+    @test occurrence_probability(d) == p
+    @test is_defective(d)
+    @test cdf(d, Inf) == p
+    @test !is_defective(thin(inner, 1.0))
+
+    # The density and cdf scale by p; the survival is 1 - p F.
+    for x in [0.5, 1.0, 2.0, 4.0]
+        @test pdf(d, x) ≈ p * pdf(inner, x)
+        @test logpdf(d, x) ≈ log(p) + logpdf(inner, x)
+        @test cdf(d, x) ≈ p * cdf(inner, x)
+        @test logcdf(d, x) ≈ log(p) + logcdf(inner, x)
+        @test ccdf(d, x) ≈ 1 - p * cdf(inner, x)
+        @test logccdf(d, x) ≈ log(1 - p * cdf(inner, x))
+    end
+    xs = [0.5, 2.0, 4.0]
+    @test cdf(d, xs) ≈ p .* cdf.(inner, xs)
+    @test logpdf(d, xs) ≈ log(p) .+ logpdf.(inner, xs)
+    @test ccdf(d, xs) ≈ 1 .- p .* cdf.(inner, xs)
+
+    # The quantile exists up to the mass and is the inner quantile of q / p.
+    @test quantile(d, 0.1) ≈ quantile(inner, 0.1 / p)
+    @test_throws DomainError quantile(d, 0.5)
+    for lp in (-0.05, -0.2)
+        @test logccdf(d, invlogccdf(d, lp)) ≈ lp
+    end
+    @test_throws DomainError invlogccdf(d, log1p(-p))
+    @test invlogccdf(thin(inner, 1.0), -1.0) == invlogccdf(inner, -1.0)
+
+    # A draw is missing with probability 1 - p, so a batch holds missing.
+    xs = rand(MersenneTwister(1), d, 20_000)
+    @test eltype(xs) == Union{Missing, Float64}
+    @test count(ismissing, xs) / length(xs) ≈ 1 - p atol = 0.02
+    @test all(isfinite, skipmissing(xs))
+    @test rand(MersenneTwister(1), thin(inner, 1.0), 3) isa Vector{Float64}
+
+    # Nested thins multiply, and thin of a defective law multiplies its mass.
+    @test occurrence_probability(thin(thin(inner, 0.5), 0.4)) ≈ 0.2
+    gated = gate(inner, 1.0, 5.0)
+    @test occurrence_probability(thin(gated, 0.5)) ≈
+        0.5 * occurrence_probability(gated)
+
+    # The statistics are those of the event given that it occurs.
+    @test mean(d) == mean(inner)
+    @test minimum(d) == minimum(inner)
+end
+
 @testitem "forward transforms delegate sampling" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions, Random
 
     inner = base_dist()
-    d = thin(inner, 0.3)
+    d = cumulative(inner)
 
     # sampler delegates to the inner distribution's sampler, so draws match
     # the inner distribution's draws for the same seed.
@@ -85,6 +139,7 @@ end
 
 @testitem "forward transforms surface op params and get_dist" begin
     using ModifiedDistributions, Distributions
+    using ConvolvedDistributions: get_dist_recursive
 
     inner = Gamma(2.0, 1.0)
     d = thin(inner, 0.3)
@@ -203,7 +258,7 @@ end
     @test draw > 0
 end
 
-@testitem "value support propagates through Transformed (#46)" setup = [
+@testitem "value support propagates through Transformed" setup = [
     BaseDistFixture,
 ] begin
     using ModifiedDistributions, Distributions
@@ -230,41 +285,43 @@ end
     @test value_support(typeof(nested)) === Continuous
 end
 
-@testitem "intensity reads a thin node's declared factor (#106)" begin
+@testitem "effective_intensity at an empty path reads a thin node's declared \
+factor" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
-    @test intensity(node) == 0.3
-    @test intensity(node) ===
-        ModifiedDistributions.get_factor(ModifiedDistributions.get_op(node))
+    @test effective_intensity(node, ()) == 0.3
+    @test effective_intensity(node, ()) ===
+        ModifiedDistributions.get_factor(node)
 
-    # A node with no factor errors clearly rather than returning a default.
-    # The message names the `thin`/`ThinOp` requirement, distinguishing this
-    # branch from the composed-tree error `effective_intensity` raises below.
+    # A node with no factor errors clearly rather than returning a default,
+    # distinguishing this branch from the composed-tree error raised below.
     no_factor_msg = ArgumentError(
         "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-            "carrying a `ThinOp`) has a declared factor"
+            "carrying a thin factor) has a declared factor"
     )
-    @test_throws no_factor_msg intensity(Gamma(2.0, 1.0))
+    @test_throws no_factor_msg effective_intensity(Gamma(2.0, 1.0), ())
 
-    # A Transformed carrying a non-ThinOp (cumulative / a bare callable) has
+    # A Transformed carrying a non-thin op (cumulative / a bare callable) has
     # no declared factor either.
-    @test_throws no_factor_msg intensity(cumulative(Gamma(2.0, 1.0)))
-    @test_throws no_factor_msg intensity(
-        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s)
+    @test_throws no_factor_msg effective_intensity(
+        cumulative(Gamma(2.0, 1.0)), ()
+    )
+    @test_throws no_factor_msg effective_intensity(
+        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s), ()
     )
 end
 
-@testitem "effective_intensity base case: an empty path reads the node itself (#106)" begin
+@testitem "effective_intensity base case: an empty path reads the node \
+itself" begin
     using ModifiedDistributions, Distributions
 
     node = thin(Gamma(2.0, 1.0), 0.3)
-    @test effective_intensity(node, ()) == intensity(node)
     @test effective_intensity(node, ()) == 0.3
 
     # A non-empty path needs a composed tree (ComposedDistributions loaded);
     # without it this errors clearly rather than silently misreading, with a
-    # message distinct from `intensity`'s no-declared-factor error above.
+    # message distinct from the no-declared-factor error above.
     @test_throws ArgumentError(
         "effective_intensity(tree, path) with a non-empty path needs a " *
             "composed tree to descend; load ComposedDistributions.jl (`using " *
@@ -273,4 +330,50 @@ end
     ) effective_intensity(
         node, (:death,)
     )
+end
+
+@testitem "thin_factors lists every thin layer, outermost first" begin
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: thin_factors, _thin_factor
+
+    g = Gamma(2.0, 1.0)
+    @test thin_factors(g) == ()
+    @test thin_factors(thin(g, 0.4)) == (0.4,)
+    @test thin_factors(thin(thin(g, 0.4), 0.7)) == (0.7, 0.4)
+
+    # Other wrappers are peeled through, in layer order.
+    wrapped = affine(
+        weight(thin(modify(thin(g, 0.2), 0.3), 0.5), 2.0); scale = 2.0
+    )
+    @test thin_factors(wrapped) == (0.5, 0.2)
+    @test _thin_factor(wrapped) ≈ 0.1
+    @test _thin_factor(g) === 1.0
+
+    # The empty and single-layer cases infer concretely.
+    @test @inferred(thin_factors(thin(thin(g, 0.4), 0.7))) == (0.7, 0.4)
+    @test @inferred(thin_factors(g)) == ()
+end
+
+@testitem "is_defective: a thin law and anything wrapping one is \
+defective" begin
+    using ModifiedDistributions, Distributions
+
+    base = Gamma(2.0, 1.0)
+    thinned = thin(base, 0.4)
+    @test is_defective(thinned)
+    @test occurrence_probability(thinned) ≈ 0.4
+
+    # Wrappers forward the mass of the law they wrap.
+    @test is_defective(affine(thinned; scale = 2.0))
+    @test is_defective(weight(thinned, 2.0))
+    @test is_defective(cumulative(thinned))
+    @test occurrence_probability(affine(thinned; scale = 2.0)) ≈ 0.4
+
+    # Nested thins multiply, and a factor of one leaves the law proper.
+    nested = thin(thin(base, 0.5), 0.6)
+    @test is_defective(nested)
+    @test occurrence_probability(nested) ≈ 0.3
+    @test !is_defective(thin(base, 1.0))
+    @test !is_defective(affine(thin(base, 1.0); scale = 2.0))
+    @test !is_defective(base)
 end

@@ -1,0 +1,120 @@
+@testitem "tilt: closed forms stay in their family" begin
+    using ModifiedDistributions, Distributions
+
+    d = tilt(Gamma(2.5, 2.0), -0.15)
+    @test d isa Gamma
+    @test shape(d) == 2.5
+    @test scale(d) ≈ 2.0 / (1 + 0.15 * 2.0)
+    @test tilt(Gamma(2.5, 2.0), 0.0) == Gamma(2.5, 2.0)
+
+    e = tilt(Exponential(2.0), 0.1)
+    @test e isa Exponential
+    @test scale(e) ≈ 2.0 / (1 - 0.1 * 2.0)
+
+    n = tilt(Normal(1.0, 0.5), 0.4)
+    @test n isa Normal
+    @test mean(n) ≈ 1.0 + 0.4 * 0.5^2
+    @test std(n) == 0.5
+
+    # The density is proportional to the base density times exp(rate * t).
+    for t in (0.5, 2.0, 7.0)
+        @test pdf(d, t) / pdf(Gamma(2.5, 2.0), t) / exp(-0.15 * t) ≈
+            pdf(d, 1.0) / pdf(Gamma(2.5, 2.0), 1.0) / exp(-0.15)
+    end
+
+    # A rate at or above 1 / scale has no finite moment generating function.
+    @test_throws DomainError tilt(Gamma(2.5, 2.0), 0.5)
+    @test_throws DomainError tilt(Exponential(2.0), 0.5)
+end
+
+@testitem "Tilted: agrees with the closed form it generalises" begin
+    using ModifiedDistributions, Distributions, QuadGK
+
+    # `Tilted` over a base with an mgf must match the closed-form family.
+    t = ModifiedDistributions.Tilted(Gamma(2.5, 2.0), -0.15)
+    ref = tilt(Gamma(2.5, 2.0), -0.15)
+    for x in (0.5, 2.0, 6.0, 15.0)
+        @test logpdf(t, x) ≈ logpdf(ref, x)
+        @test cdf(t, x) ≈ cdf(ref, x) rtol = 1.0e-6
+    end
+    for p in (0.1, 0.5, 0.9)
+        @test quantile(t, p) ≈ quantile(ref, p) rtol = 1.0e-6
+    end
+    @test cdf(t, Inf) == 1.0
+    @test cdf(t, 0.0) == 0.0
+    @test logpdf(t, -1.0) == -Inf
+end
+
+@testitem "Tilted: a base with no closed-form mgf is normalised \
+numerically" begin
+    using ModifiedDistributions, Distributions, QuadGK, Random
+
+    for base in (LogNormal(1.0, 0.5), Weibull(2.0, 3.0)), rate in (-0.15, 0.1)
+        base isa LogNormal && rate > 0 && continue
+        d = tilt(base, rate)
+        @test d isa ModifiedDistributions.Tilted
+
+        # Proper density, and the numeric normaliser matches an independent
+        # integral.
+        mass, _ = quadgk(x -> pdf(d, x), 0, Inf)
+        @test mass ≈ 1.0 rtol = 1.0e-6
+        m, _ = quadgk(x -> exp(rate * x) * pdf(base, x), 0, Inf)
+        @test d.logmgf ≈ log(m) rtol = 1.0e-8
+
+        # The cdf integrates the density, and the quantile inverts it.
+        for x in (0.5, 2.0, 6.0)
+            @test cdf(d, x) ≈ quadgk(y -> pdf(d, y), 0, x)[1] rtol = 1.0e-6
+        end
+        for p in (0.1, 0.5, 0.9)
+            @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-7
+        end
+        @test ccdf(d, 2.0) ≈ 1 - cdf(d, 2.0)
+        @test exp(logccdf(d, 2.0)) ≈ ccdf(d, 2.0)
+
+        # The upper tail is integrated directly, so it keeps its relative
+        # precision where `1 - cdf` has none left.
+        far = quantile(d, 1 - 1.0e-9)
+        @test ccdf(d, far) ≈ quadgk(y -> pdf(d, y), far, Inf)[1] rtol = 1.0e-5
+        @test ccdf(d, 4 * far) > 0
+        @test isfinite(logccdf(d, 4 * far))
+        @test invlogccdf(d, log(0.3)) ≈ quantile(d, 0.7)
+
+        # Draws follow the tilted law.
+        xs = rand(MersenneTwister(1), d, 4_000)
+        @test mean(xs) ≈ quadgk(x -> x * pdf(d, x), 0, Inf)[1] rtol = 0.05
+    end
+end
+
+@testitem "Tilted: errors" begin
+    using ModifiedDistributions, Distributions, QuadGK
+
+    # A rate that makes E[exp(rate * T)] infinite.
+    @test_throws DomainError tilt(LogNormal(1.0, 0.5), 0.1)
+    @test_throws DomainError tilt(Weibull(0.5, 1.0), 0.1)
+
+    # A discrete base is not tilted.
+    @test_throws ArgumentError ModifiedDistributions.Tilted(Poisson(3.0), 0.1)
+    @test_throws ArgumentError ModifiedDistributions.Tilted(3.0, 0.1)
+end
+
+@testitem "Tilted: interface" begin
+    using ModifiedDistributions, Distributions, QuadGK
+
+    d = tilt(LogNormal(1.0, 0.5), -0.15)
+    @test get_dist(d) == LogNormal(1.0, 0.5)
+    @test params(d) == (1.0, 0.5, -0.15)
+    @test minimum(d) == 0.0
+    @test maximum(d) == Inf
+    @test insupport(d, 2.0)
+    @test !insupport(d, -1.0)
+    @test occurrence_probability(d) == 1.0
+    @test !is_defective(d)
+    @test Distributions.value_support(typeof(d)) === Distributions.Continuous
+    @test eltype(d) === Float64
+
+    # A tilt of a wrapped law tilts the wrapper's density; an affine Gamma is a
+    # Gamma, so the numeric normaliser can be checked against its mgf.
+    a = tilt(affine(Gamma(2.0, 1.0); scale = 2.0), -0.1)
+    @test a isa ModifiedDistributions.Tilted
+    @test a.logmgf ≈ log(mgf(Gamma(2.0, 2.0), -0.1)) rtol = 1.0e-8
+end

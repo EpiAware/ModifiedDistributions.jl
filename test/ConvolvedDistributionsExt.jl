@@ -1,24 +1,15 @@
-@testitem "Convolved extension: loads and verbs need no new methods" begin
+@testitem "Convolved distributions: modifier verbs need no new methods" begin
     using Distributions
     using ConvolvedDistributions
 
-    # The extension loads once ConvolvedDistributions is present.
-    @test Base.get_extension(
-        ModifiedDistributions,
-        :ModifiedDistributionsConvolvedDistributionsExt
-    ) !== nothing
-
     # Convolved / Difference are combined distributions, not modifiers, so
-    # the modifier verbs need no new methods: both are univariate, the
-    # constructors accept them directly, and `get_dist`'s default identity
-    # is correct (there is nothing to unwrap).
+    # the modifier verbs need no new methods: both are univariate and the
+    # constructors accept them directly.
     conv = convolved(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     diff = difference(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
     x = 3.0
 
     for d in (conv, diff)
-        @test get_dist(d) === d
-
         wd = weight(d, 4.0)
         @test wd isa ModifiedDistributions.Weighted
         @test get_dist(wd) === d
@@ -28,7 +19,7 @@
         th = thin(d, 0.5)
         @test th isa ModifiedDistributions.Transformed
         @test get_dist(th) === d
-        @test logpdf(th, x) == logpdf(d, x)
+        @test logpdf(th, x) ≈ log(0.5) + logpdf(d, x)
     end
 end
 
@@ -67,9 +58,7 @@ end
 
 @testitem "Convolved extension: primal_distribution per modifier" begin
     using Distributions
-    # Load ConvolvedDistributions so the extension (triggered by both
-    # ConvolvedDistributions and EpiAwareADTools) is present; the AD-safe
-    # hook family the extension extends now lives in EpiAwareADTools (#137).
+    # The AD-safe hook family the wrappers extend lives in EpiAwareADTools.
     using ConvolvedDistributions
     using EpiAwareADTools: primal_distribution
     using ModifiedDistributions: Affine, Modified
@@ -119,9 +108,8 @@ end
 
 @testitem "Convolved extension: AD-safe survival family for Modified" begin
     using Distributions
-    # The extension (triggered by both ConvolvedDistributions and
-    # EpiAwareADTools) adds the `*_ad_safe` methods for `Modified`; the hook
-    # family itself now lives in EpiAwareADTools (#137).
+    # The `*_ad_safe` methods for `Modified` extend the hook family that lives
+    # in EpiAwareADTools.
     using ConvolvedDistributions
     using EpiAwareADTools: cdf_ad_safe, ccdf_ad_safe,
         logcdf_ad_safe, logccdf_ad_safe
@@ -139,64 +127,6 @@ end
         @test logccdf_ad_safe(m, -1.0) == 0.0
         @test cdf_ad_safe(m, -1.0) == 0.0
     end
-end
-
-@testitem "Convolved extension: ForwardDiff gradients" begin
-    using Distributions
-    using ConvolvedDistributions
-    import ForwardDiff
-
-    # Central finite differences as an independent reference.
-    function fdgrad(f, θ; h = 1.0e-6)
-        map(eachindex(θ)) do i
-            e = zeros(length(θ))
-            e[i] = h
-            (f(θ .+ e) - f(θ .- e)) / (2h)
-        end
-    end
-
-    # CDF of a Convolved with an affine component: gradient through the
-    # inner LogNormal params and the affine scale and shift.
-    f2 = θ -> cdf(
-        convolved(
-            affine(LogNormal(θ[1], θ[2]); scale = θ[3], shift = θ[4]),
-            Gamma(2.0, 1.0)
-        ),
-        8.0
-    )
-    g2 = ForwardDiff.gradient(f2, [1.0, 0.5, 1.5, 0.5])
-    @test all(isfinite, g2)
-    @test g2 ≈ fdgrad(f2, [1.0, 0.5, 1.5, 0.5]) rtol = 1.0e-4
-
-    # CDF of a Convolved with a Modified component: the kernel routes the
-    # Modified survival through the base's AD-safe CDF family.
-    f3 = θ -> cdf(
-        convolved(
-            modify(Gamma(θ[1], θ[2]), θ[3]), LogNormal(0.5, 0.4)
-        ),
-        6.0
-    )
-    g3 = ForwardDiff.gradient(f3, [2.0, 1.0, 0.4])
-    @test all(isfinite, g3)
-    @test g3 ≈ fdgrad(f3, [2.0, 1.0, 0.4]) rtol = 1.0e-4
-
-    # Modified as the LAST component exercises the pdf path, whose
-    # quadrature calls the raw `pdf(last_comp, t)` rather than an AD-safe
-    # hook. ForwardDiff's operator-overloading Duals happen to flow
-    # through the raw call (the Gamma log-survival inside the Modified
-    # logpdf is pure Julia), so this passes here; reverse-mode backends
-    # need registered rules and so still wait on the pending
-    # EpiAwareADTools `pdf_ad_safe` hook before this case can
-    # join the per-backend AD suite.
-    f4 = θ -> pdf(
-        convolved(
-            LogNormal(0.5, 0.4), modify(Gamma(θ[1], θ[2]), θ[3])
-        ),
-        6.0
-    )
-    g4 = ForwardDiff.gradient(f4, [2.0, 1.0, 0.4])
-    @test all(isfinite, g4)
-    @test g4 ≈ fdgrad(f4, [2.0, 1.0, 0.4]) rtol = 1.0e-4
 end
 
 @testitem "batched-evaluation traits for Convolved" begin

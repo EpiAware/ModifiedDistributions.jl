@@ -15,11 +15,18 @@ using ModifiedDistributions, Distributions
     modify(Weibull(1.5, 2.0), 0.5)]
 ```
 
+These verbs are the documented constructors.
+The wrapper types (`Affine`, `Weighted`, `Transformed`, `Modified`) are public so you can dispatch on them and read their payloads with the `get_*` accessors, but build them with the verbs, which do the argument checking.
+
 ## What are the three weight scenarios for `weight`?
 
-1. A fixed constructor weight: `weight(d, 10.0)` multiplies `logpdf` by 10.
-2. An observation-time weight: `weight(d)` stores `missing` and expects joint observations `(value = x, weight = w)`.
-3. Vectorised weights: `weight(d, [3, 1, 4])` builds a `Product` of weighted components for vector observations.
+1. A fixed constructor weight:
+   `weight(d, 10.0)` multiplies `logpdf` by 10.
+2. An observation-time weight:
+   `weight(d)` stores `missing` and expects joint observations `(value = x, weight = w)`.
+3. Vectorised weights:
+   `weight(d, [3, 1, 4])` builds a `Product` of weighted components for vector observations.
+   For a different distribution per observation, build the product yourself: `product_distribution(weight.(dists, [3, 1, 4]))`.
 
 Constructor and observation weights combine by multiplication when both are present.
 
@@ -28,18 +35,23 @@ See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Weighted d
 
 ## Why does a zero or missing weight give `-Inf` rather than `NaN`?
 
-`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler; `weight` short-circuits a zero or missing weight straight to `-Inf` instead.
+`0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler.
+`weight` short-circuits a zero or missing weight straight to `-Inf` instead.
 See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Why zero and missing weights give `-Inf`* section for the full reasoning, including why it keeps automatic differentiation well defined.
 
-## Why doesn't `thin` change `logpdf`?
+## Why does `thin` change `logpdf`?
 
-`thin` and `cumulative` are forward-series transforms: they carry an operation for a count series a downstream layer (for example a convolution engine) produces.
-The distribution itself is unchanged — `logpdf`, `rand`, `cdf` and everything else delegate to the inner distribution.
-If you want thinning that changes the density, that is a different operation and lives with the convolution layer that owns the series.
+`thin(d, p)` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times those of `d`, and its `logpdf` gains `log(p)`.
+A draw is `missing` with probability `1 - p`.
+The same factor scales a downstream count series, which is how a convolution layer uses it.
+If you want to score a record with a weight and leave the law unchanged, use `weight` instead.
+Read the factor with `thin_factors(d)`, or `get_factor(d)` for the outermost layer.
+`cumulative` is transparent to every distribution method.
 
 ## What is the difference between `get_dist` and `get_dist_recursive`?
 
-`get_dist` removes one layer of wrapping; `get_dist_recursive` keeps unwrapping until it reaches a distribution with no more layers.
+`get_dist` removes one layer of wrapping.
+`get_dist_recursive` keeps unwrapping until it reaches a distribution with no more layers.
 See the [Unwrapping](@ref getting-started) section of the Getting started overview for a worked example.
 
 ## Can I combine modifiers in any order?
@@ -56,10 +68,42 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 |---|---|---|---|
 | Continuous | Scalar | `log` | Closed form: proportional hazards, survival raised to `exp(effect)`. |
 | Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A non-monotone base hazard can go sub-stochastic (defective) under a strong negative effect, and `quantile`/`rand` above the total mass then throw. |
-| Discrete | Per-bin vector | any (including `:logit` or a user callable) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
-| Continuous | Callable `effect(t)` | any | Deferred: a time-varying hazard has no closed-form cumulative hazard, so it needs numeric integration. Tracked in [issue #77](https://github.com/EpiAware/ModifiedDistributions.jl/issues/77) part (b); such a `Modified` constructs, but evaluating it throws until the path lands. |
+| Discrete | Per-bin vector | any (including `logit` or a custom `hazard_link`) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
+| Continuous | Callable `effect(t)` | any | Numeric: a time-varying hazard has no closed-form cumulative hazard, so it is integrated numerically, which needs a quadrature backend loaded (`using QuadGK`); without one, evaluating such a `Modified` throws an `ArgumentError` naming the backend. |
 
 The epinowcast reference-by-report expected-count matrix layer stays upstream in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
+
+## Which parts of a modified distribution can I fit?
+
+Inside a composed tree, a modifier's own parameters are parameters of the leaf.
+`uncertain` takes a prior on each, and `update`, `composed_to_table` and the fitting codec carry them with the delay's own.
+An `affine` layer gives `scale` and `shift`, `thin` gives `thin`, `tilt` gives `rate`, and a scalar `modify` effect gives `effect`.
+A per-bin effect gives `effect_1`, `effect_2` and so on, and a piecewise effect gives `breaks_1`, … and each non-zero `multiplier_i`.
+A thin by breaks and probabilities, `thin(d, breaks, probabilities)`, gives `thin_breaks_i` and `thin_prob_i`.
+A name used by several layers is numbered from the outermost, so two thins are `thin_1` and `thin_2`.
+
+```julia
+uncertain(thin(Gamma(2.0, 1.0), 0.6); thin = Beta(2.0, 3.0))
+```
+
+Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else.
+The zero multipliers of a `gate` are structure, so a gate's parameters are its window and its open multiplier.
+A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it.
+Use a piecewise or scalar effect for a quantity you want to fit.
+
+Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or one parameter per bin.
+`get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect.
+`shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`.
+
+## How do I condition a law on an event?
+
+`conditioned_on(d, pred; prob)` is the law of a draw of `d` given that `pred` holds of it.
+`rand` draws from `d` until `pred` is true, and gives up with an error after `max_tries` draws.
+`pred` receives exactly what `rand(d)` returns, so a composed law takes a function of its record of draws.
+
+The density needs the probability of the event.
+Give `prob` as a number, or as a function of the base law so that it moves with fitted parameters, for example `prob = b -> ccdf(b, 1.0)`.
+Without `prob`, `logpdf` refuses rather than guess, and `cdf` and `quantile` are not available.
 
 ## Does this work with composed distribution chains?
 

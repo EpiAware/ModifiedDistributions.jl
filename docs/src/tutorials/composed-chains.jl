@@ -6,7 +6,7 @@
 # builds chains of distributions: a `Sequential` links a series of steps, and
 # the whole chain observes one scalar quantity, the convolved total of its
 # steps (see ComposedDistributions.jl's [linear chain
-# tutorial](https://composeddistributions.epiaware.org/dev/getting-started/tutorials/linear-chain)
+# tutorial](https://composeddistributions.epiaware.org/dev/tutorials/linear-chain)
 # for why).
 # When ComposedDistributions is loaded alongside ModifiedDistributions a package
 # extension lets the modifier verbs apply to a chain directly.
@@ -117,11 +117,15 @@ draw(
 )
 
 # [`thin`](@ref) attaches a forward-series op to the chain's observed total and
-# stays transparent to `logpdf`, exactly as it does for a plain distribution:
-# the two log-densities printed below are identical.
+# makes it defective, exactly as it does for a plain distribution: the total
+# holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed
+# below show.
 
 td = thin(chain, 0.3)
-(thinned = logpdf(td, 5.0), observed = logpdf(observed, 5.0))
+(
+    thinned = logpdf(td, 5.0),
+    observed_plus_log_p = logpdf(observed, 5.0) + log(0.3),
+)
 
 # The observation-time weight forms carry over too, since they are defined on
 # the collapsed scalar; the printed pair matches again.
@@ -136,10 +140,10 @@ wd_obs = weight(chain)
 #
 # The extension in this package handles the forward direction: a modifier
 # applied to a whole chain modifies the scalar the chain observes.
-# The reverse direction — rewrapping modifier leaves sitting inside a composed
-# tree (`free_leaf` / `rewrap_leaf` and shared tags) — lives in
-# ComposedDistributions.jl, so a chain built from already modified steps
-# composes correctly there.
+# The reverse direction — modifier leaves sitting inside a composed tree
+# (`inner_dist` / `rewrap_leaf`, the table hooks and shared tags) — is handled
+# by this package's extension too, so a chain built from already modified steps
+# composes correctly.
 # The split follows package ownership: this package owns the modifier verbs,
 # ComposedDistributions owns the chain types, and each extension lives with
 # the package that depends on both, so neither commits type piracy.

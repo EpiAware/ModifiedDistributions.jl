@@ -79,15 +79,18 @@ function Base.eltype(::Type{<:Affine{D, T}}) where {D, T}
     return promote_type(_dist_eltype(D), T)
 end
 
-function minimum(d::Affine)
-    m = minimum(d.dist)
-    return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
+# An unbounded inner support stays unbounded under the affine map. The
+# product `scale * Inf` is not formed in that case: a reverse-mode backend
+# records it on its tape even when only its type is used, and its `Inf` partial
+# then turns the zero adjoint into a `NaN` gradient for the scale.
+function _affine_bound(d::Affine, m)
+    T = float(promote_type(typeof(d.scale), typeof(d.shift), typeof(m)))
+    return isinf(m) ? T(m) : d.scale * m + d.shift
 end
 
-function maximum(d::Affine)
-    m = maximum(d.dist)
-    return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
-end
+minimum(d::Affine) = _affine_bound(d, minimum(d.dist))
+
+maximum(d::Affine) = _affine_bound(d, maximum(d.dist))
 
 insupport(d::Affine, y::Real) = _insupport(d.dist, _affine_inv(d, y))
 
@@ -109,10 +112,14 @@ See also: [`pdf`](@ref), [`cdf`](@ref)
 "
 logpdf(d::Affine, y::Real) = logpdf(d.dist, _affine_inv(d, y)) - log(d.scale)
 
-# Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. Off-lattice
-# points map to non-support inner values, which the inner logpdf sends to -Inf.
+# Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. A point
+# that maps off the inner law's support points carries no mass. Most laws send
+# such a point to `-Inf` themselves, but an interval-censored law reads a value
+# inside a bin as that bin, so the lattice is checked here.
 function logpdf(d::Affine{<:Any, <:Real, Discrete}, y::Real)
-    return logpdf(d.dist, _affine_inv(d, y))
+    x = _affine_inv(d, y)
+    lp = logpdf(d.dist, x)
+    return _on_support_points(d.dist, x) ? lp : oftype(lp, -Inf)
 end
 
 @doc "
@@ -121,7 +128,7 @@ Compute the cumulative distribution function.
 
 See also: [`logcdf`](@ref), [`quantile`](@ref)
 "
-cdf(d::Affine, y::Real) = cdf(d.dist, _affine_inv(d, y))
+cdf(d::Affine, y::Real) = cdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -129,7 +136,7 @@ Compute the log cumulative distribution function.
 
 See also: [`cdf`](@ref)
 "
-logcdf(d::Affine, y::Real) = logcdf(d.dist, _affine_inv(d, y))
+logcdf(d::Affine, y::Real) = logcdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -138,7 +145,7 @@ variables (avoids the `1 - cdf` fallback, keeping precision in the upper tail).
 
 See also: [`cdf`](@ref), [`logccdf`](@ref)
 "
-ccdf(d::Affine, y::Real) = ccdf(d.dist, _affine_inv(d, y))
+ccdf(d::Affine, y::Real) = ccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -146,7 +153,7 @@ Compute the log complementary cumulative distribution function.
 
 See also: [`ccdf`](@ref)
 "
-logccdf(d::Affine, y::Real) = logccdf(d.dist, _affine_inv(d, y))
+logccdf(d::Affine, y::Real) = logccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 # Batched observations. A vector observation on a modifier is per-point (the
 # result is a vector), unlike the Product{Weighted} joint-scalar convention.
@@ -238,9 +245,17 @@ end
 
 Compute the quantile function (inverse CDF).
 
-See also: [`cdf`](@ref)
+See also: [`cdf`](@ref), `invlogccdf`
 "
 quantile(d::Affine, p::Real) = d.scale * quantile(d.dist, p) + d.shift
+
+@doc "
+
+Compute the inverse log complementary cumulative distribution function.
+
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+invlogccdf(d::Affine, lp::Real) = d.scale * _invlogccdf(d.dist, lp) + d.shift
 
 @doc "
 

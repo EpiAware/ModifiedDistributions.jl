@@ -9,8 +9,7 @@ Modifiers nest freely, and the [`get_dist`](@ref) protocol unwraps them again.
 
 ## Installation
 
-See the [Installation](@ref installation) page for setup, then load the
-package alongside Distributions.jl:
+See the [Installation](@ref installation) page for setup, then load the package alongside Distributions.jl:
 
 ```@example quickstart
 using ModifiedDistributions, Distributions
@@ -18,14 +17,13 @@ using ModifiedDistributions, Distributions
 
 ## A composed pipeline
 
-Modifiers nest, so a real pipeline stacks several changes on one delay: an
-intervention that halves the hazard of admission, a half-day reporting lag,
-and a 60% ascertainment fraction tagged for a downstream count series.
+Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction.
 
 ```@example quickstart
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
 
-pipeline = thin(affine(modify(admission, -log(2.0)); shift = 0.5), 0.6)
+lagged = affine(modify(admission, -log(2.0)); shift = 0.5)
+pipeline = thin(lagged, 0.6)
 ```
 
 `pipeline` prints as the nested wrapper it is.
@@ -34,26 +32,25 @@ pipeline = thin(affine(modify(admission, -log(2.0)); shift = 0.5), 0.6)
 pipeline
 ```
 
-Each stage compounds the three-day survival: halving the hazard raises it to
-its square root, and the reporting lag raises it further (day 3 is now
-effectively day 2.5 post-admission); `thin` does not touch the scalar
-distribution at all, only tagging it for later use against a count series.
+Each stage compounds the three-day survival.
+Halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission).
+`thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
 
 ```@example quickstart
 (baseline_survival = ccdf(admission, 3.0),
     after_intervention = ccdf(modify(admission, -log(2.0)), 3.0),
-    after_reporting_lag = ccdf(pipeline, 3.0))
+    after_reporting_lag = ccdf(lagged, 3.0),
+    after_thinning = ccdf(pipeline, 3.0))
 ```
 
 Unwrapping recovers the baseline delay underneath every layer.
 
 ```@example quickstart
+using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
-The rest of this page tours each modifier on its own, and the
-[Extensions](@ref) section below shows what `thin` does once it meets a real
-count series.
+The rest of this page tours each modifier on its own, and the [Extensions](@ref) section below shows what `thin` does once it meets a real count series.
 
 ## Affine transforms
 
@@ -94,15 +91,27 @@ Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) 
 ## Forward-series transforms
 
 [`thin`](@ref) and [`cumulative`](@ref) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence.
-They are transparent to every distribution method, so the two log-densities printed below are identical:
+`cumulative` is transparent to every distribution method.
+`thin` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```@example quickstart
 td = thin(Gamma(2.0, 1.0), 0.3)
-(thinned = logpdf(td, 2.0), base = logpdf(Gamma(2.0, 1.0), 2.0))
+(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(Gamma(2.0, 1.0), 2.0) + log(0.3),
+    mass = occurrence_probability(td))
 ```
 
+A draw from a thinned law is `missing` with probability `1 - p`.
+A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals (this needs QuadGK.jl loaded):
+
+```@example quickstart
+using QuadGK
+tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
+(mass = occurrence_probability(tt), cdf_at_3 = cdf(tt, 3.0))
+```
+
+Use [`weight`](@ref) to score a record with a weight and leave the law unchanged.
+
 The generic [`series_transform`](@ref) accepts any callable `series -> series` as an escape hatch.
-`thin` and `cumulative` cover the common cases; `series_transform` takes any callable `series -> series`.
 
 ## Hazard modification
 
@@ -115,11 +124,33 @@ md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
 (modified = ccdf(md, 1.0), base_power = ccdf(base, 1.0)^exp(0.5))
 ```
 
-The default `log` link gives proportional hazards; `link = identity` gives additive hazards for non-negative effects.
+The default `log` link gives proportional hazards.
+`link = identity` gives additive hazards for non-negative effects.
+
+## Exponential tilting
+
+[`tilt`](@ref) weights a continuous density by `exp(rate * t)` and renormalises.
+Forward and backward generation times during growth at rate `r` are the tilts by `+r` and `-r`.
+A `Gamma`, `Exponential` or `Normal` stays in its own family:
+
+```@example quickstart
+d = tilt(Gamma(2.5, 2.0), -0.15)
+(shape = shape(d), scale = scale(d))
+```
+
+Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals (this needs QuadGK.jl loaded):
+
+```@example quickstart
+using QuadGK
+tl = tilt(LogNormal(1.0, 0.5), -0.15)
+(median = quantile(tl, 0.5), cdf_at_median = cdf(tl, quantile(tl, 0.5)))
+```
+
+A rate at which the moment generating function is not finite throws a `DomainError`.
 
 ## Unwrapping
 
-Modifiers nest, and [`get_dist`](@ref) / [`get_dist_recursive`](@ref) peel them back off:
+Modifiers nest, and [`get_dist`](@ref) / `get_dist_recursive` (from ConvolvedDistributions) peel them back off:
 
 ```@example quickstart
 nested = weight(affine(Normal(0, 1); scale = 2.0), 3.0)
@@ -159,16 +190,16 @@ See the [Convolving modified distributions](@ref convolved-modifiers) tutorial f
 
 ## Learning more
 
-- Want the full interface? See the [Public API](@ref public-api).
+- Want the full interface?
+  See the [Public API](@ref public-api).
 - Common questions are answered in the [FAQ](@ref faq).
-- Writing your own wrapper? See [Writing a new modifier](@ref extending).
-- Want the packages ModifiedDistributions works alongside? See
-  [Related packages](../index.md) on the home page.
+- Writing your own wrapper?
+  See [Writing a new modifier](@ref extending).
+- Want the packages ModifiedDistributions works alongside?
+  See [Related packages](../index.md) on the home page.
 
 ## Getting help
 
-For usage questions, ask on the [Julia Discourse](https://discourse.julialang.org)
-(the SciML or usage categories) or the [epinowcast community forum](https://community.epinowcast.org),
-our home for epidemiological modelling questions.
+For usage questions, ask on the [Julia Discourse](https://discourse.julialang.org) (the SciML or usage categories) or the [epinowcast community forum](https://community.epinowcast.org), our home for epidemiological modelling questions.
 Please use [GitHub issues](https://github.com/EpiAware/ModifiedDistributions.jl/issues)
 for bug reports and feature requests only.

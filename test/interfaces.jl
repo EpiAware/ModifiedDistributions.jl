@@ -43,6 +43,15 @@
                 name = "modify (identity link)",
                 d = modify(base, 0.2; link = identity), x = 2.0,
             ),
+            (; name = "tilt", d = tilt(base, -0.1), x = 2.0),
+            (;
+                name = "conditioned_on",
+                d = conditioned_on(base, t -> t > 1.0; prob = 0.6), x = 2.0,
+            ),
+            (;
+                name = "thin (time-varying)",
+                d = thin(base, t -> 0.8 * exp(-0.1 * t)), x = 2.0,
+            ),
         )
     end
 end
@@ -89,11 +98,18 @@ end
     using ModifiedDistributions.TestUtils: test_modified_interface
 
     # The `roundtrip` keyword injects a `(free, rewrap)` pair, standing in
-    # for ComposedDistributions' `free_leaf` / `rewrap_leaf` verbs. A weight
-    # leaf frees to its inner distribution and rewraps with the same weight.
-    d = weight(base_dist(), 3.0)
+    # for ComposedDistributions' `free_leaf` / `rewrap_leaf` verbs. A thin
+    # leaf frees to its inner distribution and rewraps with the same factor.
+    d = thin(base_dist(), 0.3)
     free = get_dist
-    rewrap = (wd, inner) -> weight(inner, wd.weight)
+    rewrap = (td, inner) -> thin(inner, 0.3)
     ts = test_modified_interface(d; x = 2.0, roundtrip = (free, rewrap))
     @test ts isa Test.AbstractTestSet
+
+    # A weight leaf frees to its inner distribution and rewraps with the
+    # same weight.
+    dw = weight(base_dist(), 3.0)
+    rewrap_w = (wd, inner) -> weight(inner, wd.weight)
+    ts_w = test_modified_interface(dw; x = 2.0, roundtrip = (free, rewrap_w))
+    @test ts_w isa Test.AbstractTestSet
 end

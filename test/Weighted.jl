@@ -21,7 +21,6 @@
     @test wd_zero.weight == 0.0
 
     # nothing threads through unchanged
-    @test weight(d, nothing) === d
 end
 
 @testitem "Weighted distribution interface" begin
@@ -202,7 +201,7 @@ end
     dists = [LogNormal(1.5, 0.5), LogNormal(1.0, 0.7), Gamma(2.0, 1.5)]
     weights = [2.0, 3.0, 1.0]
     x = [2.0, 3.0, 4.0]
-    wd = weight(dists, weights)
+    wd = product_distribution(weight.(dists, weights))
 
     expected = sum(
         w * logpdf(di, xi)
@@ -317,7 +316,7 @@ end
     using Distributions
 
     dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
-    weighted_dists = weight(dists)
+    weighted_dists = product_distribution(weight.(dists))
 
     # Should create Product distribution
     @test weighted_dists isa Product
@@ -336,7 +335,7 @@ end
     # Create weighted distributions
     dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
     constructor_weights = [2.0, 3.0, 1.0]
-    weighted_dists = weight(dists, constructor_weights)
+    weighted_dists = product_distribution(weight.(dists, constructor_weights))
 
     # Test values and observation weights
     values = [0.5, 1.5, 2.5]
@@ -359,7 +358,8 @@ end
 
     # Create weighted distributions with missing constructor weights
     dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
-    weighted_dists = weight(dists)  # No constructor weights
+    # No constructor weights.
+    weighted_dists = product_distribution(weight.(dists))
 
     # Test values and observation weights
     values = [0.5, 1.5, 2.5]
@@ -433,7 +433,7 @@ end
     # Edge case where final_weights contains zeros after combination
     dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
     constructor_weights = [2.0, 3.0, 1.0]
-    weighted_dists = weight(dists, constructor_weights)
+    weighted_dists = product_distribution(weight.(dists, constructor_weights))
 
     # Observation weight of 0 makes final weight zero
     values = [0.5, 1.5, 2.5]
@@ -543,7 +543,7 @@ end
 
     dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
     constructor_weights = [2.0, 3.0, 1.5]
-    weighted_dists = weight(dists, constructor_weights)
+    weighted_dists = product_distribution(weight.(dists, constructor_weights))
 
     values = [0.5, 1.2, 2.8]
     obs_weights = [1.0, 2.0, 0.5]
@@ -576,13 +576,13 @@ end
     dists = [d, Normal(0, 1)]
     weights_vec = [1.0, 2.0]
 
-    wd_vec_weighted = weight(dists, weights_vec)
+    wd_vec_weighted = product_distribution(weight.(dists, weights_vec))
     @test wd_vec_weighted isa Product
     @test length(wd_vec_weighted) == 2
     @test wd_vec_weighted.v[1].weight == 1.0
     @test wd_vec_weighted.v[2].weight == 2.0
 
-    wd_vec_missing = weight(dists)
+    wd_vec_missing = product_distribution(weight.(dists))
     @test wd_vec_missing isa Product
     @test length(wd_vec_missing) == 2
     @test ismissing(wd_vec_missing.v[1].weight)
@@ -596,7 +596,6 @@ end
     @test all([wd_single_vec.v[i].weight == weights_single[i] for i in 1:3])
 
     # Mismatched lengths error
-    @test_throws ArgumentError weight(dists, [1.0, 2.0, 3.0])
 end
 
 @testitem "Weighted batched vector observations" begin
@@ -693,7 +692,7 @@ end
     @test draw == rand(MersenneTwister(11), base)
 end
 
-@testitem "value support propagates through Weighted (#46)" begin
+@testitem "value support propagates through Weighted" begin
     using ModifiedDistributions, Distributions
     using Distributions: value_support
 
@@ -711,4 +710,117 @@ end
     @test value_support(typeof(weight(Poisson(3.0)))) === Discrete
     @test value_support(typeof(weight(thin(LogNormal(1.5, 0.5), 0.3), 2.0))) ===
         Continuous
+end
+
+@testitem "Weighted batch sampling for sampler-object bases" begin
+    using Distributions, Random, Statistics
+
+    for d in (Gamma(2.0, 3.0), Poisson(4.0))
+        wd = weight(d, 3.0)
+        @test sampler(wd) === sampler(d)
+
+        samples = rand(Xoshiro(1), wd, 4)
+        @test length(samples) == 4
+        @test all(x -> insupport(d, x), samples)
+
+        # Weighting must not perturb the sampling distribution.
+        many = rand(Xoshiro(2), wd, 20_000)
+        @test mean(many) ≈ mean(d) rtol = 0.05
+    end
+end
+
+@testitem "Weighted wraps another modifier leaf" begin
+    using Distributions
+
+    # A modifier leaf as the inner distribution: the weight scales logpdf
+    # and the cdf family delegates unchanged.
+    inner = affine(LogNormal(2, 0.5); scale = 2.0, shift = 1.0)
+    w = 7.0
+    wd = weight(inner, w)
+    @test wd.dist === inner
+    @test wd.weight == w
+
+    x = 5.0
+    @test logpdf(wd, x) ≈ w * logpdf(inner, x)
+    @test cdf(wd, x) == cdf(inner, x)
+    @test logcdf(wd, x) == logcdf(inner, x)
+end
+
+@testitem "loglikelihood for Product with missing constructor weights" begin
+    using Distributions
+
+    dists = [Normal(0, 1), Normal(1, 1), Normal(2, 1)]
+    values = [0.5, 1.2, 2.8]
+    obs_weights = [1.0, 2.0, 0.5]
+    joint_obs = (values = values, weights = obs_weights)
+
+    weighted_dists = product_distribution(weight.(dists))
+    expected = logpdf(weighted_dists, joint_obs)
+    result = loglikelihood(weighted_dists, joint_obs)
+
+    @test result == expected
+    @test result ≈
+        sum([obs_weights[i] * logpdf(dists[i], values[i]) for i in 1:3])
+end
+
+@testitem "Weighted keeps discrete support and mixes supports in a \
+product" begin
+    using Distributions
+
+    wd = weight(Poisson(2.0), 1.5)
+    @test wd isa UnivariateDistribution{Discrete}
+    @test logpdf(wd, 2) ≈ 1.5 * logpdf(Poisson(2.0), 2)
+
+    # Mixed supports give a ProductDistribution, not a Product.
+    mixed = product_distribution(weight.([Normal(), Poisson(2.0)]))
+    @test mixed isa Distributions.ProductDistribution{
+        1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted},
+    }
+    @test !(mixed isa Product)
+
+    obs = (values = [0.1, 2], weights = [2, 3])
+    expected = 2logpdf(Normal(), 0.1) + 3logpdf(Poisson(2.0), 2)
+    @test logpdf(mixed, obs) ≈ expected
+    @test loglikelihood(mixed, obs) ≈ expected
+
+    # Vector form with constructor weights.
+    mixed_w = product_distribution(
+        weight.([Normal(), Poisson(2.0)], [2.0, 3.0])
+    )
+    @test mixed_w isa Distributions.ProductDistribution
+    @test logpdf(mixed_w, [0.1, 2]) ≈ expected
+
+    # Missing constructor weights with no observation weights give -Inf.
+    @test logpdf(mixed, [0.1, 2]) == -Inf
+end
+
+@testitem "Product zero-weight branch keeps ForwardDiff Duals" begin
+    using Distributions
+    using ForwardDiff: ForwardDiff, Dual
+
+    # The missing/zero-weight sentinel is seeded from the base logpdfs, so
+    # the branch returns a Dual rather than a plain Float64.
+    μ = Dual(0.5, 1.0)
+    zero_w = logpdf(
+        product_distribution(
+            weight.([Normal(μ, 1.0), Normal(μ, 2.0)], [2.0, 0.0])
+        ),
+        [0.1, 0.2]
+    )
+    @test zero_w isa Dual
+    @test ForwardDiff.value(zero_w) == -Inf
+
+    mixed = product_distribution(weight.([Normal(μ, 1.0), Poisson(2.0)]))
+    missing_w = logpdf(mixed, (values = [0.1, 2], weights = [2, 0]))
+    @test missing_w isa Dual
+    @test ForwardDiff.value(missing_w) == -Inf
+
+    # The finite path differentiates through the mixed product.
+    grad = ForwardDiff.derivative(
+        m -> logpdf(
+            product_distribution(weight.([Normal(m, 1.0), Poisson(2.0)])),
+            (values = [0.1, 2], weights = [2, 3])
+        ), 0.5
+    )
+    @test grad ≈ 2 * (0.1 - 0.5)
 end

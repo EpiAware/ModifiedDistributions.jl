@@ -46,9 +46,18 @@ end
     td = thin(LogNormal(1.5, 0.5), 0.3)
     op = ModifiedDistributions.get_op(td)
     @test op isa ModifiedDistributions.ThinOp
-    @test ModifiedDistributions.get_factor(op) == 0.3
+    @test ModifiedDistributions.get_factor(td) == 0.3
     @inferred ModifiedDistributions.get_op(td)
-    @inferred ModifiedDistributions.get_factor(op)
+    @inferred ModifiedDistributions.get_factor(td)
+
+    # Only the outermost layer is read, and a non-thin layer gives `nothing`.
+    @test ModifiedDistributions.get_factor(
+        thin(thin(Gamma(2.0, 1.0), 0.4), 0.7)
+    ) == 0.7
+    @test ModifiedDistributions.get_factor(cumulative(td)) === nothing
+    @test ModifiedDistributions.get_factor(series_transform(td, identity)) ===
+        nothing
+    @inferred ModifiedDistributions.get_factor(cumulative(td))
 
     cd = cumulative(Gamma(2.0, 1.0))
     @test ModifiedDistributions.get_op(cd) isa ModifiedDistributions.CumulativeOp
@@ -79,4 +88,97 @@ end
         link = ModifiedDistributions.get_link(m)
     )
     @test logpdf(m2, 3.0) == logpdf(m, 3.0)
+end
+
+@testitem "piecewise accessors read the breaks, multipliers and gate \
+window" begin
+    using ModifiedDistributions, Distributions
+
+    d = modify(
+        Weibull(1.5, 2.0),
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    )
+    @test ModifiedDistributions.get_breaks(d) == [1.0, 3.0]
+    @test ModifiedDistributions.get_multipliers(d) == [1.0, 2.0, 0.5]
+
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    @test ModifiedDistributions.get_breaks(g) == [1.0, 3.0]
+    @test ModifiedDistributions.get_multipliers(g) == [0.0, 1.0, 0.0]
+
+    # Only a piecewise effect has breaks.
+    scalar = modify(Weibull(1.5, 2.0), 0.3)
+    @test_throws MethodError ModifiedDistributions.get_breaks(scalar)
+    @test_throws MethodError ModifiedDistributions.get_multipliers(scalar)
+end
+
+@testitem "with_effect replaces the effect and keeps the base and link" begin
+    using ModifiedDistributions, Distributions
+    using LogExpFunctions: logit
+
+    # A piecewise effect: a moved window changes the law, and putting the
+    # original effect back restores it.
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    moved = ModifiedDistributions.with_effect(
+        g,
+        piecewise_effect(; breaks = [1.0, 4.0], multipliers = [0.0, 1.0, 0.0])
+    )
+    @test get_dist(moved) == get_dist(g)
+    @test ModifiedDistributions.get_link(moved) ==
+        ModifiedDistributions.get_link(g)
+    @test ModifiedDistributions.get_breaks(moved) == [1.0, 4.0]
+    @test occurrence_probability(moved) > occurrence_probability(g)
+    back = ModifiedDistributions.with_effect(
+        moved, ModifiedDistributions.get_effect(g)
+    )
+    @test logpdf(back, 2.0) == logpdf(g, 2.0)
+
+    # A scalar effect, under its own link.
+    m = modify(LogNormal(1.5, 0.5), 0.4; link = identity)
+    m2 = ModifiedDistributions.with_effect(m, 0.7)
+    @test ModifiedDistributions.get_effect(m2) == 0.7
+    @test ModifiedDistributions.get_link(m2) ==
+        ModifiedDistributions.get_link(m)
+
+    # A per-bin effect on a discrete base.
+    base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
+    b = modify(base, [0.1, 0.2, -0.1, 0.3, 0.0]; link = logit)
+    b2 = ModifiedDistributions.with_effect(b, zeros(5))
+    @test ModifiedDistributions.get_effect(b2) == zeros(5)
+end
+
+@testitem "params lists a scalar effect and each per-bin effect" begin
+    using ModifiedDistributions, Distributions
+    using LogExpFunctions: logit
+
+    # A per-bin effect is one parameter per bin, not a nested vector.
+    base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
+    effect = [0.1, 0.2, -0.1, 0.3, 0.0]
+    d = modify(base, effect; link = logit)
+    @test params(d) == (params(base)..., effect...)
+    @test all(x -> x isa Real, params(d)[(length(params(base)) + 1):end])
+
+    # A function effect has no parameters, and a piecewise effect is read
+    # through its accessors.
+    @test params(modify(Weibull(1.5, 2.0), t -> 0.1 * t)) ==
+        params(Weibull(1.5, 2.0))
+    @test params(gate(Weibull(1.5, 2.0), 1.0, 3.0)) == params(Weibull(1.5, 2.0))
+end
+
+@testitem "shift_effect re-origins a piecewise effect" begin
+    using ModifiedDistributions, Distributions
+
+    e = piecewise_effect(; breaks = [4.0, 6.0], multipliers = [1.0, 2.0, 0.5])
+    shifted = ModifiedDistributions.shift_effect(e, 3.0)
+    @test shifted.breaks == [1.0, 3.0]
+    @test shifted.multipliers == e.multipliers
+
+    # An origin at zero changes nothing.
+    @test ModifiedDistributions.shift_effect(e, 0.0).breaks == e.breaks
+
+    # Age `a` after an origin at `s` sees the calendar effect at `a + s`.
+    base = Weibull(1.5, 2.0)
+    d = modify(base, ModifiedDistributions.shift_effect(e, 3.0))
+    @test ModifiedDistributions.get_breaks(d) == [1.0, 3.0]
+    @test cdf(d, 0.5) ≈ cdf(base, 0.5)
+    @test cdf(d, 2.0) > cdf(modify(base, e), 2.0)
 end

@@ -1,18 +1,21 @@
 # Forward-transform leaves: a generic transform with thin / cumulative.
 #
 # A forward transform carries a deterministic operation intended for the count
-# series a downstream convolution layer produces. It is the forward dual of
-# `Weighted` (which touches `logpdf` only): a forward transform is transparent to
-# `logpdf`, delegating every distribution method to the inner distribution, and
-# materialises only when a series is passed through its op.
+# series a downstream convolution layer produces. `series_transform` and
+# `cumulative` are transparent: they delegate every distribution method to the
+# inner distribution and materialise only when a series is passed through
+# their op.
+#
+# `thin` is the exception. Thinning by `p` means the event is observed with
+# probability `p`, so a thinned law is defective: it holds mass `p`, and its
+# density, cdf and draws follow the defective-law convention (the cdf is `p`
+# times the inner cdf and tops out at `p`, a draw is `missing` with probability
+# `1 - p`). The factor also scales a downstream count series through the op.
 #
 # One node type, `Transformed`, carries an op. `thin` and `cumulative` are
 # specialised constructors over it with typed ops (so the factor stays
 # introspectable and validated); the generic `series_transform(d, f)` accepts any
 # callable `series -> series` as an escape hatch.
-#
-# `thin` is mid-migration upstream to a `resolve` + `NoEvent` special case
-# (CensoredDistributions.jl#626); the modifier form is kept here.
 
 # The ops.
 
@@ -20,8 +23,7 @@
 
 The forward op carried by [`thin`](@ref): multiply a downstream count
 series by a fixed factor (thinning / rescaling of expected counts).
-`factor` is the public field, so downstream packages can dispatch on
-`Transformed{D, <:ThinOp}` and read or rebuild the factor.
+Read the factor through [`get_factor`](@ref) and [`thin_factors`](@ref).
 
 # See also
 - [`thin`](@ref): the constructor verb.
@@ -55,9 +57,11 @@ _op_params(op) = ()
 @doc "
 
 A distribution carrying a forward-transform op, intended for a count series a
-downstream convolution layer produces. Transparent to `logpdf` and to every
-other distribution method (they delegate to the inner distribution). Construct
-with the generic [`series_transform`](@ref) or the specialised [`thin`](@ref) /
+downstream convolution layer produces. A generic or [`cumulative`](@ref) op is
+transparent to every distribution method (they delegate to the inner
+distribution). A [`thin`](@ref) op makes the law defective: it holds the
+thinning probability as its total mass. Construct with the generic
+[`series_transform`](@ref) or the specialised [`thin`](@ref) /
 [`cumulative`](@ref).
 
 # See also
@@ -110,14 +114,29 @@ series_transform(d, op) = Transformed(d, op)
 
 @doc "
 
-Thin a distribution's forward count by a probability `p`.
+Thin a distribution by a probability `p`: the event occurs with probability `p`.
 
-`thin(d, p)` is [`series_transform`](@ref) with a fixed factor `p ∈ [0, 1]` intended to
-be multiplied into a downstream count series (e.g. ascertainment of cases, the
-infection fatality ratio for deaths). Transparent to `logpdf`. `thin(d, nothing)`
-returns `d` unchanged. For count-series convolutions directly, pass
-`gain = p` on `Convolution` or `Recurrence` in
-[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl).
+`thin(d, p)` carries a fixed factor `p ∈ [0, 1]` (e.g. ascertainment of cases,
+the infection fatality ratio for deaths). The thinned law is defective, with
+the standard convention for a law that holds less than unit mass:
+
+- [`occurrence_probability`](@ref) is `p` times that of `d`, so `is_defective`
+  is `true` for `p < 1`, and `cdf(d, Inf) == p`;
+- `pdf` and `cdf` are `p` times those of `d`, and `logpdf` is
+  `log(p) + logpdf(d)`;
+- `rand` returns `missing` with probability `1 - p`, and a batch draw is then a
+  `Vector{Union{Missing, Float64}}`;
+- `quantile` and `invlogccdf` are undefined above the mass `p` and throw a
+  `DomainError` there.
+
+The same factor scales a downstream count series (`gain = p` on `Convolution`
+or `Recurrence` in
+[ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)),
+so a kernel built from a thinned law sums to `p` times that of `d`.
+To score a record with a weight and leave the law unchanged, use
+[`weight`](@ref) instead.
+A function `p` of the event time gives a [`TimeThinned`](@ref) law with density
+`p(t) * pdf(d, t)`.
 
 # Arguments
 - `d`: the inner distribution.
@@ -128,16 +147,17 @@ returns `d` unchanged. For count-series convolutions directly, pass
 using ModifiedDistributions, Distributions
 
 d = thin(LogNormal(1.5, 0.5), 0.3)
-logpdf(d, 2.0) == logpdf(LogNormal(1.5, 0.5), 2.0)
+(occurrence_probability(d), is_defective(d), cdf(d, Inf))
 
 # output
 
-true
+(0.3, true, 0.3)
 ```
 
 # See also
 - [`series_transform`](@ref): the generic forward transform
 - [`cumulative`](@ref): cumulative-sum a series
+- [`weight`](@ref): score a record with a weight and leave the law unchanged
 "
 function thin(dist, p::Real)
     (zero(p) <= p <= one(p)) ||
@@ -145,7 +165,32 @@ function thin(dist, p::Real)
     return Transformed(dist, ThinOp(p))
 end
 
-thin(dist, ::Nothing) = dist
+@doc "
+
+Name of the `i`-th thin factor among `n` nested `thin` layers.
+
+Layers are numbered from the outermost (`i = 1`) inwards.
+A single layer keeps the plain name `:thin`.
+Two or more layers are named `:thin_1`, `:thin_2`, and so on, so that none of
+the factors is dropped or overwritten when the leaf is written to a table.
+
+# Arguments
+- `i`: the layer index, `1` for the outermost.
+- `n`: the number of nested thin layers.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+(ModifiedDistributions.thin_layer_key(1, 1),
+    ModifiedDistributions.thin_layer_key(2, 3))
+
+# output
+
+(:thin, :thin_2)
+```
+"
+thin_layer_key(i::Integer, n::Integer) = n == 1 ? :thin : Symbol(:thin_, i)
 
 @doc "
 
@@ -187,8 +232,89 @@ for f in (
     @eval Distributions.$f(d::Transformed) = Distributions.$f(d.dist)
 end
 
-for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
+for f in (:pdf, :logpdf, :quantile)
     @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
+end
+Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
+# The cdf family goes through the AD-safe hooks so a wrapped Gamma (or any base
+# with AD-safe methods) differentiates under every AD backend.
+for f in (:cdf, :logcdf, :ccdf, :logccdf)
+    hook = Symbol(f, :_ad_safe)
+    @eval Distributions.$f(d::Transformed, x::Real) = $hook(d.dist, x)
+end
+
+# A thinned law is defective: it holds the thinning probability as its total
+# mass. The density and cdf scale by `p`, the survival is `1 - p F`, and the
+# quantile is undefined above `p`.
+const _Thinned = Transformed{<:Any, <:ThinOp}
+
+_thin_prob(d::_Thinned) = d.op.factor
+
+Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * pdf(d.dist, x)
+function Distributions.logpdf(d::_Thinned, x::Real)
+    return log(_thin_prob(d)) + logpdf(d.dist, x)
+end
+Distributions.cdf(d::_Thinned, x::Real) = _thin_prob(d) * cdf_ad_safe(d.dist, x)
+function Distributions.logcdf(d::_Thinned, x::Real)
+    return log(_thin_prob(d)) + logcdf_ad_safe(d.dist, x)
+end
+function Distributions.ccdf(d::_Thinned, x::Real)
+    p = _thin_prob(d)
+    return (one(p) - p) + p * ccdf_ad_safe(d.dist, x)
+end
+function Distributions.logccdf(d::_Thinned, x::Real)
+    p = _thin_prob(d)
+    return logaddexp(log1p(-p), log(p) + logccdf_ad_safe(d.dist, x))
+end
+
+function Distributions.quantile(d::_Thinned, q::Real)
+    p = _thin_prob(d)
+    zero(q) <= q <= one(q) ||
+        throw(DomainError(q, "quantile requires q in [0, 1]"))
+    q <= p || throw(_thin_mass_error(q, p))
+    return quantile(d.dist, p > zero(p) ? q / p : zero(q))
+end
+
+# Invert the log-survival `log(1 - p F)`: the survival never falls below
+# `1 - p`, so a level at or below `log(1 - p)` is never reached.
+function Distributions.invlogccdf(d::_Thinned, lp::Real)
+    p = _thin_prob(d)
+    p == one(p) && return _invlogccdf(d.dist, lp)
+    lp <= log1p(-p) && throw(_thin_mass_error(lp, p))
+    lq = lp + log1mexp(log1p(-p) - lp) - log(p)
+    return _invlogccdf(d.dist, lq)
+end
+
+function _thin_mass_error(val, p)
+    return DomainError(
+        val,
+        "the thinned law holds probability mass $(p), so this level is never " *
+            "reached and the quantile is undefined."
+    )
+end
+
+# The event occurs with probability `p`: otherwise the draw is `missing`.
+function Base.rand(rng::AbstractRNG, d::_Thinned)
+    return rand(rng) < _thin_prob(d) ? rand(rng, d.dist) : missing
+end
+
+# Batched observations scale the inner batch the same way.
+Distributions.pdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    _thin_prob(d) .* _batched_eval(Distributions.pdf, d.dist, x)
+Distributions.logpdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    log(_thin_prob(d)) .+ _batched_eval(Distributions.logpdf, d.dist, x)
+Distributions.cdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    _thin_prob(d) .* _batched_eval(Distributions.cdf, d.dist, x)
+Distributions.logcdf(d::_Thinned, x::AbstractVector{<:Real}) =
+    log(_thin_prob(d)) .+ _batched_eval(Distributions.logcdf, d.dist, x)
+function Distributions.ccdf(d::_Thinned, x::AbstractVector{<:Real})
+    p = _thin_prob(d)
+    return (one(p) - p) .+ p .* _batched_eval(Distributions.ccdf, d.dist, x)
+end
+function Distributions.logccdf(d::_Thinned, x::AbstractVector{<:Real})
+    p = _thin_prob(d)
+    lccdf = _batched_eval(Distributions.logccdf, d.dist, x)
+    return logaddexp.(log1p(-p), log(p) .+ lccdf)
 end
 
 # Batched observations delegate the whole vector to the inner distribution
@@ -237,56 +363,19 @@ function _apply_forward_ops(series, ops)
 end
 
 # ============================================================================
-# Declared and effective intensity (#106)
+# Declared and effective intensity
 # ============================================================================
 #
-# A `thin(d, p)` node's factor `p` already reads through `get_factor(get_op(d))`
-# (#61); `intensity` is a plain reader of the same declared factor under its
-# own name, so "declared" is a first-class idea distinguishable from the
-# derived `effective_intensity` below. Reuses the existing `ThinOp` factor
-# rather than adding a second, parallel intensity concept on tree nodes.
-
-@doc "
-
-Return the declared intensity (expected-count factor) a [`thin`](@ref) node
-carries.
-
-The same factor [`get_factor`](@ref)`(`[`get_op`](@ref)`(d))` reads, under a
-name of its own so \"declared\" is a first-class idea, distinguishable from
-[`effective_intensity`](@ref)'s derived quantity. Errors clearly for any node
-with no declared factor (a plain distribution, or a [`Transformed`](@ref)
-carrying a [`CumulativeOp`](@ref) or a bare callable op).
-
-# Arguments
-- `d`: a [`thin`](@ref) node (a [`Transformed`](@ref) carrying a
-  [`ThinOp`](@ref)).
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-node = thin(Gamma(2.0, 1.0), 0.3)
-intensity(node)
-
-# output
-
-0.3
-```
-
-# See also
-- [`effective_intensity`](@ref): the same factor scaled by tree context.
-"
-intensity(d::Transformed) = _node_intensity(get_op(d))
-_node_intensity(op::ThinOp) = get_factor(op)
-_node_intensity(op) = _no_intensity_error()
-
-intensity(d) = _no_intensity_error()
+# A `thin(d, p)` node's declared factor is `get_factor(d)`; the tree walk below
+# starts from it. A node with no declared factor errors clearly.
+_declared_intensity(d::Transformed{<:Any, <:ThinOp}) = d.op.factor
+_declared_intensity(d) = _no_intensity_error()
 
 function _no_intensity_error()
     throw(
         ArgumentError(
             "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-                "carrying a `ThinOp`) has a declared factor"
+                "carrying a thin factor) has a declared factor"
         )
     )
 end
@@ -295,7 +384,7 @@ end
 
 Return the effective intensity of a declared factor within a composed tree.
 
-The node at `path`'s declared [`intensity`](@ref), scaled by the probability
+The node at `path`'s declared thin factor ([`get_factor`](@ref)), scaled by the probability
 its active period is reached and by the fraction of its kernel mass
 surviving the competing components above it in the tree. Equivalent to
 hand-integrating the component-resolved sub-density, but read straight off
@@ -312,8 +401,8 @@ applies per record, so a caller summing over them double-counts.
 
 # Arguments
 - `tree`: the composed tree (or a bare node) to read.
-- `path`: a tuple of edge names, the same form [`update`](@ref)/
-  [`prune`](@ref)/[`splice`](@ref) accept, from `tree` down to the node whose
+- `path`: a tuple of edge names, the same form `update`/
+  `prune`/`splice` accept, from `tree` down to the node whose
   factor to read.
 
 # Examples
@@ -329,16 +418,61 @@ effective_intensity(node, ())
 ```
 
 # See also
-- [`intensity`](@ref): the plain declared-factor reader (no tree context).
+- [`get_factor`](@ref): the plain declared factor (no tree context).
+- [`thin_factors`](@ref): the thin factors of every layer.
 "
 function effective_intensity(tree, path::Tuple)
-    isempty(path) && return intensity(tree)
+    isempty(path) && return _declared_intensity(tree)
     throw(
         ArgumentError(
             "effective_intensity(tree, path) with a non-empty path needs a " *
-                "composed tree to descend; load ComposedDistributions.jl (`using " *
-                "ComposedDistributions`), which teaches this function to walk a " *
+                "composed tree to descend; load ComposedDistributions.jl " *
+                "(`using ComposedDistributions`), which teaches this " *
+                "function to walk a " *
                 "Sequential/Parallel/Resolve/Compete/Choose tree"
         )
     )
 end
+
+# --- Thin-factor peeling ---------------------------------------------------
+
+@doc "
+
+The `thin` factors of a distribution, outermost first, as a tuple.
+
+Every `thin` layer reachable through nested wrappers (`affine`, `weight`,
+`modify`, `thin`) contributes one factor, so a `thin` buried under another
+wrapper is not lost.
+A distribution with no `thin` layer gives the empty tuple.
+This is the one accessor that the thin product (`prod(thin_factors(d))`) and
+the parameter-table rows of nested thin layers are derived from.
+
+# Arguments
+- `d`: a (possibly wrapped) distribution.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+using ModifiedDistributions: thin_factors
+
+thin_factors(thin(thin(Gamma(2.0, 1.0), 0.4), 0.7))
+
+# output
+
+(0.7, 0.4)
+```
+
+See also: [`thin`](@ref)
+"
+function thin_factors(d::Transformed)
+    return (_op_thin_factors(get_op(d))..., thin_factors(get_dist(d))...)
+end
+thin_factors(d::Union{Affine, Weighted}) = thin_factors(get_dist(d))
+thin_factors(d) = ()
+
+_op_thin_factors(op::ThinOp) = (op.factor,)
+_op_thin_factors(op) = ()
+
+# The product of every `thin` factor; a leaf with no `thin` contributes the
+# multiplicative identity.
+_thin_factor(d) = prod(thin_factors(d); init = 1.0)

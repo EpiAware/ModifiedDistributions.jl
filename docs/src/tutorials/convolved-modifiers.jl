@@ -13,8 +13,8 @@
 # 1. Build a two-stage total delay with `convolved` and check its mean.
 # 2. Modify a stage with [`modify`](@ref) or time-scale the fused total with
 #    [`affine`](@ref).
-# 3. See that [`thin`](@ref) attached between two fused delays stays
-#    transparent at the distribution level.
+# 3. See that [`thin`](@ref) on one fused delay makes the fused total defective,
+#    scaling its cdf by the thinning probability.
 # 4. Collapse a ComposedDistributions.jl delay chain with modifiers via
 #    `observed_distribution`.
 # 5. Note where count-series convolutions (`gain = p`, `cumsum`) live in the
@@ -98,12 +98,13 @@ stretched = affine(total; scale = 2.0)
     cdf_at_6_stretched = cdf(stretched, 6.0),
 )
 
-# ## A forward op between fused delays is transparent at the distribution level
+# ## A thinned stage makes the fused total defective
 #
-# A forward op such as [`thin`](@ref) or [`cumulative`](@ref) carries
-# metadata for downstream count series without altering the delay density.
-# When a thinned stage sits inside `convolved`, the fused distribution's CDF
-# matches the unwrapped delay.
+# A forward op such as [`cumulative`](@ref) carries metadata for downstream
+# count series without altering the delay density.
+# [`thin`](@ref) does change it: a thinned stage is defective, so when it sits
+# inside `convolved` the fused total is defective too, and its CDF is the
+# unwrapped delay's CDF times the thinning probability.
 
 fused_plain = convolved(onset, report)
 fused_thinned_stage = convolved(thin(onset, 0.3), report)
@@ -142,8 +143,9 @@ chain_total = observed_distribution(chain)
 #   `weight` wrappers) into one univariate total-delay distribution.
 # - [`affine`](@ref) rescales or shifts a fused `Convolved` distribution
 #   directly.
-# - Forward ops ([`thin`](@ref), [`cumulative`](@ref),
-#   [`series_transform`](@ref)) remain transparent inside `convolved`.
+# - [`thin`](@ref) inside `convolved` makes the fused total defective (its CDF
+#   scales by the thinning probability); [`cumulative`](@ref) and
+#   [`series_transform`](@ref) remain transparent.
 # - `observed_distribution` preserves modifier wrappers across
 #   `Sequential` chains.
 # - For time-series convolutions (`gain = p`, `cumsum(Convolution(...)(x))`),

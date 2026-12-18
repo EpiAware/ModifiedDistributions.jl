@@ -39,9 +39,12 @@
     @test logpdf(wv, [x, x + 0.5]) ≈
         2.0 * logpdf(obs, x) + 3.0 * logpdf(obs, x + 0.5) rtol = 1.0e-3
 
+    # thin: the observed total is the wrapped distribution.
+    th = thin(seq, 0.5)
+    @test get_dist(th) isa typeof(obs)
+    @test logpdf(th, x) ≈ log(0.5) + logpdf(obs, x)
+
     # nothing threads through unchanged, mirroring the univariate forms.
-    @test weight(seq, nothing) === seq
-    @test thin(seq, nothing) === seq
 end
 
 @testitem "Composed extension: forward transforms and affine on a chain" begin
@@ -55,12 +58,14 @@ end
     obs = observed_distribution(seq)
     x = 3.0
 
-    # thin / cumulative / series_transform stay transparent to logpdf of the observed
-    # total and carry their ops for a downstream series.
+    # thin makes the observed total defective (mass 0.3, the log-density gains
+    # log 0.3); cumulative / series_transform stay transparent to logpdf. All
+    # carry their ops for a downstream series.
     th = thin(seq, 0.3)
     @test th isa ModifiedDistributions.Transformed
     @test th.op isa ModifiedDistributions.ThinOp
-    @test logpdf(th, x) ≈ logpdf(obs, x)
+    @test logpdf(th, x) ≈ log(0.3) + logpdf(obs, x)
+    @test occurrence_probability(th) ≈ 0.3
     @test_throws ArgumentError thin(seq, 1.5)
 
     cu = cumulative(seq)
@@ -94,7 +99,7 @@ end
 
     th = thin(r, 0.5)
     @test get_dist(th) === r
-    @test logpdf(th, x) == logpdf(r, x)
+    @test logpdf(th, x) ≈ log(0.5) + logpdf(r, x)
 end
 
 @testitem "Composed extension: modify collapses a Sequential chain" begin
@@ -120,10 +125,10 @@ end
     @test logpdf(mi, x) ≈ logpdf(modify(obs, 0.2; link = identity), x)
 
     # nothing threads through unchanged, mirroring weight/thin.
-    @test modify(seq, nothing) === seq
 end
 
 @testitem "Composed extension: modifiers map over Parallel endpoints" begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ComposedDistributions: component_names
@@ -150,6 +155,7 @@ end
     # affine: change of variables on each branch endpoint.
     ad = affine(par; scale = 2.0, shift = 1.0)
     @test ad isa Parallel
+    @test component_names(ad) == (:admit, :notif)
     @test event(ad, :admit) isa ModifiedDistributions.Affine
     @test event(ad, :notif) isa ModifiedDistributions.Affine
     @test mean(event(ad, :admit)) ≈ 2.0 * mean(g) + 1.0
@@ -175,12 +181,10 @@ end
 
     # nothing threads through unchanged, mirroring the univariate/Sequential
     # forms (this replaces the previous unsupported/erroring behaviour).
-    @test weight(par, nothing) === par
-    @test thin(par, nothing) === par
-    @test modify(par, nothing) === par
 end
 
 @testitem "Composed extension: Parallel modifiers nest and take vector weights" begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ComposedDistributions: component_names
@@ -194,6 +198,16 @@ end
     )
     leaf = Gamma(3.0, 1.0)
     par = parallel(:chain => seq, :direct => leaf)
+
+    ad = affine(par; scale = 2.0)
+    @test ad isa Parallel
+    @test component_names(ad) == (:chain, :direct)
+    # The nested Sequential branch collapses to its observed total under the
+    # affine; the leaf branch is wrapped directly.
+    @test event(ad, :chain) isa ModifiedDistributions.Affine
+    @test get_dist(event(ad, :chain)) isa typeof(observed_distribution(seq))
+    @test event(ad, :direct) isa ModifiedDistributions.Affine
+    @test get_dist(event(ad, :direct)) === leaf
 
     wd = weight(par, 4.0)
     @test wd isa Parallel
@@ -241,6 +255,22 @@ end
 # `thin(...)` reporting probability surfaces as a free `:thin` parameter
 # through the core's `extra_leaf_params` / `set_extra_leaf_params` hooks.
 
+# The free-parameter rows of `composed_to_table`, as columns (the
+# `role == :param` projection of the full node/attribute/param table).
+@testsnippet ComposedParamRows begin
+    using ComposedDistributions: composed_to_table
+
+    function param_rows(d)
+        tbl = composed_to_table(d)
+        keep = findall(==(:param), tbl.role)
+        return (;
+            edge = tbl.edge[keep], param = tbl.param[keep],
+            value = tbl.value[keep], support = tbl.support[keep],
+            prior = tbl.prior[keep],
+        )
+    end
+end
+
 @testitem "Modified extension: free_leaf / rewrap_leaf / shared_tag" begin
     using Distributions
     using ComposedDistributions
@@ -258,6 +288,12 @@ end
     th = thin(inner, 0.3)
     mod = modify(inner, 0.5)
 
+    # inner_dist peels exactly one modifier layer.
+    @test ComposedDistributions.inner_dist(aff) === inner
+    @test ComposedDistributions.inner_dist(wt) === inner
+    @test ComposedDistributions.inner_dist(th) === inner
+    @test ComposedDistributions.inner_dist(mod) === inner
+
     # free_leaf reaches the inner free delay through each modifier.
     @test ComposedDistributions.free_leaf(aff) == inner
     @test ComposedDistributions.free_leaf(wt) == inner
@@ -269,6 +305,10 @@ end
     raff = ComposedDistributions.rewrap_leaf(aff, new_inner)
     @test ComposedDistributions.free_leaf(raff) == new_inner
     @test get_dist(raff) == new_inner
+    rwt = ComposedDistributions.rewrap_leaf(wt, new_inner)
+    @test rwt isa ModifiedDistributions.Weighted
+    @test ComposedDistributions.free_leaf(rwt) == new_inner
+    @test rwt.weight == wt.weight
     rmod = ComposedDistributions.rewrap_leaf(mod, new_inner)
     @test rmod isa ModifiedDistributions.Modified
     @test ComposedDistributions.free_leaf(rmod) == new_inner
@@ -282,13 +322,18 @@ end
     # just as they do the other modifiers, tested above via `mod`.)
     tagged = ComposedDistributions.shared(:inc, inner)
     @test ComposedDistributions.shared_tag(tagged) == :inc
-    @test get_dist(tagged) == inner
+    @test ComposedDistributions.shared_tag(affine(tagged; scale = 2.0)) == :inc
+    @test ComposedDistributions.shared_tag(thin(tagged, 0.3)) == :inc
+    @test ComposedDistributions.shared_tag(weight(tagged, 0.5)) == :inc
 end
 
-@testitem "Modified extension: params_table peels a modified leaf" begin
+@testitem "Modified extension: composed_to_table peels a modified \
+leaf" setup = [
+    ComposedParamRows,
+] begin
     using Distributions
     using ComposedDistributions
-    using ModifiedDistributions: affine, modify
+    using ModifiedDistributions: affine, weight, modify
 
     # A composed tree with an affine-modified leaf reports only the inner free
     # delay's parameters (the affine scale/shift are fixed structure).
@@ -298,32 +343,132 @@ end
             admit_death = LogNormal(0.5, 0.4),
         )
     )
-    tbl = params_table(tree)
-    @test tbl.param == [:shape, :scale, :mu, :sigma]
+    tbl = param_rows(tree)
+    @test tbl.param == [:alpha, :theta, :scale, :shift, :mu, :sigma]
 
-    # Likewise a hazard-modified leaf (the effect/link are fixed structure).
+    # Likewise a hazard-modified leaf lists its effect.
     mtree = compose(
         (
             onset_admit = modify(Gamma(2.0, 1.0), 0.5),
             admit_death = LogNormal(0.5, 0.4),
         )
     )
-    mtbl = params_table(mtree)
-    @test mtbl.param == [:shape, :scale, :mu, :sigma]
+    mtbl = param_rows(mtree)
+    @test mtbl.param == [:alpha, :theta, :effect, :mu, :sigma]
+
+    # A weighted leaf adds no row: the likelihood weight is data.
+    wtree = compose(
+        (
+            onset_admit = weight(Gamma(2.0, 1.0), 5.0),
+            admit_death = LogNormal(0.5, 0.4),
+        )
+    )
+    wtbl = param_rows(wtree)
+    @test wtbl.param == [:alpha, :theta, :mu, :sigma]
 end
 
-@testitem "Modified extension: registered with CD's generated codec (#189)" begin
+@testitem "Modified extension: modifier layers round-trip through the \
+table" begin
     using Distributions
-    using ComposedDistributions: unflatten, flatten, flat_dimension, reconstruct,
-        uncertain, update, event, compose, free_leaf
+    using ComposedDistributions
+    using ComposedDistributions: node_attributes, from_table
+    using ModifiedDistributions
+    using ModifiedDistributions: affine, weight, modify, cumulative, thin
+
+    aff = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
+    wt = weight(Gamma(2.0, 1.0), 5.0)
+    wm = weight(Gamma(2.0, 1.0))
+    mod = modify(Gamma(2.0, 1.0), 0.5)
+    cu = cumulative(Gamma(2.0, 1.0))
+
+    # Each modifier's fixed structure is its own `:attribute` rows.
+    @test node_attributes(aff) == (; scale = 2.0, shift = 1.0)
+    @test node_attributes(wt) == (; weight = 5.0)
+    @test ismissing(node_attributes(wm).weight)
+    @test node_attributes(mod) == (; effect = 0.5, link = mod.link)
+    @test node_attributes(cu) == (; op = cu.op)
+
+    # `from_table` re-applies each layer from exactly those attributes.
+    g = Gamma(3.0, 1.5)
+    @test from_table(ModifiedDistributions.Affine, g, node_attributes(aff)) ==
+        affine(g; scale = 2.0, shift = 1.0)
+    @test from_table(ModifiedDistributions.Weighted, g, node_attributes(wt)) ==
+        weight(g, 5.0)
+    rwm = from_table(ModifiedDistributions.Weighted, g, node_attributes(wm))
+    @test rwm isa ModifiedDistributions.Weighted
+    @test get_dist(rwm) == g
+    @test ismissing(ModifiedDistributions.get_weight(rwm))
+    @test from_table(ModifiedDistributions.Modified, g, node_attributes(mod)) ==
+        modify(g, 0.5)
+    @test from_table(
+        ModifiedDistributions.Transformed, g, node_attributes(cu)
+    ) == cumulative(g)
+
+    # Each modifier is one `:node` layer row above its inner leaf, and the
+    # whole tree rebuilds from its own table.
+    tree = compose((a = aff, b = mod, c = cu, d = LogNormal(0.5, 0.4), e = wt))
+    tbl = composed_to_table(tree)
+    layer_nodes(edge) = [
+        tbl.node[i] for i in eachindex(tbl.edge)
+            if tbl.edge[i] === edge && tbl.role[i] === :node
+    ]
+    @test layer_nodes(:a) == [ModifiedDistributions.Affine, Gamma]
+    @test layer_nodes(:b) == [ModifiedDistributions.Modified, Gamma]
+    @test layer_nodes(:c) == [ModifiedDistributions.Transformed, Gamma]
+    @test layer_nodes(:e) == [ModifiedDistributions.Weighted, Gamma]
+    @test compose(tbl) == tree
+
+    # A thinned leaf's `:thin` row is a `:param` row at the leaf's edge. The
+    # table reader peels it off before building the inner leaf and applies it
+    # through `set_extra_leaf_params`, so a thinned leaf (and an affine over
+    # one) rebuilds from its table.
+    ttree = compose((cases = thin(LogNormal(1.5, 0.4), 0.3),))
+    @test compose(composed_to_table(ttree)) == ttree
+    atree = compose(
+        (cases = affine(thin(LogNormal(1.5, 0.4), 0.3); scale = 2.0),)
+    )
+    @test compose(composed_to_table(atree)) == atree
+    wttree = compose((cases = weight(thin(LogNormal(1.5, 0.4), 0.3), 2.0),))
+    @test compose(composed_to_table(wttree)) == wttree
+
+    # Nested thin layers keep every factor: the outermost is `:thin_1`, then
+    # `:thin_2`, and so on (`ModifiedDistributions.thin_layer_key`), and they
+    # round-trip in order.
+    @test ModifiedDistributions.thin_layer_key(1, 1) === :thin
+    @test ModifiedDistributions.thin_layer_key(2, 3) === :thin_2
+    nested = thin(thin(Gamma(2.0, 1.0), 0.4), 0.7)
+    extras = ComposedDistributions.extra_leaf_params(nested)
+    @test keys(extras) == (:thin_1, :thin_2)
+    @test extras.thin_1.value == 0.7
+    @test extras.thin_2.value == 0.4
+    ntree = compose((cases = nested,))
+    @test compose(composed_to_table(ntree)) == ntree
+    triple = thin(thin(thin(Gamma(2.0, 1.0), 0.2), 0.4), 0.7)
+    @test keys(ComposedDistributions.extra_leaf_params(triple)) ==
+        (:thin_1, :thin_2, :thin_3)
+    ttree3 = compose((cases = affine(triple; scale = 2.0),))
+    @test compose(composed_to_table(ttree3)) == ttree3
+    rebuilt = ComposedDistributions.set_extra_leaf_params(
+        nested, (thin_1 = 0.5, thin_2 = 0.1)
+    )
+    @test rebuilt == thin(thin(Gamma(2.0, 1.0), 0.1), 0.5)
+
+    # Nested weights multiply into one layer or round-trip as written.
+    wtree = compose((cases = weight(weight(Gamma(2.0, 1.0), 2.0), 3.0),))
+    @test compose(composed_to_table(wtree)) == wtree
+end
+
+@testitem "Modified extension: registered with CD's generated codec" begin
+    using Distributions
+    using ComposedDistributions: unflatten, flatten, flat_dimension,
+        reconstruct, uncertain, update, event, compose, free_leaf
     using ModifiedDistributions: affine, weight, thin, modify
 
-    # The type-level codec hooks (#189, ComposedDistributions#178 PR 4) are
-    # only reachable through `register_leaf_wrapper!`'s registry, populated by
-    # this extension's `__init__` -- confirmed here loaded and correctly
-    # peeling every modifier family through the GENERATED codec
+    # ComposedDistributions 0.2 resolves leaf names at runtime from the
+    # instance-level hooks; confirm every modifier family peels correctly
+    # through the GENERATED codec
     # (`flat_dimension`/`unflatten`/`flatten`/`reconstruct`), not just the
-    # runtime `params_table` walk the tests above exercise.
+    # runtime `composed_to_table` walk the tests above exercise.
 
     # Affine: fixed structure (scale/shift) peels away, leaving the inner
     # Gamma's own two parameters estimated.
@@ -334,13 +479,13 @@ end
                     Gamma(2.0, 1.0); scale = 2.0,
                     shift = 1.0
                 );
-                shape = LogNormal(log(2.0), 0.2), scale = LogNormal(0.0, 0.2)
+                alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(0.0, 0.2)
             ),
         )
     )
     @test flat_dimension(aff_tree) == 2
     nt = unflatten(aff_tree, [3.0, 1.5])
-    @test nt.onset.shape == 3.0 && nt.onset.scale == 1.5
+    @test nt.onset.alpha == 3.0 && nt.onset.theta == 1.5
     @test flatten(aff_tree, nt) == [3.0, 1.5]
     rebuilt = reconstruct(aff_tree, [3.0, 1.5])
     @test rebuilt == update(aff_tree, nt)
@@ -351,7 +496,7 @@ end
         (
             onset = uncertain(
                 weight(Gamma(2.0, 1.0), 5.0);
-                shape = LogNormal(log(2.0), 0.2)
+                alpha = LogNormal(log(2.0), 0.2)
             ),
         )
     )
@@ -365,7 +510,7 @@ end
         (
             onset = uncertain(
                 modify(Gamma(2.0, 1.0), 0.5);
-                shape = LogNormal(log(2.0), 0.2)
+                alpha = LogNormal(log(2.0), 0.2)
             ),
         )
     )
@@ -374,19 +519,18 @@ end
     @test free_leaf(event(md_rebuilt, :onset)) == Gamma(3.0, 1.0)
 
     # Transformed carrying a ThinOp: the ONE case that owns an extra
-    # parameter of its own (the `#188` scenario this registration fixes) --
-    # two estimated parameters (shape, thin), not one.
+    # parameter of its own -- two estimated parameters (alpha, thin), not one.
     th_tree = compose(
         (
             onset = uncertain(
                 thin(Gamma(2.0, 1.0), 0.3);
-                shape = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)
+                alpha = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)
             ),
         )
     )
     @test flat_dimension(th_tree) == 2
     th_nt = unflatten(th_tree, [3.0, 0.6])
-    @test th_nt.onset.shape == 3.0 && th_nt.onset.thin == 0.6
+    @test th_nt.onset.alpha == 3.0 && th_nt.onset.thin == 0.6
     @test flatten(th_tree, th_nt) == [3.0, 0.6]
     th_rebuilt = reconstruct(th_tree, [3.0, 0.6])
     th_leaf = event(th_rebuilt, :onset)
@@ -402,7 +546,7 @@ end
                 ModifiedDistributions.cumulative(
                     Gamma(2.0, 1.0)
                 );
-                shape = LogNormal(log(2.0), 0.2)
+                alpha = LogNormal(log(2.0), 0.2)
             ),
         )
     )
@@ -415,7 +559,7 @@ end
         (
             onset = uncertain(
                 thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.3);
-                shape = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)
+                alpha = LogNormal(log(2.0), 0.2), thin = Beta(2.0, 2.0)
             ),
         )
     )
@@ -426,7 +570,11 @@ end
     @test nested_leaf.op.factor == 0.6
 end
 
-@testitem "Modified extension: thin factor surfaces through params_table" begin
+@testitem "Modified extension: thin factor surfaces through \
+composed_to_table" setup = [
+    ComposedParamRows,
+] begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: thin
@@ -436,8 +584,8 @@ end
     # hooks now surface its reporting probability as a free `:thin` row,
     # mirroring CensoredDistributions' forward_transform.jl precedent.
     tree = compose((inc = Gamma(2.0, 1.0), cases = thin(LogNormal(1.5, 0.4), 0.3)))
-    tbl = params_table(tree)
-    @test tbl.param == [:shape, :scale, :mu, :sigma, :thin]
+    tbl = param_rows(tree)
+    @test tbl.param == [:alpha, :theta, :mu, :sigma, :thin]
 
     thin_row = only(filter(i -> tbl.param[i] == :thin, eachindex(tbl.param)))
     @test tbl.edge[thin_row] === :cases
@@ -449,10 +597,13 @@ end
         (thin = (value = 0.3, support = (0.0, 1.0)),)
 end
 
-@testitem "Modified extension: thin factor round-trips through update" begin
+@testitem "Modified extension: thin factor round-trips through update" setup = [
+    ComposedParamRows,
+] begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
-    # CD#243: `update` is `public`, not exported, so reach it explicitly.
+    # `update` is `public`, not exported, so reach it explicitly.
     using ComposedDistributions: update
     using ModifiedDistributions
     using ModifiedDistributions: thin, affine, get_dist
@@ -461,7 +612,7 @@ end
     tree = compose((cases = thin(LogNormal(1.5, 0.4), 0.3),))
 
     # update re-routes a new thin weight into the ThinOp, keeping the inner
-    # delay params, and the new weight surfaces back through params_table.
+    # delay params, and the new weight surfaces back through composed_to_table.
     updated = update(tree, (cases = (mu = 1.0, sigma = 0.5, thin = 0.6),))
     leaf = event(updated, :cases)
     @test leaf isa ModifiedDistributions.Transformed
@@ -469,25 +620,37 @@ end
     @test leaf.op.factor == 0.6
     @test get_dist(leaf) == LogNormal(1.0, 0.5)
 
-    rt = params_table(updated)
+    rt = param_rows(updated)
     @test rt.value[findfirst(==(:thin), rt.param)] == 0.6
 
-    # A thinned leaf wrapped in a fixed-structure modifier (affine) still
-    # peels through to the same ThinOp, so set_extra_leaf_params reaches it.
+    # A thinned leaf wrapped in an affine layer: the setter reaches the ThinOp
+    # and the layer's own scale and shift, every one supplied.
     wrapped = affine(thin(Gamma(2.0, 1.0), 0.4); scale = 2.0)
-    reset = set_extra_leaf_params(wrapped, (thin = 0.9,))
+    reset = set_extra_leaf_params(wrapped, (thin = 0.9, scale = 3.0, shift = 0.5))
     @test reset isa ModifiedDistributions.Affine
     @test reset.dist.op.factor == 0.9
+    @test ModifiedDistributions.get_scale(reset) == 3.0
+    @test ModifiedDistributions.get_shift(reset) == 0.5
+
+    # Likewise through a likelihood weight, which keeps its weight.
+    wwrapped = weight(thin(Gamma(2.0, 1.0), 0.4), 2.0)
+    wreset = set_extra_leaf_params(wwrapped, (thin = 0.9,))
+    @test wreset isa ModifiedDistributions.Weighted
+    @test wreset.weight == 2.0
+    @test wreset.dist.op.factor == 0.9
+    @test set_extra_leaf_params(weight(Gamma(2.0, 1.0), 2.0), (;)) ==
+        weight(Gamma(2.0, 1.0), 2.0)
 end
 
 @testitem "Modified extension: uncertain specs seen through a modifier" begin
+    using ComposedDistributions: event
     using Distributions, Random
     using ComposedDistributions
-    # CD#243: `update` is `public`, not exported, so reach it explicitly.
+    # `update` is `public`, not exported, so reach it explicitly.
     using ComposedDistributions: update
     using ModifiedDistributions: affine, modify
 
-    u = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2))
+    u = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2))
     au = affine(u; scale = 2.0, shift = 0.0)
 
     # The spec protocol sees through the modifier, so the uncertainty is
@@ -501,39 +664,53 @@ end
     @test has_uncertain(mu)
 
     # The marginal `rand` draws through the modifier (a fresh parameter each
-    # call), and `update` collapses the wrapped uncertainty, keeping the
-    # modifier's fixed structure.
+    # call), and `update` collapses the wrapped uncertainty; the strict form
+    # supplies the modifier's own parameters too.
     tree = compose((onset_admit = au,))
     @test all(isfinite, values(rand(Xoshiro(1), tree)))
-    collapsed = update(tree, (onset_admit = (shape = 3.0, scale = 1.0),))
+    collapsed = update(
+        tree, (onset_admit = (alpha = 3.0, theta = 1.0, scale = 2.0, shift = 0.0),)
+    )
     leaf = event(collapsed, :onset_admit)
     @test !has_uncertain(leaf)
     @test ComposedDistributions.free_leaf(leaf) == Gamma(3.0, 1.0)
 end
 
-@testitem "Modified extension: a Modified leaf reports no extra params" begin
+@testitem "Modified extension: CD leaf-protocol completeness" begin
+    using Distributions
+    using ComposedDistributions
+    using ComposedDistributions.TestUtils: test_leaf_protocol_completeness
+    using ModifiedDistributions: affine, weight, thin, cumulative
+
+    # CD's own conformance check: an attached prior, a shared tie and the
+    # per-leaf moments all stay visible through each modifier layer.
+    # (`Modified` cannot wrap a `Shared` leaf, whose declared value support is
+    # generic, so it is covered by the uncertain-specs testitem above instead.)
+    test_leaf_protocol_completeness(
+        d -> affine(d; scale = 2.0, shift = 1.0); name = "affine"
+    )
+    test_leaf_protocol_completeness(d -> weight(d, 2.0); name = "weight")
+    test_leaf_protocol_completeness(d -> thin(d, 0.3); name = "thin")
+    test_leaf_protocol_completeness(cumulative; name = "cumulative")
+end
+
+@testitem "Modified extension: a Modified leaf reports its effect parameters" begin
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: modify
     import ComposedDistributions: extra_leaf_params, set_extra_leaf_params
 
-    # `Modified` can only wrap a `Continuous`-typed inner distribution (its own
-    # constructor's restriction), and `Transformed`/`Weighted` declare a
-    # generic `ValueSupport` rather than propagating their wrapped delay's
-    # concrete support, so a `Modified` can never itself sit around a thinned
-    # delay via the public constructors today. The peel-through methods added
-    # here are future-proofing (symmetry with Affine/Weighted) for when that
-    # changes; meanwhile a bare Modified leaf reports no extra params, same as
-    # any other non-thinned leaf.
+    # A scalar effect is one parameter; a function effect has none.
     mod = modify(Gamma(2.0, 1.0), 0.5)
-    @test extra_leaf_params(mod) == (;)
+    @test extra_leaf_params(mod) == (effect = (value = 0.5, support = (-Inf, Inf)),)
+    @test extra_leaf_params(modify(Gamma(2.0, 1.0), t -> 0.1 * t)) == (;)
 
-    # Setting no extras is the identity.
+    # Setting no extras is the identity, and setting one replaces it.
     reset = set_extra_leaf_params(mod, (;))
     @test reset isa typeof(mod)
-    @test extra_leaf_params(reset) == (;)
     @test reset.dist == mod.dist
     @test reset.effect == mod.effect
+    @test set_extra_leaf_params(mod, (effect = 0.9,)).effect == 0.9
 end
 
 @testitem "Modified extension: Affine moments honour scale/shift" begin
@@ -569,7 +746,10 @@ end
     @test mean(Sequential(th, Gamma(3.0, 1.0))) ≈ mean(Gamma(2.0, 1.0)) + 3.0
 end
 
-@testitem "Modified extension: a modifier leaf inside each composer" begin
+@testitem "Modified extension: a modifier leaf inside each composer" setup = [
+    ComposedParamRows,
+] begin
+    using ComposedDistributions: event
     using Distributions, Random
     using ComposedDistributions
     using ModifiedDistributions: affine
@@ -582,7 +762,8 @@ end
     seq = sequential(:onset_admit => aff, :admit_death => Gamma(3.0, 1.0))
     @test mean(seq) ≈ aff_mean + 3.0
     @test var(seq) ≈ aff_var + 3.0
-    @test params_table(seq).param == [:shape, :scale, :shape, :scale]
+    @test param_rows(seq).param ==
+        [:alpha, :theta, :scale, :shift, :alpha, :theta]
     @test all(isfinite, values(rand(Xoshiro(1), seq)))
 
     # Parallel: the affine branch's honoured moment is its endpoint moment.
@@ -590,31 +771,35 @@ end
     @test mean(par).admit ≈ aff_mean
     @test var(par).admit ≈ aff_var
     @test mean(par).notif ≈ 3.0
-    @test params_table(par).param == [:shape, :scale, :shape, :scale]
+    @test param_rows(par).param ==
+        [:alpha, :theta, :scale, :shift, :alpha, :theta]
 
     # Resolve: the affine outcome's honoured moment feeds the mixture moment.
     res = resolve(:recover => (aff, 0.6), :die => (Gamma(3.0, 1.0), 0.4))
     @test mean(res) ≈ 0.6 * aff_mean + 0.4 * 3.0
-    # The affine outcome peels to its inner Gamma params; the branch-probability
-    # simplex adds its own two entries.
-    @test params_table(res).param ==
-        [:shape, :scale, :shape, :scale, :recover, :die]
+    # The affine outcome lists its inner Gamma params and its own scale and
+    # shift; the branch-probability simplex adds its own two entries.
+    @test param_rows(res).param ==
+        [:alpha, :theta, :scale, :shift, :alpha, :theta, :recover, :die]
 
     # Compete: the racing-hazard marginal honours the affine through its own
-    # cdf; the moment is finite and the affine step peels in params_table.
+    # cdf; the moment is finite and the affine step peels in composed_to_table.
     cmp = compete(:recover => aff, :die => Gamma(3.0, 1.0))
     @test isfinite(mean(cmp))
-    @test params_table(cmp).param == [:shape, :scale, :shape, :scale]
+    @test param_rows(cmp).param ==
+        [:alpha, :theta, :scale, :shift, :alpha, :theta]
 
     # Choose: a whole-tree moment is ill-defined, so take the chosen
     # alternative's moment; it honours the affine.
     chz = choose(:a => aff, :b => Gamma(3.0, 1.0))
     @test_throws ArgumentError mean(chz)
     @test mean(event(chz, :a)) ≈ aff_mean
-    @test params_table(chz).param == [:shape, :scale, :shape, :scale]
+    @test param_rows(chz).param ==
+        [:alpha, :theta, :scale, :shift, :alpha, :theta]
 end
 
 @testitem "Modified extension: a pooled spec seen through a modifier" begin
+    using ComposedDistributions: pool
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: modify
@@ -622,14 +807,14 @@ end
     # A pool spec attached to an uncertain inner delay, under a hazard
     # modifier: the spec protocol sees the Pool through the Modified wrapper,
     # so routing and codec treat the modified leaf as partially pooled.
-    u = uncertain(Gamma(2.0, 1.0); shape = pool(:g))
+    u = uncertain(Gamma(2.0, 1.0); alpha = pool(:g))
     md = modify(u, -log(2.0); link = log)
     @test ComposedDistributions.uncertain_specs(md) == u.specs
-    @test u.specs.shape isa Pool
+    @test u.specs.alpha isa Pool
     @test has_uncertain(md)
 end
 
-@testitem "Modified extension: Modified leaf moment is MD#44-blocked" begin
+@testitem "Modified extension: Modified leaf moment is not analytic" begin
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: modify
@@ -637,11 +822,10 @@ end
     md = modify(LogNormal(0.5, 0.4), -log(2.0); link = log)
     seq = Sequential(md, Gamma(3.0, 1.0))
 
-    # A Modified has no analytic mean/var yet (blocked on
-    # ModifiedDistributions#44's numeric cumulative-hazard path). The ext
-    # errors informatively rather than silently returning the UNMODIFIED
-    # free-leaf moment (which peeling to `mean(free_leaf(md))` would give).
-    # Revisit this contract once #44 lands a numeric moment.
+    # A Modified has no analytic mean/var (the modified moment needs numeric
+    # cumulative-hazard integration). The ext errors informatively rather than
+    # silently returning the UNMODIFIED free-leaf moment (which peeling to
+    # `mean(free_leaf(md))` would give).
     @test_throws ArgumentError mean(seq)
     @test_throws ArgumentError var(seq)
 
@@ -649,37 +833,6 @@ end
     @test ComposedDistributions.free_leaf(seq.components[1]) ==
         LogNormal(0.5, 0.4)
     @test logpdf(seq, [1.5, 2.0]) isa Real
-end
-
-@testitem "Modified extension: AD through an affine modifier" begin
-    using Distributions
-    using ComposedDistributions
-    using ModifiedDistributions: affine
-    using ForwardDiff
-
-    # logpdf of a chain whose first step is an affine-modified Gamma, as a
-    # function of the inner Gamma's (shape, scale). The affine scale/shift are
-    # fixed structure, so the gradient flows through the inner delay's own
-    # logpdf via the change of variables the affine applies.
-    x = [3.2, 1.1]
-    f = θ -> logpdf(
-        sequential(
-            :a => affine(Gamma(θ[1], θ[2]); scale = 2.0, shift = 1.0),
-            :b => LogNormal(0.5, 0.4)
-        ), x
-    )
-    θ0 = [2.0, 1.0]
-    g = ForwardDiff.gradient(f, θ0)
-    @test all(isfinite, g)
-
-    # Matches central finite differences.
-    h = 1.0e-6
-    fd = map(eachindex(θ0)) do i
-        e = zeros(length(θ0))
-        e[i] = h
-        (f(θ0 .+ e) - f(θ0 .- e)) / (2h)
-    end
-    @test g ≈ fd rtol = 1.0e-4
 end
 
 @testitem "Modified extension: observed_distribution keeps an affine chain step" begin
@@ -701,7 +854,11 @@ end
     end
 end
 
-@testitem "Modified extension: a Varying leaf mapping to affine resolves" begin
+@testitem "Modified extension: a Varying leaf mapping to affine \
+resolves" setup = [
+    ComposedParamRows,
+] begin
+    using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
     using ModifiedDistributions: affine
@@ -721,9 +878,10 @@ end
     resolved = instantiate(tree, Context(time = 5.0))
     @test !has_varying(resolved)
 
-    # The resolved step is the affine at t = 5, peeled to its inner Gamma
-    # params.
-    @test params_table(resolved).param == [:shape, :scale, :shape, :scale]
+    # The resolved step is the affine at t = 5, with its inner Gamma params and
+    # its own scale and shift.
+    @test param_rows(resolved).param ==
+        [:alpha, :theta, :scale, :shift, :alpha, :theta]
     @test ComposedDistributions.free_leaf(event(resolved, :step)) ==
         Gamma(2.0, 1.5)
     # The overall chain moment honours the resolved affine (mean 2*3+1 = 7).
@@ -774,7 +932,7 @@ end
     using ConvolvedDistributions: convolved, Convolved
     using ModifiedDistributions: affine, weight, thin
 
-    # ModifiedDistributions#40: a Modified-wrapped chain step must participate
+    # A Modified-wrapped chain step must participate
     # in the observed-total collapse, not be silently dropped. Each modifier
     # family (affine / weight / thin) wraps the first step of a Sequential;
     # the chain lowers through observed_distribution identically to the
@@ -802,15 +960,19 @@ end
     end
 end
 
-@testitem "Modified extension: extra param survives an unsupplied round-trip" begin
+@testitem "Modified extension: extra param survives an unsupplied \
+round-trip" setup = [
+    ComposedParamRows,
+] begin
+    using ComposedDistributions: event
     using Distributions, Random
     using ComposedDistributions
-    # CD#243: `update` is `public`, not exported, so reach it explicitly.
+    # `update` is `public`, not exported, so reach it explicitly.
     using ComposedDistributions: update
     using ModifiedDistributions: thin, get_dist
     import ComposedDistributions: extra_leaf_params
 
-    # The BoundsError crux (#170): a thinned leaf carries an extra `:thin`
+    # The BoundsError crux: a thinned leaf carries an extra `:thin`
     # parameter appended after its native params, but `params(free_leaf(leaf))`
     # holds only the native values. A round-trip that re-pins or draws a
     # NATIVE parameter without supplying `:thin` must fall its `:thin` slot
@@ -822,34 +984,42 @@ end
     # `uncertain` with a spec on one native param and a Real pin on the other:
     # exercises the pinning `ntuple` fallback (the `:thin` slot reads the
     # extra value, not `tvals[3]`).
-    u = uncertain(th; shape = LogNormal(log(2.0), 0.2), scale = 1.5)
+    u = uncertain(th; alpha = LogNormal(log(2.0), 0.2), theta = 1.5)
     @test extra_leaf_params(u) == (thin = (value = 0.3, support = (0.0, 1.0)),)
-    tbl = params_table(compose((cases = u,)))
-    @test tbl.param == [:shape, :scale, :thin]
+    tbl = param_rows(compose((cases = u,)))
+    @test tbl.param == [:alpha, :theta, :thin]
     @test tbl.value[findfirst(==(:thin), tbl.param)] == 0.3
 
     # The marginal `rand` draws the spec'd native param and rebuilds the leaf,
     # keeping `:thin`: exercises `_uncertain_leaf`.
     tree = compose((cases = u,))
-    @test all(isfinite, values(rand(Xoshiro(1), tree)))
+    # (A thinned leaf is defective, so its draw can be `missing`; a unit factor
+    # keeps the tree draw finite while exercising the same rebuild.)
+    u1 = uncertain(
+        thin(Gamma(2.0, 1.0), 1.0);
+        alpha = LogNormal(log(2.0), 0.2),
+        theta = 1.5
+    )
+    @test all(isfinite, values(rand(Xoshiro(1), compose((cases = u1,)))))
 
     # `update` in merge mode (a distribution value) re-pins one native param
     # and makes another uncertain while `:thin` is untouched: exercises
     # `_merge_leaf`. The thin factor survives the fallback.
-    merged = update(tree, (cases = (shape = 3.0, scale = LogNormal(0.0, 1.0)),))
+    merged = update(tree, (cases = (alpha = 3.0, theta = LogNormal(0.0, 1.0)),))
     leaf = event(merged, :cases)
     @test extra_leaf_params(leaf) == (thin = (value = 0.3, support = (0.0, 1.0)),)
     @test ComposedDistributions.free_leaf(leaf) == Gamma(3.0, 1.5)
 
     # A strict-mode collapse supplying every coordinate (native + `:thin`)
     # also round-trips, updating the thin factor.
-    collapsed = update(tree, (cases = (shape = 2.0, scale = 1.0, thin = 0.7),))
+    collapsed = update(tree, (cases = (alpha = 2.0, theta = 1.0, thin = 0.7),))
     cleaf = event(collapsed, :cases)
     @test extra_leaf_params(cleaf) == (thin = (value = 0.7, support = (0.0, 1.0)),)
     @test get_dist(cleaf) == Gamma(2.0, 1.0)
 end
 
-@testitem "effective_intensity: Resolve scales by its declared branch probability (#106)" begin
+@testitem "effective_intensity: Resolve scales by its declared branch \
+probability" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -871,7 +1041,8 @@ end
     @test_throws ArgumentError effective_intensity(withnone, (:none,))
 end
 
-@testitem "effective_intensity: Compete scales by the hazard-derived winning probability (#106)" begin
+@testitem "effective_intensity: Compete scales by the hazard-derived \
+winning probability" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
     using Distributions: probs
@@ -888,7 +1059,8 @@ end
     @test effective_intensity(tree, (:death,)) < 0.5
 end
 
-@testitem "effective_intensity: Sequential/Parallel/Choose pass through with no discount (#106)" begin
+@testitem "effective_intensity: Sequential/Parallel/Choose pass through \
+with no discount" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -907,7 +1079,8 @@ end
     @test effective_intensity(ch, (:index,)) ≈ 0.4
 end
 
-@testitem "effective_intensity: nested tree multiplies reach down the path (#106)" begin
+@testitem "effective_intensity: nested tree multiplies reach down the \
+path" begin
     using ModifiedDistributions, Distributions
     using ComposedDistributions
 
@@ -927,4 +1100,195 @@ end
     @test_throws ArgumentError effective_intensity(
         tree, (:admit_outcome, :nope)
     )
+end
+
+@testitem "Modified extension: a time-thinned leaf inside a composed tree" begin
+    using ComposedDistributions: event
+    using Distributions
+    using ComposedDistributions
+    using ComposedDistributions: node_attributes, from_table, branch_logdensity
+    using ModifiedDistributions
+    using ModifiedDistributions: thin, affine, TimeThinned, get_dist, get_prob
+    using QuadGK
+    using ComposedDistributions: component_names
+
+    p(t) = 0.9 * exp(-0.1 * t)
+    inner = LogNormal(1.0, 0.5)
+    td = thin(inner, p)
+    @test td isa TimeThinned
+
+    # One peel reaches the free delay, and a rewrap rebuilds around a new one.
+    @test ComposedDistributions.inner_dist(td) === inner
+    @test ComposedDistributions.free_leaf(td) == inner
+    new_inner = LogNormal(1.5, 0.4)
+    rw = ComposedDistributions.rewrap_leaf(td, new_inner)
+    @test rw isa TimeThinned
+    @test get_dist(rw) == new_inner
+    @test get_prob(rw) === p
+    @test ComposedDistributions.extra_leaf_params(td) == (;)
+    @test ComposedDistributions.set_extra_leaf_params(td, (;)) === td
+
+    # The detection probability is fixed structure, carried through the table.
+    @test node_attributes(td) == (; prob = p)
+    @test from_table(TimeThinned, new_inner, node_attributes(td)) == rw
+    tree = compose((cases = td, delay = Gamma(2.0, 1.0)))
+    tbl = composed_to_table(tree)
+    @test compose(tbl) == tree
+    atree = compose((cases = affine(td; scale = 2.0),))
+    @test compose(composed_to_table(atree)) == atree
+
+    # A chain's observed total thins by a function through the chain and a
+    # Parallel's endpoints.
+    seq = Sequential(Gamma(2.0, 1.0), LogNormal(0.5, 0.4))
+    ts = thin(seq, p)
+    @test ts isa TimeThinned
+    @test occurrence_probability(ts) < 1
+    @test cdf(ts, 4.0) ≈ quadgk(t -> pdf(ts, t), 0, 4.0)[1] rtol = 1.0e-5
+    par = parallel(:a => Gamma(2.0, 1.0), :b => LogNormal(0.5, 0.4))
+    tp = thin(par, p)
+    @test all(n -> event(tp, n) isa TimeThinned, component_names(tp))
+
+    # A branch's model density carries the detection probability.
+    @test branch_logdensity(td, 2.0) ≈ log(p(2.0)) + logpdf(inner, 2.0)
+
+    # Its moments are integrals of the probability, so a chain with one has
+    # none.
+    @test_throws ArgumentError mean(Sequential(td, Gamma(3.0, 1.0)))
+    @test_throws ArgumentError var(Sequential(td, Gamma(3.0, 1.0)))
+    @test logpdf(Sequential(td, Gamma(3.0, 1.0)), [1.5, 2.0]) isa Real
+end
+
+@testitem "Modified extension: priors on a modifier's own parameters" begin
+    using Distributions
+    using ComposedDistributions: unflatten, flatten, flat_dimension,
+        reconstruct, uncertain, event, compose, free_leaf, extra_leaf_params,
+        leaf_param_names, composed_to_table
+    using ModifiedDistributions
+    using ModifiedDistributions: affine, thin, modify, gate, piecewise_effect,
+        Tilted, get_scale, get_shift, get_rate, get_effect, get_factor,
+        get_breaks, get_multipliers
+    using LogExpFunctions: logit
+
+    # The flat vector follows the leaf's parameter order, so each case reads
+    # the rebuilt leaf by accessor and checks the codec round trip.
+    function codec(leaf, values)
+        tree = compose((onset = leaf,))
+        nt = unflatten(tree, values)
+        @test flatten(tree, nt) == values
+        return event(reconstruct(tree, values), :onset)
+    end
+
+    # An affine layer: the scale and the shift take priors beside the delay.
+    aff = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
+    @test keys(extra_leaf_params(aff)) == (:scale, :shift)
+    @test extra_leaf_params(aff).scale.support == (0.0, Inf)
+    @test extra_leaf_params(aff).shift.support == (-Inf, Inf)
+    leaf = uncertain(
+        aff; alpha = LogNormal(log(2.0), 0.2), scale = LogNormal(log(2.0), 0.2),
+        shift = Normal(1.0, 0.5)
+    )
+    @test flat_dimension(compose((onset = leaf,))) == 3
+    rebuilt = codec(leaf, [3.0, 1.5, 0.5])
+    @test free_leaf(rebuilt) == Gamma(3.0, 1.0)
+    @test get_scale(rebuilt) == 1.5
+    @test get_shift(rebuilt) == 0.5
+
+    # A thin factor under a prior on `thin`, over an affine layer.
+    nest = thin(aff, 0.6)
+    @test keys(extra_leaf_params(nest)) == (:thin, :scale, :shift)
+    leaf = uncertain(nest; thin = Beta(2.0, 3.0), shift = Normal(1.0, 0.5))
+    rebuilt = codec(leaf, [0.3, 2.0])
+    @test get_factor(rebuilt) == 0.3
+    @test get_shift(ModifiedDistributions.get_dist(rebuilt)) == 2.0
+    @test get_scale(ModifiedDistributions.get_dist(rebuilt)) == 2.0
+
+    # Two thin layers are numbered from the outermost.
+    two = thin(thin(Gamma(2.0, 1.0), 0.5), 0.4)
+    @test keys(extra_leaf_params(two)) == (:thin_1, :thin_2)
+    leaf = uncertain(two; thin_1 = Beta(2.0, 3.0), thin_2 = Beta(3.0, 2.0))
+    rebuilt = codec(leaf, [0.2, 0.9])
+    @test get_factor(rebuilt) == 0.2
+    @test get_factor(ModifiedDistributions.get_dist(rebuilt)) == 0.9
+
+    # A tilt rate.
+    tilted = Tilted(Gamma(2.0, 1.0), 0.2)
+    @test keys(extra_leaf_params(tilted)) == (:rate,)
+    leaf = uncertain(tilted; rate = Normal(0.2, 0.1))
+    rebuilt = codec(leaf, [0.1])
+    @test get_rate(rebuilt) == 0.1
+    @test free_leaf(rebuilt) == Gamma(2.0, 1.0)
+
+    # A scalar hazard effect.
+    scalar = modify(Weibull(1.5, 2.0), 0.3)
+    @test keys(extra_leaf_params(scalar)) == (:effect,)
+    leaf = uncertain(scalar; effect = Normal(0.0, 0.5))
+    rebuilt = codec(leaf, [-0.2])
+    @test get_effect(rebuilt) == -0.2
+
+    # A per-bin effect: one parameter per bin, any of which can take a prior.
+    base = Binomial(4, 0.5)
+    perbin = modify(base, [0.1, 0.2, -0.1, 0.3, 0.0]; link = logit)
+    @test keys(extra_leaf_params(perbin)) ==
+        (:effect_1, :effect_2, :effect_3, :effect_4, :effect_5)
+    leaf = uncertain(perbin; effect_2 = Normal(0.0, 1.0), effect_5 = Normal(0.0, 1.0))
+    rebuilt = codec(leaf, [0.7, -0.4])
+    @test get_effect(rebuilt) == [0.1, 0.7, -0.1, 0.3, -0.4]
+
+    # A gate: the window takes priors, and the zero multipliers stay structure.
+    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    @test keys(extra_leaf_params(g)) == (:breaks_1, :breaks_2, :multiplier_1)
+    leaf = uncertain(g; breaks_1 = Uniform(0.5, 1.5), breaks_2 = Uniform(2.5, 3.5))
+    rebuilt = codec(leaf, [1.2, 3.1])
+    @test get_breaks(rebuilt) == [1.2, 3.1]
+    @test get_multipliers(rebuilt) == [0.0, 1.0, 0.0]
+
+    # A piecewise effect: every non-zero multiplier can take a prior.
+    pw = modify(
+        Weibull(1.5, 2.0),
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    )
+    @test keys(extra_leaf_params(pw)) ==
+        (:breaks_1, :breaks_2, :multiplier_1, :multiplier_2, :multiplier_3)
+    leaf = uncertain(pw; multiplier_2 = LogNormal(0.0, 0.3))
+    rebuilt = codec(leaf, [1.5])
+    @test get_multipliers(rebuilt) == [1.0, 1.5, 0.5]
+    @test get_breaks(rebuilt) == [1.0, 3.0]
+
+    # The parameter rows reach the table, with the support carried verbatim.
+    table = composed_to_table(compose((onset = uncertain(aff; shift = Normal(1.0, 0.5)),)))
+    @test :shift in table.param
+    @test :scale in table.param
+    @test leaf_param_names(aff) == (:alpha, :theta, :scale, :shift)
+end
+
+@testitem "Modified extension: priors on a piecewise thin" begin
+    using Distributions
+    using ComposedDistributions: unflatten, flatten, flat_dimension,
+        reconstruct, uncertain, event, compose, free_leaf, extra_leaf_params,
+        sequential
+    using ModifiedDistributions
+    using ModifiedDistributions: get_breaks, get_prob
+
+    d = thin(Gamma(2.0, 1.0), [1.0, 3.0], [0.2, 0.8, 0.5])
+    @test keys(extra_leaf_params(d)) ==
+        (:thin_breaks_1, :thin_breaks_2, :thin_prob_1, :thin_prob_2, :thin_prob_3)
+    @test extra_leaf_params(d).thin_prob_2.support == (0.0, 1.0)
+
+    leaf = uncertain(
+        d; thin_breaks_1 = Uniform(0.5, 1.5), thin_prob_2 = Beta(2.0, 2.0)
+    )
+    tree = compose((onset = leaf,))
+    @test flat_dimension(tree) == 2
+    nt = unflatten(tree, [1.2, 0.6])
+    @test flatten(tree, nt) == [1.2, 0.6]
+    rebuilt = event(reconstruct(tree, [1.2, 0.6]), :onset)
+    @test get_breaks(rebuilt) == [1.2, 3.0]
+    @test get_prob(rebuilt).probabilities == [0.2, 0.6, 0.5]
+    @test free_leaf(rebuilt) == Gamma(2.0, 1.0)
+
+    # A chain thinned by breaks and probabilities collapses to its observed total.
+    seq = sequential(:a => Gamma(2.0, 1.0), :b => Gamma(3.0, 1.0))
+    td = thin(seq, [4.0], [0.3, 0.9])
+    @test td isa ModifiedDistributions.TimeThinned
+    @test get_breaks(td) == [4.0]
 end

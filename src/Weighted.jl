@@ -96,29 +96,6 @@ end
 
 @doc "
 
-Return the distribution unweighted when the weight is `nothing`.
-
-This lets callers thread an optional weight through `weight(dist, w)` and pass
-`nothing` to mean \"no weight\": the distribution is returned unchanged.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-d = Normal(2.0, 1.0)
-weight(d, nothing) === d
-
-# output
-
-true
-```
-"
-function weight(dist, ::Nothing)
-    return dist
-end
-
-@doc "
-
 Create a product distribution of weighted distributions, each with a different
 weight.
 
@@ -157,44 +134,6 @@ end
 
 @doc "
 
-Create a product distribution of weighted distributions, where each
-distribution has its own weight.
-
-A `Product` distribution of `Weighted` distributions suitable for vectorised
-observations with different distributions.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-y_obs = [3.5, 4.2, 3.8]  # Observed values
-dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
-n_counts = [25, 10, 15]  # Counts for each observation
-weighted_dists = weight(dists, n_counts)
-length(weighted_dists)
-
-# output
-
-3
-```
-"
-function weight(
-        dists::AbstractVector,
-        weights::AbstractVector{<:Real}
-    )
-    length(dists) == length(weights) ||
-        throw(
-        ArgumentError(
-            "number of distributions must equal number of weights"
-        )
-    )
-    return product_distribution(
-        [Weighted(d, w) for (d, w) in zip(dists, weights)]
-    )
-end
-
-@doc "
-
 Create a weighted distribution with missing constructor weight.
 
 Useful for creating distributions where weights will be provided at observation
@@ -220,39 +159,6 @@ round(logpdf(weighted_dist, (value = 3.5, weight = 25)); digits = 4)
 "
 function weight(dist)
     return Weighted(dist, missing)
-end
-
-@doc "
-
-Create a product distribution of weighted distributions with missing constructor
-weights.
-
-Useful for creating distributions where weights will be provided at observation
-time. Each distribution uses `missing` as constructor weight, enabling
-observation weight to be used directly.
-
-# Examples
-```jldoctest
-using ModifiedDistributions, Distributions
-
-y_obs = [3.5, 4.2, 3.8]  # Observed values
-dists = [Normal(2.0, 0.5), Normal(2.5, 0.8), Normal(1.8, 0.6)]
-
-# Create weighted distributions with missing constructor weights
-weighted_dists = weight(dists)
-
-# Weights provided at observation time via joint observations
-round(logpdf(weighted_dists, (values = y_obs, weights = [25, 10, 15])); digits = 4)
-
-# output
-
--237.1359
-```
-"
-function weight(dists::AbstractVector)
-    return product_distribution(
-        [Weighted(d, missing) for d in dists]
-    )
 end
 
 # Distributions.jl interface - basic properties.
@@ -341,34 +247,59 @@ end
 
 # Product distribution logpdf methods.
 
-# Product logpdf computation over a vector of `Weighted` components.
-function _logpdf_product(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        values, obs_weights
-    )
-    logpdfs = _weighted_base_logpdfs(d.v, values)
-    constructor_weights = [wd.weight for wd in d.v]
+# A product of `Weighted` components. `product_distribution` returns a
+# `Product` when every component shares one value support and a
+# `ProductDistribution` when the supports are mixed (e.g. a continuous and a
+# discrete law, `product_distribution(weight.([Normal(), Poisson(2.0)]))`).
+# `ProductDistribution` is not public in Distributions, so it is qualified
+# rather than imported.
+const _WeightedProduct = Union{
+    Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
+    Distributions.ProductDistribution{1, 0, <:AbstractVector{<:Weighted}},
+}
+_weighted_components(d::Product) = d.v
+_weighted_components(d::Distributions.ProductDistribution) = d.dists
 
-    # Combine weights and compute final result.
-    final_weights = combine_weights(constructor_weights, obs_weights)
-    # Missing or zero weights return -Inf.
-    if any(ismissing, final_weights) || any(w -> w == 0, final_weights)
-        return -Inf
+# Product logpdf over a vector of `Weighted` components: the weighted sum of
+# the base logpdfs. A missing or zero combined weight gives a `-Inf` term,
+# seeded from that term's base logpdf so ForwardDiff Duals survive the branch.
+# Plain loops with no closures keep strict Enzyme (no runtime activity)
+# working: the constant values and weights never share a closure or
+# container with the active component laws.
+function _logpdf_product(d::_WeightedProduct, values, obs_weights)
+    components = _weighted_components(d)
+    lps = _batched_base_logpdfs(components, values)
+    acc = _weighted_term(components, values, lps, obs_weights, 1)
+    for i in 2:length(components)
+        acc += _weighted_term(components, values, lps, obs_weights, i)
     end
-    return sum(final_weights .* logpdfs)
+    return acc
 end
 
-# The unweighted base logpdfs of a vector of `Weighted` components at `values`.
-# A single vectorised `logpdf(dist, values)` call is taken only when every
-# component wraps the same distribution and that distribution provides a
-# specialised batched `logpdf` (`_has_batched_logpdf`); otherwise the
-# per-component loop is used. Both conditions are on the data (the wrapped
-# distribution's type and object identity), never on a sampled parameter value,
-# so the branch is AD-safe.
-function _weighted_base_logpdfs(components, values)
+function _weighted_term(components, values, lps, obs_weights, i)
+    wd = components[i]
+    lp = _base_logpdf(wd, values[i], lps, i)
+    w = combine_weights(wd.weight, _obs_weight(obs_weights, i))
+    (ismissing(w) || w == 0) && return oftype(float(lp), -Inf)
+    return w * lp
+end
+
+_base_logpdf(wd, v, ::Nothing, i) = logpdf(wd.dist, v)
+_base_logpdf(wd, v, lps, i) = lps[i]
+
+_obs_weight(::Missing, i) = missing
+_obs_weight(w::Real, i) = w
+_obs_weight(w::AbstractVector, i) = w[i]
+
+# The base logpdfs from one vectorised `logpdf(dist, values)` call, or
+# `nothing` to score each component in turn. The batched call is taken only
+# when every component wraps the same distribution and that distribution
+# provides a specialised batched `logpdf` (`_has_batched_logpdf`). Both
+# conditions are on the data (the wrapped distribution's type and object
+# identity), never on a sampled parameter value, so the branch is AD-safe.
+function _batched_base_logpdfs(components, values)
     shared = _shared_weighted_dist(components)
-    (shared === nothing || !_has_batched_logpdf(shared)) &&
-        return [logpdf(wd.dist, v) for (wd, v) in zip(components, values)]
+    (shared === nothing || !_has_batched_logpdf(shared)) && return nothing
     return logpdf(shared, collect(values))
 end
 
@@ -395,32 +326,30 @@ end
 
 @doc "
 
-Efficient vectorised log-probability computation for
-Product{<:ValueSupport, <:Weighted} with joint observations.
+Efficient vectorised log-probability computation for a product of
+[`Weighted`](@ref) components with joint observations.
+
+The product may be a `Product` (all components share one value support) or a
+`ProductDistribution` (mixed supports, e.g. `product_distribution(weight.([Normal(), Poisson(2.0)]))`).
 
 Handles joint observations and weight stacking.
 Expected format: `(values = [...], weights = [...])`.
 
 See also: [`logpdf`](@ref)
 "
-function logpdf(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        obs::NamedTuple{(:values, :weights)}
-    )
+function logpdf(d::_WeightedProduct, obs::NamedTuple{(:values, :weights)})
     return _logpdf_product(d, obs.values, obs.weights)
 end
 
 @doc "
 
-Efficient vectorised log-probability computation for
-Product{<:ValueSupport, <:Weighted} with vector observations.
+Efficient vectorised log-probability computation for a product of
+[`Weighted`](@ref) components (a `Product`, or a `ProductDistribution` when
+the supports are mixed) with vector observations.
 
 See also: [`logpdf`](@ref)
 "
-function logpdf(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
-        x::AbstractVector{<:Real}
-    )
+function logpdf(d::_WeightedProduct, x::AbstractVector{<:Real})
     return _logpdf_product(d, x, missing)  # No observation weights
 end
 
@@ -459,7 +388,8 @@ end
 
 @doc "
 
-Compute log-likelihood for Product{<:ValueSupport, <:Weighted} with joint
+Compute log-likelihood for a product of [`Weighted`](@ref) components (a
+`Product`, or a `ProductDistribution` when the supports are mixed) with joint
 observations.
 
 Handles joint observations as NamedTuple: `(values = [...], weights = [...])`.
@@ -467,7 +397,7 @@ Handles joint observations as NamedTuple: `(values = [...], weights = [...])`.
 See also: [`logpdf`](@ref)
 "
 function loglikelihood(
-        d::Product{<:ValueSupport, <:Weighted, <:AbstractVector{<:Weighted}},
+        d::_WeightedProduct,
         obs::NamedTuple{(:values, :weights)}
     )
     return logpdf(d, obs)
@@ -490,7 +420,7 @@ distribution).
 See also: [`logcdf`](@ref)
 "
 function cdf(d::Weighted, x::Real)
-    return cdf(get_dist(d), x)
+    return cdf_ad_safe(get_dist(d), x)
 end
 
 @doc "
@@ -501,7 +431,7 @@ distribution).
 See also: [`cdf`](@ref)
 "
 function logcdf(d::Weighted, x::Real)
-    return logcdf(get_dist(d), x)
+    return logcdf_ad_safe(get_dist(d), x)
 end
 
 @doc "
@@ -512,7 +442,7 @@ underlying distribution).
 See also: [`cdf`](@ref)
 "
 function ccdf(d::Weighted, x::Real)
-    return ccdf(get_dist(d), x)
+    return ccdf_ad_safe(get_dist(d), x)
 end
 
 @doc "
@@ -523,7 +453,7 @@ underlying distribution).
 See also: [`logcdf`](@ref)
 "
 function logccdf(d::Weighted, x::Real)
-    return logccdf(get_dist(d), x)
+    return logccdf_ad_safe(get_dist(d), x)
 end
 
 # Vector observations delegate the whole batch to the base distribution
@@ -543,6 +473,16 @@ See also: [`cdf`](@ref)
 "
 function quantile(d::Weighted, p::Real)
     return quantile(get_dist(d), p)
+end
+
+@doc "
+
+Compute the log-survival quantile (delegates to the underlying distribution).
+
+See also: [`cdf`](@ref), `invlogccdf`
+"
+function invlogccdf(d::Weighted, lp::Real)
+    return _invlogccdf(get_dist(d), lp)
 end
 
 @doc "
@@ -588,6 +528,26 @@ combinations:
 - `Vector, scalar → [combine_weights(w, scalar) for w in Vector]` (broadcast
   scalar)
 
+# Arguments
+- `constructor_weights`: the weight (or vector of weights) given to
+  [`weight`](@ref), or `missing`.
+- `obs_weight`: the weight supplied with the observation, or `missing`.
+
+# Examples
+```jldoctest
+using ModifiedDistributions
+
+(
+    ModifiedDistributions.combine_weights(2.0, 3.0),
+    ModifiedDistributions.combine_weights(2.0, missing),
+    ModifiedDistributions.combine_weights(missing, missing),
+    ModifiedDistributions.combine_weights([1.0, 2.0], 3.0),
+)
+
+# output
+
+(6.0, 2.0, missing, [3.0, 6.0])
+```
 "
 function combine_weights(::Missing, ::Missing)
     return missing
