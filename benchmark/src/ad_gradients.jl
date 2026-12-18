@@ -22,37 +22,51 @@ import DifferentiationInterfaceTest as DIT
 
 SUITE["AD gradients"] = BenchmarkGroup()
 
-# `ADFixtures.scenarios()` builds distributions with the current package
-# API. AirspeedVelocity stages these fixtures against both the PR and the
-# `main` baseline; when the baseline predates an API change, scenario
-# construction throws. Skip the AD suite there rather than aborting the
-# whole benchmark run, so the non-AD comparisons still report.
-ad_scenarios = try
-    ADFixtures.scenarios()
-catch err
-    @warn "Skipping AD gradient benchmarks: scenario construction failed" err
-    DIT.Scenario{:gradient, :out}[]
-end
+# Respect `BENCHMARK_GROUP` and `BENCHMARK_AD_BACKEND` before smoke-testing
+# backends: otherwise a non-AD cell (e.g. `Baseline`) or a single-backend cell
+# compiles and smoke-tests every AD stack (including Enzyme and Mooncake).
+const _SELECTED_GROUP = get(ENV, "BENCHMARK_GROUP", "")
+const _SELECTED_BACKEND = get(ENV, "BENCHMARK_AD_BACKEND", "")
 
-for scen in ad_scenarios
-    SUITE["AD gradients"][scen.name] = BenchmarkGroup()
-    for entry in ADFixtures.backends()
-        grad_ok = try
-            g = DifferentiationInterface.gradient(
-                scen.f, entry.backend, scen.x, scen.contexts...
+if isempty(_SELECTED_GROUP) || _SELECTED_GROUP == "AD gradients"
+    # `ADFixtures.scenarios()` builds distributions with the current package
+    # API. AirspeedVelocity stages these fixtures against both the PR and the
+    # `main` baseline; when the baseline predates an API change, scenario
+    # construction throws. Skip the AD suite there rather than aborting the
+    # whole benchmark run, so the non-AD comparisons still report.
+    ad_scenarios = try
+        ADFixtures.scenarios()
+    catch err
+        @warn "Skipping AD gradient benchmarks: scenario construction failed" err
+        DIT.Scenario{:gradient, :out}[]
+    end
+
+    ad_backends = [
+        entry for entry in ADFixtures.backends() if
+            isempty(_SELECTED_BACKEND) || entry.name == _SELECTED_BACKEND
+    ]
+
+    for scen in ad_scenarios
+        SUITE["AD gradients"][scen.name] = BenchmarkGroup()
+        for entry in ad_backends
+            grad_ok = try
+                g = DifferentiationInterface.gradient(
+                    scen.f, entry.backend, scen.x, scen.contexts...
+                )
+                g isa AbstractVector && all(isfinite, g)
+            catch
+                false
+            end
+            grad_ok || continue
+
+            f = scen.f
+            backend = entry.backend
+            x = scen.x
+            contexts = scen.contexts
+            SUITE["AD gradients"][scen.name][entry.name] =
+                @benchmarkable DifferentiationInterface.gradient(
+                $f, $backend, $x, $contexts...
             )
-            g isa AbstractVector && all(isfinite, g)
-        catch
-            false
         end
-        grad_ok || continue
-
-        f = scen.f
-        backend = entry.backend
-        x = scen.x
-        contexts = scen.contexts
-        SUITE["AD gradients"][scen.name][entry.name] = @benchmarkable DifferentiationInterface.gradient(
-            $f, $backend, $x, $contexts...
-        )
     end
 end

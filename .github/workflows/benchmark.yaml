@@ -1,4 +1,5 @@
 # MANAGED by EpiAwarePackageTools.scaffold — do not edit by hand.
+# EPIAWARE_MANAGED_OVERRIDE: pin Julia 1.12 to avoid Julia 1.13 LLVM ADCEPass Enzyme segfault
 name: Benchmark
 
 # Benchmarks the evaluation AND AD gradient suites against `main` and posts a
@@ -54,7 +55,7 @@ permissions:
 # `benchmark_julia_version` and `benchmark_threads` scaffold options. One
 # version is enough for timings, so there is no version matrix.
 env:
-  BENCHMARK_JULIA_VERSION: '1'
+  BENCHMARK_JULIA_VERSION: '1.12'
   JULIA_NUM_THREADS: '1'
   # Rounds of base and pull request, set with `benchmark_rounds`.
   BENCHMARK_ROUNDS: 2
@@ -235,8 +236,13 @@ jobs:
               order="pr main"
             fi
             for rev in $order; do
+              # A base that failed in this cell is not run again.
+              if [ -e "rounds/main-failed-${{ matrix.slug }}" ] &&
+                  [ "$rev" = main ]; then
+                continue
+              fi
               echo "::group::round $round, $rev"
-              (cd "$RUNNER_TEMP/rev/$rev" &&
+              if ! (cd "$RUNNER_TEMP/rev/$rev" &&
                 julia --project=benchmark -e '
                   using BenchmarkTools
                   include("benchmark/benchmarks.jl")
@@ -259,6 +265,16 @@ jobs:
                   results = run(suite; verbose = true, seconds = 1)
                   BenchmarkTools.save(ARGS[1], results)' \
                   "$GITHUB_WORKSPACE/rounds/$rev-${{ matrix.slug }}-$round.json")
+              then
+                echo "::endgroup::"
+                # Only the base is tolerated: its failure is not this pull
+                # request's. The comment then shows the head alone.
+                [ "$rev" = main ] || exit 1
+                echo "::warning::The base revision failed to run for ${{ matrix.slug }}; its results are head-only."
+                rm -f rounds/main-${{ matrix.slug }}-*.json
+                touch "rounds/main-failed-${{ matrix.slug }}"
+                continue
+              fi
               echo "::endgroup::"
             done
           done
