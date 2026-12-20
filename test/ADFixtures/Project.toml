@@ -23,7 +23,7 @@ SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a9b80cad31f04fcf2cf154e4e4733799dd3ce23a"}  # pragma: allowlist secret
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "36cb2d21755426a0ce0d78cc03fd6e161f3ec8b8"}  # pragma: allowlist secret
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "440145395f5eaf46718ee23eeeda31156e12a286"}  # pragma: allowlist secret
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "652a6f7089f8a7c381a0bb087253357bd3257357"}  # pragma: allowlist secret
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "61cf8bcc24c8f2976deeb84c184547ef9ef901bd"}  # pragma: allowlist secret
