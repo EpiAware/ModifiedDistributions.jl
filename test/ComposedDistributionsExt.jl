@@ -131,6 +131,7 @@ end
     using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Parallel
     using ComposedDistributions: component_names
 
     # A Parallel has several INDEPENDENT endpoints and no single observed
@@ -187,6 +188,7 @@ end
     using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Parallel
     using ComposedDistributions: component_names
 
     # A branch may itself be a nested Sequential (collapsed to its observed
@@ -288,11 +290,11 @@ end
     th = thin(inner, 0.3)
     mod = modify(inner, 0.5)
 
-    # inner_dist peels exactly one modifier layer.
-    @test ComposedDistributions.inner_dist(aff) === inner
-    @test ComposedDistributions.inner_dist(wt) === inner
-    @test ComposedDistributions.inner_dist(th) === inner
-    @test ComposedDistributions.inner_dist(mod) === inner
+    # get_dist peels exactly one modifier layer.
+    @test get_dist(aff) === inner
+    @test get_dist(wt) === inner
+    @test get_dist(th) === inner
+    @test get_dist(mod) === inner
 
     # free_leaf reaches the inner free delay through each modifier.
     @test ComposedDistributions.free_leaf(aff) == inner
@@ -716,6 +718,7 @@ end
 @testitem "Modified extension: Affine moments honour scale/shift" begin
     using Distributions, Statistics, Random
     using ComposedDistributions
+    using ComposedDistributions: Sequential
     using ModifiedDistributions: affine, weight, thin
 
     # A chain with an affine step: the overall mean/var must honour the affine
@@ -802,6 +805,7 @@ end
     using ComposedDistributions: pool
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Pool
     using ModifiedDistributions: modify
 
     # A pool spec attached to an uncertain inner delay, under a hazard
@@ -817,6 +821,7 @@ end
 @testitem "Modified extension: Modified leaf moment is not analytic" begin
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Sequential
     using ModifiedDistributions: modify
 
     md = modify(LogNormal(0.5, 0.4), -log(2.0); link = log)
@@ -838,6 +843,7 @@ end
 @testitem "Modified extension: observed_distribution keeps an affine chain step" begin
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Sequential
     using ConvolvedDistributions: convolved
     using ModifiedDistributions: affine
 
@@ -929,6 +935,7 @@ end
 @testitem "Modified extension: modified leaves propagate to observed_distribution" begin
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Sequential
     using ConvolvedDistributions: convolved, Convolved
     using ModifiedDistributions: affine, weight, thin
 
@@ -1106,6 +1113,7 @@ end
     using ComposedDistributions: event
     using Distributions
     using ComposedDistributions
+    using ComposedDistributions: Sequential
     using ComposedDistributions: node_attributes, from_table, branch_logdensity
     using ModifiedDistributions
     using ModifiedDistributions: thin, affine, TimeThinned, get_dist, get_prob
@@ -1118,7 +1126,7 @@ end
     @test td isa TimeThinned
 
     # One peel reaches the free delay, and a rewrap rebuilds around a new one.
-    @test ComposedDistributions.inner_dist(td) === inner
+    @test get_dist(td) === inner
     @test ComposedDistributions.free_leaf(td) == inner
     new_inner = LogNormal(1.5, 0.4)
     rw = ComposedDistributions.rewrap_leaf(td, new_inner)

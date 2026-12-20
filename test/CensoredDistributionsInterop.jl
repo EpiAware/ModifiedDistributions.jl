@@ -176,7 +176,6 @@ end
     @test get_dist(p) == pref
     @test logpdf(p, 3.0) ≈ 2.0 * logpdf(pref, 3.0)
     @test cdf(p, 3.0) == cdf(pref, 3.0)
-    @test logpdf(primary_censored(w; primary_event = u), 3.0) ≈ logpdf(p, 3.0)
 
     # Interval censoring, regular and arbitrary intervals.
     q = interval_censored(w, 1.0)
@@ -189,8 +188,8 @@ end
     @test logpdf(b, 1.0) ≈ 2.0 * logpdf(bref, 1.0)
 
     # Double interval censoring.
-    dd = double_interval_censored(w; primary_event = u, interval = 1.0)
-    ddref = double_interval_censored(g; primary_event = u, interval = 1.0)
+    dd = double_interval_censored(w, u; interval = 1.0)
+    ddref = double_interval_censored(g, u; interval = 1.0)
     @test dd isa Weighted
     @test logpdf(dd, 2.0) ≈ 2.0 * logpdf(ddref, 2.0)
 

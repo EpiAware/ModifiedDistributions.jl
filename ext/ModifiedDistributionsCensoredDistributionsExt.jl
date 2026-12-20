@@ -34,9 +34,6 @@ _reweight(d::Weighted, inner) = Weighted(inner, get_weight(d))
 function primary_censored(d::Weighted, primary_event; kwargs...)
     return _reweight(d, primary_censored(get_dist(d), primary_event; kwargs...))
 end
-function primary_censored(d::Weighted; kwargs...)
-    return _reweight(d, primary_censored(get_dist(d); kwargs...))
-end
 
 function interval_censored(d::Weighted, interval::Real)
     return _reweight(d, interval_censored(get_dist(d), interval))
@@ -45,8 +42,10 @@ function interval_censored(d::Weighted, boundaries::AbstractVector{<:Real})
     return _reweight(d, interval_censored(get_dist(d), boundaries))
 end
 
-function double_interval_censored(d::Weighted; kwargs...)
-    return _reweight(d, double_interval_censored(get_dist(d); kwargs...))
+function double_interval_censored(d::Weighted, primary_event; kwargs...)
+    return _reweight(
+        d, double_interval_censored(get_dist(d), primary_event; kwargs...)
+    )
 end
 
 end

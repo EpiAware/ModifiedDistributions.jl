@@ -20,7 +20,7 @@
 #    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
 #    forward op, hazard effect)
 #    is fixed structure, not a free parameter, so it is a leaf-wrapper layer:
-#    one `inner_dist` peel gives `free_leaf`, `uncertain_specs`,
+#    one `get_dist` peel gives `free_leaf`, `uncertain_specs`,
 #    `extra_leaf_params` and `shared_tag` forwarding for free, `rewrap_leaf`
 #    rebuilds the modifier around a new inner delay, and `node_attributes` /
 #    `from_table` carry the fixed structure through the `composed_to_table`
@@ -36,7 +36,7 @@
 # Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is
 # ComposedDistributions (`Sequential` / `Parallel`). For direction 2, function
-# owner is ComposedDistributions (`inner_dist`/`rewrap_leaf`/
+# owner is ComposedDistributions (`rewrap_leaf`/
 # `extra_leaf_params`/`set_extra_leaf_params`/`node_attributes`/`from_table`/
 # `leaf_mean`/`leaf_var`/`instantiate`/`has_varying`), and `get_dist` is
 # ConvolvedDistributions'. Either way the extension depends on both packages'
@@ -61,7 +61,7 @@ using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
     TimeThinned, Tilted, ThinOp, PiecewiseEffect, PiecewiseProbability,
     get_prob, get_scale,
     get_shift, get_weight, get_effect, get_link, get_op, get_factor, get_rate
-import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
+import ComposedDistributions: rewrap_leaf, extra_leaf_params,
     branch_logdensity,
     set_extra_leaf_params, node_attributes, from_table,
     leaf_mean, leaf_var, instantiate, has_varying
@@ -173,15 +173,13 @@ end
 
 # === Direction 2: a modified leaf inside a composed tree =====================
 
-# Every modifier is a single wrapper layer around its inner distribution. This
-# one peel is all the read-through hooks (`free_leaf`, `uncertain_specs`,
-# `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
-# need.
+# Every modifier is a single wrapper layer around its inner distribution.
+# ComposedDistributions peels it through `get_dist`, which is all the
+# read-through hooks (`free_leaf`, `uncertain_specs`, `extra_leaf_params`,
+# `shared_tag`) and `composed_to_table`'s per-layer rows need.
 const _ModifierLeaf = Union{
     Affine, Weighted, Transformed, Modified, TimeThinned, Tilted,
 }
-
-inner_dist(d::_ModifierLeaf) = get_dist(d)
 
 # --- rewrap_leaf: rebuild the modifier around a new inner delay --------------
 
