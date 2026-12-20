@@ -184,8 +184,8 @@ function _apply_hazard_link(
     )
     length(pmf) == length(effects) || throw(
         DimensionMismatch(
-            "effects must have one entry per delay; got $(length(effects)) for " *
-                "a PMF of length $(length(pmf))"
+            "effects must have one entry per delay; " *
+                "got $(length(effects)) for a PMF of length $(length(pmf))"
         )
     )
     h = delay_hazard(pmf)

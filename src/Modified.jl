@@ -216,7 +216,7 @@ function _as_hazard_link(l)
     )
 end
 
-@doc "
+@doc raw"""
 
 A piecewise-constant proportional-hazards multiplier, for [`modify`](@ref)
 under the log link.
@@ -254,7 +254,7 @@ ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.
 # See also
 - [`modify`](@ref): the verb `piecewise_effect` is an `effect` argument to.
 - [`gate`](@ref): the finite-window special case (a defective law).
-"
+"""
 struct PiecewiseEffect{
         TB <: AbstractVector{<:Real},
         TM <: AbstractVector{<:Real},
@@ -407,8 +407,9 @@ struct Modified{
         S === Continuous || S === Discrete || throw(
             ArgumentError(
                 "`modify` requires a base distribution with concrete " *
-                    "`Continuous` or `Discrete` `value_support` (got `$S` for " *
-                    "`$(D)`). For censored or discretised distributions whose " *
+                    "`Continuous` or `Discrete` `value_support` " *
+                    "(got `$S` for `$(D)`). " *
+                    "For censored or discretised distributions whose " *
                     "`value_support` is abstract (e.g. `IntervalCensored`), " *
                     "apply `modify` before interval censoring."
             )
@@ -446,8 +447,9 @@ struct Modified{
         elseif !(effect isa Real || effect isa Function)
             throw(
                 ArgumentError(
-                    "a continuous base distribution needs a scalar `Real` effect " *
-                        "or a callable `effect(t)`; got effect::$(typeof(effect))"
+                    "a continuous base distribution needs a scalar `Real` " *
+                        "effect or a callable `effect(t)`; " *
+                        "got effect::$(typeof(effect))"
                 )
             )
         elseif L === typeof(IdentityLink) && effect isa Real
@@ -559,7 +561,7 @@ function modify(dist, effect; link = log)
     return Modified(dist, effect, _as_hazard_link(link))
 end
 
-@doc "
+@doc raw"""
 
 Gate a distribution to a finite window: the event can only occur in
 `[opens, closes]`, and never occurs outside it.
@@ -593,7 +595,7 @@ g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
 # See also
 - [`piecewise_effect`](@ref): the general piecewise-constant multiplier.
 - [`occurrence_probability`](@ref), [`is_defective`](@ref): query the residual mass.
-"
+"""
 function gate(dist, opens::Real, closes::Real)
     opens < closes ||
         throw(
@@ -743,7 +745,8 @@ _safe_partype(d) = float(typeof(minimum(d)))
 
 function _base_hazard(dist, u)
     logS = logccdf_ad_safe(dist, u)
-    if !isfinite(logS) && _safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
+    float_input = _safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
+    if !isfinite(logS) && float_input
         # Guard deep-tail underflow when `logccdf_ad_safe` hits -Inf before
         # `Distributions.logccdf` does (a general fallback for leaves whose
         # AD-safe survival underflows early).
@@ -906,7 +909,8 @@ function _scan_crossings(f, lo::Real, hi::Real; n::Int = _HAZARD_SCAN)
             b = cur_u
             for _ in 1:60
                 mid = (a + b) / 2
-                (primal(f(a)) < 0) == (primal(f(mid)) < 0) ? (a = mid) : (b = mid)
+                same_sign = (primal(f(a)) < 0) == (primal(f(mid)) < 0)
+                same_sign ? (a = mid) : (b = mid)
             end
             push!(knots, (a + b) / 2)
         end
@@ -976,7 +980,8 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         b > a || continue
         # A panel is active when its interior hazard clears the clamp level.
         if _base_hazard(d.dist, (a + b) / 2) >= c
-            H += (logccdf_ad_safe(d.dist, a) - logccdf_ad_safe(d.dist, b)) + β * (b - a)
+            H += (logccdf_ad_safe(d.dist, a) - logccdf_ad_safe(d.dist, b)) +
+                β * (b - a)
         end
     end
     return H

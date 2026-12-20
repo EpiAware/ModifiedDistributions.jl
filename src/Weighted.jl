@@ -94,7 +94,7 @@ function weight(dist, w::Real)
     return Weighted(dist, w)
 end
 
-@doc "
+@doc raw"""
 
 Create a product distribution of weighted distributions, each with a different
 weight.
@@ -127,7 +127,7 @@ true
 
 # See also
 - [`Weighted`](@ref): The underlying weighted distribution type
-"
+"""
 function weight(dist, weights::AbstractVector{<:Real})
     return product_distribution([Weighted(dist, w) for w in weights])
 end
@@ -324,7 +324,7 @@ function _shared_weighted_dist(components)
     return first_dist
 end
 
-@doc "
+@doc raw"""
 
 Efficient vectorised log-probability computation for a product of
 [`Weighted`](@ref) components with joint observations.
@@ -336,7 +336,7 @@ Handles joint observations and weight stacking.
 Expected format: `(values = [...], weights = [...])`.
 
 See also: [`logpdf`](@ref)
-"
+"""
 function logpdf(d::_WeightedProduct, obs::NamedTuple{(:values, :weights)})
     return _logpdf_product(d, obs.values, obs.weights)
 end

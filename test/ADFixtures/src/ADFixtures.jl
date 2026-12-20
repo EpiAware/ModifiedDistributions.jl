@@ -1,6 +1,6 @@
 # PACKAGE-OWNED — the AD-fixture registry implementing the EpiAwarePackageTools
-# `ADRegistry` contract: scenarios (each with a ForwardDiff reference), a backend
-# list, and broken/skip bookkeeping. The shared harness (driven from
+# `ADRegistry` contract: scenarios (each with a ForwardDiff reference), a
+# backend list, and broken/skip bookkeeping. The shared harness (driven from
 # `test/ad/setup.jl`) consumes these. The scenarios are the package's modifier
 # log densities (`affine`, `weight`, `modify`, `thin`/`cumulative` and nested
 # stacks of them); the reference gradient is ForwardDiff.
@@ -13,9 +13,9 @@ __precompile__(false)
 
 using ModifiedDistributions
 import Distributions
-using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma, LogNormal,
-    Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf, logcdf, logpdf,
-    pdf, quantile
+using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma,
+    LogNormal, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf,
+    logcdf, logpdf, pdf, quantile
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -116,7 +116,7 @@ function _sum_records(f, θ, cols...)
     return acc
 end
 
-"""
+@doc raw"""
     scenarios(; with_reference = false, category = :marginal)
 
 The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
@@ -161,9 +161,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # Affine transform. The change-of-variables logpdf is
     # `logpdf(inner, (y - shift) / scale) - log(scale)`, so the gradient flows
-    # through the inner delay params (θ[1], θ[2]) AND the affine scale (θ[3]) and
-    # shift (θ[4]). Distributions are written as literals rather than captured
-    # `Type`s so Enzyme forward differentiates cleanly.
+    # through the inner delay params (θ[1], θ[2]) AND the affine scale (θ[3])
+    # and shift (θ[4]). Distributions are written as literals rather than
+    # captured `Type`s so Enzyme forward differentiates cleanly.
     obs_aff = [2.0, 3.5, 5.0, 7.0]
     _push!(
         "Affine LogNormal scale+shift logpdf",
@@ -308,7 +308,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # and negative callable effect: exercises numeric quadrature with
     # differentiated base parameters under clamping across all backends.
     _push!(
-        "Modified numeric quadrature clamped additive LogNormal base and effect logpdf",
+        "Modified numeric quadrature clamped additive LogNormal base " *
+            "and effect logpdf",
         (
             θ,
             obs
@@ -334,8 +335,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [4.5], (Constant(base_quad),)
     )
     _push!(
-        "Modified numeric quadrature clamped additive Uniform lower-bound logccdf",
-        θ -> logccdf(modify(Uniform(θ[1], 5.0), _ -> -0.3; link = identity), 2.5),
+        "Modified numeric quadrature clamped additive Uniform " *
+            "lower-bound logccdf",
+        θ -> logccdf(
+            modify(Uniform(θ[1], 5.0), _ -> -0.3; link = identity), 2.5
+        ),
         [0.5], ()
     )
 
@@ -714,7 +718,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # The modifier parameters a fit estimates, set through the leaf-protocol
-    # setter the codec uses: the gradient reaches each value through the rebuild.
+    # setter the codec uses: the gradient reaches each value through the
+    # rebuild.
     _push!(
         "Extras affine scale and shift logpdf",
         (θ, x_eval) -> logpdf(
@@ -739,7 +744,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "Extras tilt rate cdf",
         (θ, x_eval) -> cdf(
             set_extra_leaf_params(
-                ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2), (rate = θ[1],)
+                ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2),
+                (rate = θ[1],)
             ), x_eval
         ),
         [0.1], (Constant(2.2),)
@@ -1184,7 +1190,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     return out
 end
 
-"""
+@doc raw"""
     backends()
 
 The AD backends to test, as `(; name, backend)` named tuples. The names match

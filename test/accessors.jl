@@ -60,7 +60,8 @@ end
     @inferred ModifiedDistributions.get_factor(cumulative(td))
 
     cd = cumulative(Gamma(2.0, 1.0))
-    @test ModifiedDistributions.get_op(cd) isa ModifiedDistributions.CumulativeOp
+    cop = ModifiedDistributions.get_op(cd)
+    @test cop isa ModifiedDistributions.CumulativeOp
 
     # The generic escape hatch carries its callable op verbatim.
     f = s -> 2.0 .* s

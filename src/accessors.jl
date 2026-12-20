@@ -206,7 +206,7 @@ ModifiedDistributions.get_multipliers(d)
 "
 get_multipliers(d::Modified{<:Any, <:PiecewiseEffect}) = d.effect.multipliers
 
-@doc "
+@doc raw"""
 
 Rebuild a [`Modified`](@ref) distribution with a new effect.
 
@@ -239,7 +239,7 @@ ModifiedDistributions.get_breaks(d2)
 
 # See also
 - [`get_effect`](@ref), [`get_breaks`](@ref), [`get_multipliers`](@ref): read the effect.
-"
+"""
 with_effect(d::Modified, effect) = modify(d.dist, effect; link = d.link)
 
 @doc "
@@ -307,7 +307,7 @@ true
 "
 get_op(d::Transformed) = d.op
 
-@doc "
+@doc raw"""
 
 Return the thin factor of a [`Transformed`](@ref) distribution whose outermost
 layer is a [`thin`](@ref), and `nothing` when it is not.
@@ -334,7 +334,7 @@ d = thin(LogNormal(1.5, 0.5), 0.3)
 # See also
 - [`thin_factors`](@ref): the thin factors of every layer, outermost first.
 - [`get_op`](@ref): the forward op of a [`Transformed`](@ref).
-"
+"""
 get_factor(d::Transformed{<:Any, <:ThinOp}) = d.op.factor
 get_factor(::Transformed) = nothing
 
@@ -366,7 +366,7 @@ ModifiedDistributions.get_prob(d)(3.0)
 "
 get_prob(d::TimeThinned) = d.prob
 
-@doc "
+@doc raw"""
 
 Return the tilt rate of a [`Tilted`](@ref) distribution.
 
@@ -386,5 +386,5 @@ ModifiedDistributions.get_rate(ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2
 
 # See also
 - [`tilt`](@ref): build the tilted distribution.
-"
+"""
 get_rate(d::Tilted) = d.rate

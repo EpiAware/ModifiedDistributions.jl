@@ -102,7 +102,7 @@ stretched = affine(total; scale = 2.0)
 #
 # A forward op such as [`cumulative`](@ref) carries metadata for downstream
 # count series without altering the delay density.
-# [`thin`](@ref) does change it: a thinned stage is defective, so when it sits
+# The [`thin`](@ref) modifier does change it: a thinned stage is defective, so when it sits
 # inside `convolved` the fused total is defective too, and its CDF is the
 # unwrapped delay's CDF times the thinning probability.
 

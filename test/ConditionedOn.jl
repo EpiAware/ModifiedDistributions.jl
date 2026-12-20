@@ -33,7 +33,8 @@ end
 
     # A function of the base moves with its parameters; a number does not.
     f = conditioned_on(Normal(0.5, 1.0), x -> x > 1.0; prob = b -> ccdf(b, 1.0))
-    @test logpdf(f, 1.5) ≈ logpdf(Normal(0.5, 1.0), 1.5) - log(ccdf(Normal(0.5, 1.0), 1.0))
+    fbase = Normal(0.5, 1.0)
+    @test logpdf(f, 1.5) ≈ logpdf(fbase, 1.5) - log(ccdf(fbase, 1.0))
 end
 
 @testitem "conditioned_on refuses what it cannot know" begin

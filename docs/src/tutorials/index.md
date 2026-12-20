@@ -1,6 +1,5 @@
 # [Getting started](@id getting-started)
 
-Welcome to the `ModifiedDistributions` documentation.
 This page is the quickstart: what the package is for, how to install it, and a tour of each modifier.
 
 `ModifiedDistributions` provides modifiers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions.
@@ -34,7 +33,7 @@ pipeline
 
 Each stage compounds the three-day survival.
 Halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission).
-`thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
+Thinning then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
 
 ```@example quickstart
 (baseline_survival = ccdf(admission, 3.0),
@@ -91,8 +90,8 @@ Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) 
 ## Forward-series transforms
 
 [`thin`](@ref) and [`cumulative`](@ref) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence.
-`cumulative` is transparent to every distribution method.
-`thin` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
+The `cumulative` transform is transparent to every distribution method.
+The `thin` transform makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```@example quickstart
 td = thin(Gamma(2.0, 1.0), 0.3)
@@ -161,7 +160,10 @@ Downstream packages can extend `get_dist` for their own wrappers to join the sam
 
 ## Extensions
 
-Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) alongside this package activates an extension that lets the modifier verbs apply to a composed `Sequential` chain, modifying the one scalar quantity the chain observes (see the [Modifiers across composed chains](@ref composed-chains) tutorial for why there is exactly one observed scalar):
+Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) alongside this package activates an extension that lets the modifier verbs apply to a composed `Sequential` chain.
+The modifier then changes the one scalar quantity the chain observes.
+The [Modifiers across composed chains](@ref composed-chains) tutorial explains why there is exactly one observed scalar.
+For example:
 
 ```julia
 using ModifiedDistributions, ComposedDistributions, Distributions

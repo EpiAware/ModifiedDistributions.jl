@@ -37,7 +37,11 @@ if isempty(_SELECTED_GROUP) || _SELECTED_GROUP == "AD gradients"
     ad_scenarios = try
         ADFixtures.scenarios()
     catch err
-        @warn "Skipping AD gradient benchmarks: scenario construction failed" err
+        @warn(
+            "Skipping AD gradient benchmarks: " *
+                "scenario construction failed",
+            err
+        )
         DIT.Scenario{:gradient, :out}[]
     end
 

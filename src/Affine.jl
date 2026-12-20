@@ -286,7 +286,9 @@ var(d::Affine) = d.scale^2 * var(d.dist)
 # Remaining summary statistics via the affine identities. These functions are
 # extended by qualified name (they are not imported at the top of the module).
 Distributions.std(d::Affine) = d.scale * Distributions.std(d.dist)
-Distributions.median(d::Affine) = d.scale * Distributions.median(d.dist) + d.shift
+function Distributions.median(d::Affine)
+    return d.scale * Distributions.median(d.dist) + d.shift
+end
 Distributions.mode(d::Affine) = d.scale * Distributions.mode(d.dist) + d.shift
 # Skewness and (excess) kurtosis are invariant under a positive affine map.
 Distributions.skewness(d::Affine) = Distributions.skewness(d.dist)

@@ -98,8 +98,8 @@ Outside a composed tree, `params(d)` lists the base parameters followed by a sca
 ## How do I condition a law on an event?
 
 `conditioned_on(d, pred; prob)` is the law of a draw of `d` given that `pred` holds of it.
-`rand` draws from `d` until `pred` is true, and gives up with an error after `max_tries` draws.
-`pred` receives exactly what `rand(d)` returns, so a composed law takes a function of its record of draws.
+Sampling with `rand` draws from `d` until `pred` is true, and gives up with an error after `max_tries` draws.
+The predicate `pred` receives exactly what `rand(d)` returns, so a composed law takes a function of its record of draws.
 
 The density needs the probability of the event.
 Give `prob` as a number, or as a function of the base law so that it moves with fitted parameters, for example `prob = b -> ccdf(b, 1.0)`.

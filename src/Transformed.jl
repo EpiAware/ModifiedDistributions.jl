@@ -14,8 +14,8 @@
 #
 # One node type, `Transformed`, carries an op. `thin` and `cumulative` are
 # specialised constructors over it with typed ops (so the factor stays
-# introspectable and validated); the generic `series_transform(d, f)` accepts any
-# callable `series -> series` as an escape hatch.
+# introspectable and validated); the generic `series_transform(d, f)` accepts
+# any callable `series -> series` as an escape hatch.
 
 # The ops.
 
@@ -80,7 +80,7 @@ struct Transformed{D, Op, S <: ValueSupport} <:
     end
 end
 
-@doc "
+@doc raw"""
 
 Map a distribution's convolved count series through a forward op.
 
@@ -109,7 +109,7 @@ true
 
 # See also
 - [`thin`](@ref), [`cumulative`](@ref): specialised forward transforms
-"
+"""
 series_transform(d, op) = Transformed(d, op)
 
 @doc "
@@ -233,7 +233,9 @@ for f in (
 end
 
 for f in (:pdf, :logpdf, :quantile)
-    @eval Distributions.$f(d::Transformed, x::Real) = Distributions.$f(d.dist, x)
+    @eval function Distributions.$f(d::Transformed, x::Real)
+        return Distributions.$f(d.dist, x)
+    end
 end
 Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
 # The cdf family goes through the AD-safe hooks so a wrapped Gamma (or any base
@@ -374,13 +376,13 @@ _declared_intensity(d) = _no_intensity_error()
 function _no_intensity_error()
     throw(
         ArgumentError(
-            "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-                "carrying a thin factor) has a declared factor"
+            "no declared intensity: only a `thin(d, p)` node " *
+                "(a `Transformed` carrying a thin factor) has a declared factor"
         )
     )
 end
 
-@doc "
+@doc raw"""
 
 Return the effective intensity of a declared factor within a composed tree.
 
@@ -420,7 +422,7 @@ effective_intensity(node, ())
 # See also
 - [`get_factor`](@ref): the plain declared factor (no tree context).
 - [`thin_factors`](@ref): the thin factors of every layer.
-"
+"""
 function effective_intensity(tree, path::Tuple)
     isempty(path) && return _declared_intensity(tree)
     throw(

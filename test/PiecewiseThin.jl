@@ -31,11 +31,13 @@ end
     using ModifiedDistributions, Distributions
 
     @test_throws ArgumentError thin(Exponential(2.0), [1.0, 2.0], [0.5, 0.5])
-    @test_throws ArgumentError thin(Exponential(2.0), [2.0, 1.0], [0.5, 0.5, 0.5])
-    @test_throws ArgumentError thin(Exponential(2.0), [1.0, 1.0], [0.5, 0.5, 0.5])
+    three = [0.5, 0.5, 0.5]
+    @test_throws ArgumentError thin(Exponential(2.0), [2.0, 1.0], three)
+    @test_throws ArgumentError thin(Exponential(2.0), [1.0, 1.0], three)
     @test_throws ArgumentError thin(Exponential(2.0), [1.0], [0.5, 1.5])
     @test_throws ArgumentError thin(Exponential(2.0), [1.0], [-0.1, 0.5])
-    @test_throws ArgumentError thin(DiscreteNonParametric([1, 2], [0.5, 0.5]), [1.5], [0.5, 0.5])
+    dnp = DiscreteNonParametric([1, 2], [0.5, 0.5])
+    @test_throws ArgumentError thin(dnp, [1.5], [0.5, 0.5])
 end
 
 @testitem "the piecewise thin has exact mass, cdf and ccdf" begin
@@ -50,7 +52,8 @@ end
         d = thin(base, breaks, probs)
         f = get_prob(d)
         numeric = TimeThinned(base, t -> f(t))
-        @test occurrence_probability(d) ≈ occurrence_probability(numeric) atol = 1.0e-6
+        numeric_mass = occurrence_probability(numeric)
+        @test occurrence_probability(d) ≈ numeric_mass atol = 1.0e-6
         for x in (0.3, 1.0, 1.7, 2.5, 4.0)
             @test cdf(d, x) ≈ cdf(numeric, x) atol = 1.0e-6
             @test ccdf(d, x) ≈ ccdf(numeric, x) atol = 1.0e-6

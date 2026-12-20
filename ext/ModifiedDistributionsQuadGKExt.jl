@@ -99,10 +99,11 @@ end
 # QuadGK subdivision, cached Kronrod nodes/weights, and primal boundary
 # hazards `(hm_p, hx_p)` are structural mesh data planned in `_quadgk_plan`
 # (held non-differentiable by the AD extensions). Summation over the resolved
-# segments runs in pure Julia outside `_quadgk_plan`, with branchless first-order
-# Leibniz boundary terms `(xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p` that
-# propagate `∂H*/∂x` and `∂H*/∂m` across forward and reverse AD without
-# evaluating `_mod_hazard` on active parameters at a singular boundary `m_p = 0`.
+# segments runs in pure Julia outside `_quadgk_plan`, with branchless
+# first-order Leibniz boundary terms `(xf_raw - xf_p) * hx_p - (m_raw - m_p) *
+# hm_p` that propagate `∂H*/∂x` and `∂H*/∂m` across forward and reverse AD
+# without evaluating `_mod_hazard` on active parameters at a singular boundary
+# `m_p = 0`.
 function _cumhazard(d::Modified, x::Real)
     m_raw = float(minimum(get_dist(d)))
     xf_raw = max(float(x), m_raw)

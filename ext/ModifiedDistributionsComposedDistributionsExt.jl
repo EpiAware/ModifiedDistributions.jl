@@ -103,7 +103,9 @@ function thin(
     return thin(observed_distribution(d), breaks, probabilities)
 end
 cumulative(d::Sequential) = cumulative(observed_distribution(d))
-series_transform(d::Sequential, op) = series_transform(observed_distribution(d), op)
+function series_transform(d::Sequential, op)
+    return series_transform(observed_distribution(d), op)
+end
 
 # A hazard modification of the chain's observed total.
 function modify(d::Sequential, effect::Real; link = log)
@@ -147,9 +149,9 @@ function weight(d::Parallel, ::AbstractVector{<:Real})
         ArgumentError(
             "per-observation weights (a weight vector) are not defined for a " *
                 "Parallel: each branch is an independent endpoint and vector " *
-                "weighting builds a multivariate Product per branch. Weight the " *
-                "branches individually, or collapse to a single observed endpoint " *
-                "first."
+                "weighting builds a multivariate Product per branch. " *
+                "Weight the branches individually, or collapse to a single " *
+                "observed endpoint first."
         )
     )
 end
@@ -164,7 +166,9 @@ function thin(
     return _map_branches(b -> thin(b, breaks, probabilities), d)
 end
 cumulative(d::Parallel) = _map_branches(cumulative, d)
-series_transform(d::Parallel, op) = _map_branches(b -> series_transform(b, op), d)
+function series_transform(d::Parallel, op)
+    return _map_branches(b -> series_transform(b, op), d)
+end
 
 # A hazard modification of each branch endpoint.
 function modify(d::Parallel, effect::Real; link = log)
@@ -407,10 +411,14 @@ end
 
 _effect_params(effect::Real) = [_extra(effect, (-Inf, Inf))]
 _effect_params(::Function) = Any[]
-_effect_params(effect::AbstractVector) = [_extra(v, (-Inf, Inf)) for v in effect]
+function _effect_params(effect::AbstractVector)
+    return [_extra(v, (-Inf, Inf)) for v in effect]
+end
 function _effect_params(effect::PiecewiseEffect)
     breaks = [_extra(b, (-Inf, Inf)) for b in effect.breaks]
-    multipliers = [_extra(m, (0.0, Inf)) for m in effect.multipliers if !iszero(m)]
+    multipliers = [
+        _extra(m, (0.0, Inf)) for m in effect.multipliers if !iszero(m)
+    ]
     return vcat(breaks, multipliers)
 end
 
@@ -456,7 +464,9 @@ function _with_own(::Transformed{<:Any, <:ThinOp}, inner, vals, ks)
     return Transformed(inner, ThinOp(vals[ks[1]]))
 end
 function _with_own(d::Modified, inner, vals, ks)
-    return modify(inner, _effect_with(get_effect(d), vals, ks); link = get_link(d))
+    return modify(
+        inner, _effect_with(get_effect(d), vals, ks); link = get_link(d)
+    )
 end
 _with_own(d::Weighted, inner, _, _) = Weighted(inner, get_weight(d))
 _with_own(d::Transformed, inner, _, _) = Transformed(inner, get_op(d))
@@ -562,7 +572,9 @@ function instantiate(d::Tilted, ctx::AbstractContext)
     return Tilted(instantiate(get_dist(d), ctx), get_rate(d))
 end
 function instantiate(d::Modified, ctx::AbstractContext)
-    return modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))
+    return modify(
+        instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d)
+    )
 end
 
 has_varying(d::_ModifierLeaf) = has_varying(get_dist(d))

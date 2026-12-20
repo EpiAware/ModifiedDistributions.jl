@@ -81,7 +81,8 @@ end
     closed = modify(base, β; link = identity)         # exact closed form
 
     for x in (2.0, 10.0, 50.0, 200.0, 500.0)
-        @test logccdf(numeric, x) ≈ logccdf(closed, x) rtol = 1.0e-4 atol = 1.0e-6
+        closed_logccdf = logccdf(closed, x)
+        @test logccdf(numeric, x) ≈ closed_logccdf rtol = 1.0e-4 atol = 1.0e-6
         @test cdf(numeric, x) ≈ cdf(closed, x) rtol = 1.0e-4 atol = 1.0e-8
     end
     # The plateau (defective mass) is well below one, not collapsed to zero.
