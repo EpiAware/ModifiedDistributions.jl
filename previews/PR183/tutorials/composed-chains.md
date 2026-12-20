@@ -44,7 +44,7 @@ event_names(chain)
 (:onset, :admit, :death)
 ```
 
-A downstream observation sees one quantity: the total elapsed time from origin to the terminal event, the convolution of the steps. `observed_distribution` lowers the chain to that univariate scalar (we show its type — printing the full object dumps its quadrature internals).
+A downstream observation sees one quantity: the total elapsed time from origin to the terminal event, the convolution of the steps. The function `observed_distribution` lowers the chain to that univariate scalar. We show only its type, because printing the full object dumps its quadrature internals.
 
 ```julia
 observed = observed_distribution(chain)
@@ -126,7 +126,7 @@ draw(
 )
 ```
 
-![](lspsroj.png){width=600px height=350px}
+![](izpymvm.png){width=600px height=350px}
 
 [`thin`](/lib/public#ModifiedDistributions.thin) attaches a forward-series op to the chain's observed total and makes it defective, exactly as it does for a plain distribution: the total holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed below show.
 
@@ -158,7 +158,7 @@ wd_obs = weight(chain)
 
 ## How the two packages fit together
 
-The extension in this package handles the forward direction: a modifier applied to a whole chain modifies the scalar the chain observes. The reverse direction — modifier leaves sitting inside a composed tree (`inner_dist` / `rewrap_leaf`, the table hooks and shared tags) — is handled by this package's extension too, so a chain built from already modified steps composes correctly. The split follows package ownership: this package owns the modifier verbs, ComposedDistributions owns the chain types, and each extension lives with the package that depends on both, so neither commits type piracy. A `Parallel` has several independent endpoints and so no single observed scalar, so the modifier verbs are not defined for it.
+The extension in this package handles the forward direction: a modifier applied to a whole chain modifies the scalar the chain observes. The reverse direction — modifier leaves sitting inside a composed tree (the `get_dist` peel, `rewrap_leaf`, the table hooks and shared tags) — is handled by this package's extension too, so a chain built from already modified steps composes correctly. The split follows package ownership: this package owns the modifier verbs, ComposedDistributions owns the chain types, and each extension lives with the package that depends on both, so neither commits type piracy. A `Parallel` has several independent endpoints and so no single observed scalar, so the modifier verbs are not defined for it.
 
 ## Summary
 - `observed_distribution` collapses a `Sequential` chain to the univariate total it observes.

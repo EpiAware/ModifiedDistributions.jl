@@ -75,7 +75,7 @@ draw(
 )
 ```
 
-![](fqticzd.png){width=600px height=350px}
+![](uqvitlr.png){width=600px height=350px}
 
 ## Time-scaling a convolved delay
 
@@ -97,7 +97,7 @@ stretched = affine(total; scale = 2.0)
 
 ## A thinned stage makes the fused total defective
 
-A forward op such as [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carries metadata for downstream count series without altering the delay density. [`thin`](/lib/public#ModifiedDistributions.thin) does change it: a thinned stage is defective, so when it sits inside `convolved` the fused total is defective too, and its CDF is the unwrapped delay's CDF times the thinning probability.
+A forward op such as [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carries metadata for downstream count series without altering the delay density. The [`thin`](/lib/public#ModifiedDistributions.thin) modifier does change it: a thinned stage is defective, so when it sits inside `convolved` the fused total is defective too, and its CDF is the unwrapped delay's CDF times the thinning probability.
 
 ```julia
 fused_plain = convolved(onset, report)

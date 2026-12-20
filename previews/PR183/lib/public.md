@@ -45,10 +45,10 @@ Required methods a concrete subtype implements (the leaf interface):
   `minimum` / `maximum` / `insupport` / `params`), forwarded or specialised;
 - optionally `Base.show`; the default below prints `Name(inner)`.
 
-The `inner_dist` / `rewrap_leaf` round-trip verbs (and the table hooks
-`node_attributes` / `from_table`) are ComposedDistributions.jl's generics, so
-they are not part of this package's contract. Their methods for modifier
-leaves live in this package's own
+ComposedDistributions.jl peels a modifier leaf through `get_dist`.
+Its `rewrap_leaf` verb and table hooks (`node_attributes` / `from_table`) are
+not part of this package's contract.
+Their methods for modifier leaves live in this package's own
 `ModifiedDistributionsComposedDistributionsExt`, which loads automatically when
 ComposedDistributions.jl is present.
 
@@ -287,7 +287,6 @@ Every link works on a *discrete* base through the per-bin reconstruction.
 - [`modify`](@ref): the constructor verb.
 
 ## `PiecewiseEffect`
-
 
 
 A piecewise-constant proportional-hazards multiplier, for [`modify`](@ref)
@@ -690,7 +689,6 @@ round.(ModifiedDistributions.delay_hazard(pmf); digits = 4)
 ## `effective_intensity`
 
 
-
 Return the effective intensity of a declared factor within a composed tree.
 
 The node at `path`'s declared thin factor ([`get_factor`](@ref)), scaled by the probability
@@ -731,7 +729,6 @@ effective_intensity(node, ())
 - [`thin_factors`](@ref): the thin factors of every layer.
 
 ## `gate`
-
 
 
 Gate a distribution to a finite window: the event can only occur in
@@ -869,7 +866,6 @@ round(ModifiedDistributions.get_effect(d); digits = 4)
 - [`get_link`](@ref): the hazard link.
 
 ## `get_factor`
-
 
 
 Return the thin factor of a [`Transformed`](@ref) distribution whose outermost
@@ -1017,7 +1013,6 @@ ModifiedDistributions.get_prob(d)(3.0)
 - [`get_dist`](@ref): the base distribution.
 
 ## `get_rate`
-
 
 
 Return the tilt rate of a [`Tilted`](@ref) distribution.
@@ -1365,7 +1360,6 @@ round(logpdf(d, 1.5); digits = 4)
 ## `series_transform`
 
 
-
 Map a distribution's convolved count series through a forward op.
 
 `series_transform(d, op)` carries `op` (a [`thin`](@ref)/[`cumulative`](@ref) op or any
@@ -1403,24 +1397,25 @@ Re-origin a piecewise effect from calendar time to time since an origin.
 A [`piecewise_effect`](@ref) is written on calendar time.
 A delay is measured from its origin, so an origin at calendar time `s` needs
 the breakpoints moved back by `s`.
-The multipliers stay as they are, and `s = 0` returns an equal effect.
+Breakpoints at or before `s` are dropped, so the shifted effect starts from
+the multiplier in force at `s`.
+`s = 0` returns an equal effect.
 
 # Arguments
 - `effect`: a [`PiecewiseEffect`](@ref) on calendar time.
-- `s`: the calendar time of the origin.
+- `s`: the calendar time of the origin, at least zero.
 
 # Examples
 ```jldoctest
 using ModifiedDistributions
 
 e = piecewise_effect(; breaks = [4.0, 6.0], multipliers = [1.0, 2.0, 0.5])
-ModifiedDistributions.shift_effect(e, 3.0).breaks
+shifted = ModifiedDistributions.shift_effect(e, 5.0)
+(shifted.breaks, shifted.multipliers)
 
 # output
 
-2-element Vector{Float64}:
- 1.0
- 3.0
+([1.0], [2.0, 0.5])
 ```
 
 # See also
@@ -1656,7 +1651,6 @@ true
 ```
 
 
-
 Create a product distribution of weighted distributions, each with a different
 weight.
 
@@ -1715,7 +1709,6 @@ round(logpdf(weighted_dist, (value = 3.5, weight = 25)); digits = 4)
 ```
 
 ## `with_effect`
-
 
 
 Rebuild a [`Modified`](@ref) distribution with a new effect.

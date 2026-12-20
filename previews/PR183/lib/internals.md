@@ -331,7 +331,7 @@ invlogccdf(
 
 ```
 
-Compute the inverse log complementary cumulative distribution function on the additive-hazards path by monotone bisection of `logccdf`.
+Compute the inverse log complementary cumulative distribution function on the additive-hazards path by bracketing `logccdf`.
 
 See also: [`logccdf`](/lib/internals#Distributions.logccdf), [`quantile`](/lib/internals#Statistics.quantile)
 
@@ -343,7 +343,7 @@ invlogccdf(
 
 ```
 
-Compute the inverse log complementary cumulative distribution function on the numeric cumulative-hazard path by monotone bisection of `logccdf`.
+Compute the inverse log complementary cumulative distribution function on the numeric cumulative-hazard path by bracketing `logccdf`.
 
 See also: [`logccdf`](/lib/internals#Distributions.logccdf), [`quantile`](/lib/internals#Statistics.quantile)
 

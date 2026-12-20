@@ -1,6 +1,6 @@
 # Getting started
 
-Welcome to the `ModifiedDistributions` documentation. This page is the quickstart: what the package is for, how to install it, and a tour of each modifier.
+This page is the quickstart: what the package is for, how to install it, and a tour of each modifier.
 
 `ModifiedDistributions` provides modifiers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions. A modifier is a wrapper around exactly one distribution that changes one behaviour, returning something that still works anywhere a distribution is expected. Modifiers nest freely, and the [`get_dist`](/lib/public#ConvolvedDistributions.get_dist-Tuple{ModifiedDistributions.Affine}) protocol unwraps them again.
 
@@ -43,7 +43,7 @@ Parameters:
   op   = ModifiedDistributions.ThinOp{Float64}(0.6)
 ```
 
-Each stage compounds the three-day survival. Halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission). `thin` then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
+Each stage compounds the three-day survival. Halving the hazard raises it to its square root, and the reporting lag raises it further (day 3 is now effectively day 2.5 post-admission). Thinning then makes the law defective, so only 60% of events occur and the survival never falls below 0.4.
 
 ```julia
 (baseline_survival = ccdf(admission, 3.0),
@@ -122,7 +122,7 @@ Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) 
 
 ## Forward-series transforms
 
-[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence. `cumulative` is transparent to every distribution method. `thin` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
+[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence. The `cumulative` transform is transparent to every distribution method. The `thin` transform makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```julia
 td = thin(Gamma(2.0, 1.0), 0.3)
@@ -188,7 +188,7 @@ tl = tilt(LogNormal(1.0, 0.5), -0.15)
 ```
 
 ```ansi
-(median = 2.4607077293221495, cdf_at_median = 0.5000000000000001)
+(median = 2.460707729322149, cdf_at_median = 0.49999999999999983)
 ```
 
 A rate at which the moment generating function is not finite throws a `DomainError`.
@@ -210,7 +210,7 @@ Downstream packages can extend `get_dist` for their own wrappers to join the sam
 
 ## Extensions
 
-Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) alongside this package activates an extension that lets the modifier verbs apply to a composed `Sequential` chain, modifying the one scalar quantity the chain observes (see the [Modifiers across composed chains](/tutorials/composed-chains#composed-chains) tutorial for why there is exactly one observed scalar):
+Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) alongside this package activates an extension that lets the modifier verbs apply to a composed `Sequential` chain. The modifier then changes the one scalar quantity the chain observes. The [Modifiers across composed chains](/tutorials/composed-chains#composed-chains) tutorial explains why there is exactly one observed scalar. For example:
 
 ```julia
 using ModifiedDistributions, ComposedDistributions, Distributions

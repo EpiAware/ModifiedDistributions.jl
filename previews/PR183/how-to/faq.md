@@ -75,11 +75,11 @@ uncertain(thin(Gamma(2.0, 1.0), 0.6); thin = Beta(2.0, 3.0))
 
 Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else. The zero multipliers of a `gate` are structure, so a gate's parameters are its window and its open multiplier. A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it. Use a piecewise or scalar effect for a quantity you want to fit.
 
-Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or one parameter per bin. `get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect. `shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`.
+Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or one parameter per bin. `get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect. `shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`. Breakpoints at or before `s` are dropped, so the shifted effect starts from the multiplier in force at `s`.
 
 ## How do I condition a law on an event?
 
-`conditioned_on(d, pred; prob)` is the law of a draw of `d` given that `pred` holds of it. `rand` draws from `d` until `pred` is true, and gives up with an error after `max_tries` draws. `pred` receives exactly what `rand(d)` returns, so a composed law takes a function of its record of draws.
+`conditioned_on(d, pred; prob)` is the law of a draw of `d` given that `pred` holds of it. Sampling with `rand` draws from `d` until `pred` is true, and gives up with an error after `max_tries` draws. The predicate `pred` receives exactly what `rand(d)` returns, so a composed law takes a function of its record of draws.
 
 The density needs the probability of the event. Give `prob` as a number, or as a function of the base law so that it moves with fitted parameters, for example `prob = b -> ccdf(b, 1.0)`. Without `prob`, `logpdf` refuses rather than guess, and `cdf` and `quantile` are not available.
 

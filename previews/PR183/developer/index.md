@@ -1,10 +1,10 @@
 # Developer documentation
 
-Welcome to the ModifiedDistributions.jl developer documentation. This section contains guides and resources for contributors and maintainers.
+This section holds guides and resources for contributors to and maintainers of ModifiedDistributions.jl.
 
 ## Contributing to ModifiedDistributions.jl
 
-New to contributing? Start here:
+If you are new to contributing, start here:
 - **[Contributing guide](/developer/contributing#developer-contributing)**: How to contribute code, documentation, and issues, plus the Taskfile workflow and quality gates
 
 - **[Writing a new modifier](/developer/extending#extending)**: The pattern the built-in modifiers follow, as a template for your own wrapper

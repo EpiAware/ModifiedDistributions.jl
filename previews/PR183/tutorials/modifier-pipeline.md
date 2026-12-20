@@ -68,7 +68,7 @@ draw(
 )
 ```
 
-![](bbyycti.png){width=600px height=350px}
+![](qopottd.png){width=600px height=350px}
 
 The full distribution interface follows the transform, including `ccdf` computed directly by change of variables rather than via `1 - cdf`, so upper-tail probabilities stay precise. The two printed values agree.
 
@@ -83,7 +83,7 @@ x = 6.0
 
 ## Forward-series transforms on a daily-count series
 
-[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carry a deterministic operation intended for a count series that a downstream convolution layer produces, for example an expected incidence curve. [`cumulative`](/lib/public#ModifiedDistributions.cumulative) and [`series_transform`](/lib/public#ModifiedDistributions.series_transform) leave the distribution alone. [`thin`](/lib/public#ModifiedDistributions.thin) changes it: thinning by `p` means the event is observed with probability `p`, so the thinned law is defective. It holds mass `p`, its density and cdf are `p` times the base's, and its `logpdf` gains `log(p)`.
+[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) carry a deterministic operation intended for a count series that a downstream convolution layer produces, for example an expected incidence curve. Both [`cumulative`](/lib/public#ModifiedDistributions.cumulative) and [`series_transform`](/lib/public#ModifiedDistributions.series_transform) leave the distribution alone. The [`thin`](/lib/public#ModifiedDistributions.thin) transform changes it: thinning by `p` means the event is observed with probability `p`, so the thinned law is defective. It holds mass `p`, its density and cdf are `p` times the base's, and its `logpdf` gains `log(p)`.
 
 ```julia
 delay = Gamma(2.0, 1.0)
@@ -237,7 +237,7 @@ draw(
 )
 ```
 
-![](pnreumg.png){width=600px height=350px}
+![](nduxwko.png){width=600px height=350px}
 
 The identity link gives additive hazards for a non-negative effect. A constant extra hazard `β` accrues from the support minimum, so the modified survival is the base survival times `exp(-β (t - m))`, and the two printed values agree.
 
@@ -259,7 +259,7 @@ Both paths are closed form, so the modified distribution samples and integrates 
 ```
 
 ```ansi
-(sample_mean = 1.2914128985727635, cdf_at_2 = 0.8347011117784134)
+(sample_mean = 1.2930797307321162, cdf_at_2 = 0.8347011117784134)
 ```
 
 ## Unwrapping a nested stack

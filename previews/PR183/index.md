@@ -21,7 +21,7 @@ ModifiedDistributions wraps each change as one small, composable piece that is s
 
 ## Getting started
 
-See [documentation](https://modifieddistributions.epiaware.org/dev/) for a full walkthrough.
+See [documentation](https://modifieddistributions.epiaware.org/dev/) for a step-by-step guide.
 
 Modifiers nest, so a real pipeline stacks several changes on one delay: an intervention that halves the hazard of admission, a half-day reporting lag, and a 60% ascertainment fraction.
 
@@ -112,7 +112,7 @@ We welcome contributions and new contributors! Please open an issue or pull requ
 
 ## How to cite
 
-If you use ModifiedDistributions in your work, please cite it. Citation metadata lives in [`CITATION.cff`](https://github.com/EpiAware/ModifiedDistributions.jl/blob/main/CITATION.cff), which GitHub renders as a "Cite this repository" button on the repository page.
+If you use ModifiedDistributions in your work, please cite it. Citation metadata lives in `CITATION.cff` in the repository root, which GitHub renders as a "Cite this repository" button on the [repository page](https://github.com/EpiAware/ModifiedDistributions.jl).
 
 ## Code of conduct
 
