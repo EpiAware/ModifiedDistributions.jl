@@ -64,8 +64,9 @@
     end
     Base.rand(rng::AbstractRNG, d::_DuckExp) = randexp(rng) / d.rate
 
-    # Minimal discrete duck leaf on 0:n matching DiscreteUniform(0, n), declaring
-    # integer draws via Base.eltype only (NO supertype, NO insupport/sampler).
+    # Minimal discrete duck leaf on 0:n matching DiscreteUniform(0, n),
+    # declaring integer draws via Base.eltype only (NO supertype, NO
+    # insupport/sampler).
     struct _DuckDiscreteUnif
         n::Int
     end
@@ -128,7 +129,8 @@ end
     @test logpdf(wd, 2.0) ≈ logpdf(wr, 2.0)
     @test logpdf(wd, [1.5, 2.0, 2.5]) ≈ logpdf(wr, [1.5, 2.0, 2.5])
     @test logpdf(weight(duck, 0.0), 2.0) == -Inf
-    @test logpdf(weight(duck), (value = 2.0, weight = 3.0)) ≈ 3.0 * logpdf(ref, 2.0)
+    obs = (value = 2.0, weight = 3.0)
+    @test logpdf(weight(duck), obs) ≈ 3.0 * logpdf(ref, 2.0)
     @test logpdf(weight(duck), 2.0) == -Inf
     @test eltype(wd) === Float64
     @test rand(MersenneTwister(2), wd, 4) isa Vector{Float64}

@@ -8,6 +8,8 @@ module ModifiedDistributionsMooncakeExt
 using Mooncake: Mooncake
 using ModifiedDistributions: _quadgk_plan
 
-Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(_quadgk_plan), Vararg}
+Mooncake.@zero_derivative(
+    Mooncake.DefaultCtx, Tuple{typeof(_quadgk_plan), Vararg}
+)
 
 end # module

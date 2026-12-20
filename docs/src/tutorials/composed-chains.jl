@@ -57,8 +57,10 @@ event_names(chain)
 
 # A downstream observation sees one quantity: the total elapsed time from origin
 # to the terminal event, the convolution of the steps.
-# `observed_distribution` lowers the chain to that univariate scalar (we show
-# its type — printing the full object dumps its quadrature internals).
+# The function `observed_distribution` lowers the chain to that univariate
+# scalar.
+# We show only its type, because printing the full object dumps its
+# quadrature internals.
 
 observed = observed_distribution(chain)
 typeof(observed)
@@ -141,7 +143,7 @@ wd_obs = weight(chain)
 # The extension in this package handles the forward direction: a modifier
 # applied to a whole chain modifies the scalar the chain observes.
 # The reverse direction — modifier leaves sitting inside a composed tree
-# (`inner_dist` / `rewrap_leaf`, the table hooks and shared tags) — is handled
+# (the `get_dist` peel, `rewrap_leaf`, the table hooks and shared tags) — is handled
 # by this package's extension too, so a chain built from already modified steps
 # composes correctly.
 # The split follows package ownership: this package owns the modifier verbs,

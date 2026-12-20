@@ -20,7 +20,7 @@
 #    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
 #    forward op, hazard effect)
 #    is fixed structure, not a free parameter, so it is a leaf-wrapper layer:
-#    one `inner_dist` peel gives `free_leaf`, `uncertain_specs`,
+#    one `get_dist` peel gives `free_leaf`, `uncertain_specs`,
 #    `extra_leaf_params` and `shared_tag` forwarding for free, `rewrap_leaf`
 #    rebuilds the modifier around a new inner delay, and `node_attributes` /
 #    `from_table` carry the fixed structure through the `composed_to_table`
@@ -36,7 +36,7 @@
 # Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is
 # ComposedDistributions (`Sequential` / `Parallel`). For direction 2, function
-# owner is ComposedDistributions (`inner_dist`/`rewrap_leaf`/
+# owner is ComposedDistributions (`rewrap_leaf`/
 # `extra_leaf_params`/`set_extra_leaf_params`/`node_attributes`/`from_table`/
 # `leaf_mean`/`leaf_var`/`instantiate`/`has_varying`), and `get_dist` is
 # ConvolvedDistributions'. Either way the extension depends on both packages'
@@ -61,7 +61,7 @@ using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
     TimeThinned, Tilted, ThinOp, PiecewiseEffect, PiecewiseProbability,
     get_prob, get_scale,
     get_shift, get_weight, get_effect, get_link, get_op, get_factor, get_rate
-import ComposedDistributions: inner_dist, rewrap_leaf, extra_leaf_params,
+import ComposedDistributions: rewrap_leaf, extra_leaf_params,
     branch_logdensity,
     set_extra_leaf_params, node_attributes, from_table,
     leaf_mean, leaf_var, instantiate, has_varying
@@ -103,7 +103,9 @@ function thin(
     return thin(observed_distribution(d), breaks, probabilities)
 end
 cumulative(d::Sequential) = cumulative(observed_distribution(d))
-series_transform(d::Sequential, op) = series_transform(observed_distribution(d), op)
+function series_transform(d::Sequential, op)
+    return series_transform(observed_distribution(d), op)
+end
 
 # A hazard modification of the chain's observed total.
 function modify(d::Sequential, effect::Real; link = log)
@@ -147,9 +149,9 @@ function weight(d::Parallel, ::AbstractVector{<:Real})
         ArgumentError(
             "per-observation weights (a weight vector) are not defined for a " *
                 "Parallel: each branch is an independent endpoint and vector " *
-                "weighting builds a multivariate Product per branch. Weight the " *
-                "branches individually, or collapse to a single observed endpoint " *
-                "first."
+                "weighting builds a multivariate Product per branch. " *
+                "Weight the branches individually, or collapse to a single " *
+                "observed endpoint first."
         )
     )
 end
@@ -164,7 +166,9 @@ function thin(
     return _map_branches(b -> thin(b, breaks, probabilities), d)
 end
 cumulative(d::Parallel) = _map_branches(cumulative, d)
-series_transform(d::Parallel, op) = _map_branches(b -> series_transform(b, op), d)
+function series_transform(d::Parallel, op)
+    return _map_branches(b -> series_transform(b, op), d)
+end
 
 # A hazard modification of each branch endpoint.
 function modify(d::Parallel, effect::Real; link = log)
@@ -173,15 +177,13 @@ end
 
 # === Direction 2: a modified leaf inside a composed tree =====================
 
-# Every modifier is a single wrapper layer around its inner distribution. This
-# one peel is all the read-through hooks (`free_leaf`, `uncertain_specs`,
-# `extra_leaf_params`, `shared_tag`) and `composed_to_table`'s per-layer rows
-# need.
+# Every modifier is a single wrapper layer around its inner distribution.
+# ComposedDistributions peels it through `get_dist`, which is all the
+# read-through hooks (`free_leaf`, `uncertain_specs`, `extra_leaf_params`,
+# `shared_tag`) and `composed_to_table`'s per-layer rows need.
 const _ModifierLeaf = Union{
     Affine, Weighted, Transformed, Modified, TimeThinned, Tilted,
 }
-
-inner_dist(d::_ModifierLeaf) = get_dist(d)
 
 # --- rewrap_leaf: rebuild the modifier around a new inner delay --------------
 
@@ -409,10 +411,14 @@ end
 
 _effect_params(effect::Real) = [_extra(effect, (-Inf, Inf))]
 _effect_params(::Function) = Any[]
-_effect_params(effect::AbstractVector) = [_extra(v, (-Inf, Inf)) for v in effect]
+function _effect_params(effect::AbstractVector)
+    return [_extra(v, (-Inf, Inf)) for v in effect]
+end
 function _effect_params(effect::PiecewiseEffect)
     breaks = [_extra(b, (-Inf, Inf)) for b in effect.breaks]
-    multipliers = [_extra(m, (0.0, Inf)) for m in effect.multipliers if !iszero(m)]
+    multipliers = [
+        _extra(m, (0.0, Inf)) for m in effect.multipliers if !iszero(m)
+    ]
     return vcat(breaks, multipliers)
 end
 
@@ -458,7 +464,9 @@ function _with_own(::Transformed{<:Any, <:ThinOp}, inner, vals, ks)
     return Transformed(inner, ThinOp(vals[ks[1]]))
 end
 function _with_own(d::Modified, inner, vals, ks)
-    return modify(inner, _effect_with(get_effect(d), vals, ks); link = get_link(d))
+    return modify(
+        inner, _effect_with(get_effect(d), vals, ks); link = get_link(d)
+    )
 end
 _with_own(d::Weighted, inner, _, _) = Weighted(inner, get_weight(d))
 _with_own(d::Transformed, inner, _, _) = Transformed(inner, get_op(d))
@@ -564,7 +572,9 @@ function instantiate(d::Tilted, ctx::AbstractContext)
     return Tilted(instantiate(get_dist(d), ctx), get_rate(d))
 end
 function instantiate(d::Modified, ctx::AbstractContext)
-    return modify(instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d))
+    return modify(
+        instantiate(get_dist(d), ctx), get_effect(d); link = get_link(d)
+    )
 end
 
 has_varying(d::_ModifierLeaf) = has_varying(get_dist(d))

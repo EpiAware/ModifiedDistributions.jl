@@ -132,10 +132,10 @@ logpdf(weight(base, fill(25, 3)), values)
 # Both scale the likelihood, but neither leaves behind a distribution the
 # model can sample from.
 # A weighted distribution is still a real Distributions.jl object: sampling
-# delegates to the base while only the likelihood contribution is scaled, so
-# a Turing.jl model (or any PPL built on Distributions.jl) that uses it stays
-# a complete generative model, and prior simulation and posterior-predictive
-# draws keep working.
+# delegates to the base while only the likelihood contribution is scaled.
+# So a Turing.jl model (or any PPL built on Distributions.jl) that uses it
+# stays a complete generative model, and prior simulation and
+# posterior-predictive draws keep working.
 # The draws printed below come straight from the base `Normal(2, 1)`.
 
 using Random

@@ -16,7 +16,7 @@
 # extension. The optional `roundtrip` keyword lets CensoredDistributions /
 # ComposedDistributions inject the round-trip check when they are loaded.
 
-"""
+@doc raw"""
     ModifiedDistributions.TestUtils
 
 Public interface-conformance harness for the modifier leaves.

@@ -21,10 +21,11 @@
 #   [`modify`](@ref) hazard modification on a constant-hazard `Exponential`
 #   leaf stays an `Exponential`.
 # - Refused: an [`affine`](@ref) shift (a deterministic delay is not
-#   phase-type), a [`weight`](@ref) (a likelihood weight has no dynamics), a
-#   forward transform ([`thin`](@ref)/[`cumulative`](@ref)/[`series_transform`](@ref)),
-#   and a [`modify`](@ref) on a non-`Exponential` leaf or under a non-analytic
-#   link.
+#   phase-type), a [`weight`](@ref) (a likelihood weight has no dynamics), and
+#   a forward transform
+#   ([`thin`](@ref)/[`cumulative`](@ref)/[`series_transform`](@ref)).
+# - Also refused: a [`modify`](@ref) on a non-`Exponential` leaf or under a
+#   non-analytic link.
 #
 # ### What are we going to do in this exercise
 #
@@ -124,9 +125,10 @@ catch e
     println(e.msg)
 end
 
-# A [`thin`](@ref) *does* have a dynamical reading — a competing-risk split, a
-# fraction `p` into the event chain and `1 - p` into a NoEvent absorbing sink —
-# but LoweredDistributions' wave-1 API exposes no such sink, so it is refused
+# A [`thin`](@ref) *does* have a dynamical reading: a competing-risk split,
+# with a fraction `p` into the event chain and `1 - p` into a NoEvent
+# absorbing sink.
+# LoweredDistributions' wave-1 API exposes no such sink, so `thin` is refused
 # until that lands rather than dropping the competing risk.
 
 try

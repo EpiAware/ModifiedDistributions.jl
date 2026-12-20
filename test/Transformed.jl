@@ -164,7 +164,8 @@ end
 
     # cumulative accumulates.
     _, opsc = ModifiedDistributions._peel_forward(cumulative(Gamma(2.0, 1.0)))
-    @test ModifiedDistributions._apply_forward_ops(series, opsc) == cumsum(series)
+    accumulated = ModifiedDistributions._apply_forward_ops(series, opsc)
+    @test accumulated == cumsum(series)
 
     # a non-transform distribution has no ops.
     inner, noop = ModifiedDistributions._peel_forward(Gamma(2.0, 1.0))

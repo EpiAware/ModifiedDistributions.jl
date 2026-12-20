@@ -428,10 +428,10 @@ end
 
     # The logit link keeps each bin's hazard in (0, 1), so its reconstruction is
     # a genuine probability vector (all masses non-negative); logpdf/logccdf are
-    # then the logs of the (positive) pmf and survival. A general link (identity
-    # or a linear custom link) can push a bin's hazard outside [0, 1] and yield a
-    # formally-normalised but improper reconstruction, so this proper-mass check
-    # is logit-specific.
+    # then the logs of the (positive) pmf and survival. A general link
+    # (identity or a linear custom link) can push a bin's hazard outside [0, 1]
+    # and yield a formally-normalised but improper reconstruction, so this
+    # proper-mass check is logit-specific.
     ml = modify(ic, effects; link = logit)
     for b in 0:(n - 1)
         @test pdf(ml, Float64(b)) >= 0

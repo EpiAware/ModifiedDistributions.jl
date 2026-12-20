@@ -84,9 +84,9 @@ x = 6.0
 # [`thin`](@ref) and [`cumulative`](@ref) carry a deterministic operation
 # intended for a count series that a downstream convolution layer produces,
 # for example an expected incidence curve.
-# [`cumulative`](@ref) and [`series_transform`](@ref) leave the distribution
-# alone.
-# [`thin`](@ref) changes it: thinning by `p` means the event is observed with
+# Both [`cumulative`](@ref) and [`series_transform`](@ref) leave the
+# distribution alone.
+# The [`thin`](@ref) transform changes it: thinning by `p` means the event is observed with
 # probability `p`, so the thinned law is defective.
 # It holds mass `p`, its density and cdf are `p` times the base's, and its
 # `logpdf` gains `log(p)`.

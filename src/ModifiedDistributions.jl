@@ -1,4 +1,4 @@
-"""
+@doc raw"""
     ModifiedDistributions
 
 Unary modifiers that wrap one univariate distribution (either a
@@ -78,7 +78,8 @@ export modify
 # `tilt`: an exponentially tilted continuous law, density ∝ pdf(d, t)
 # exp(rate t).
 export tilt
-# `conditioned_on`: the law of a distribution given an event, drawn by rejection.
+# `conditioned_on`: the law of a distribution given an event, drawn by
+# rejection.
 export conditioned_on
 # `piecewise_effect`: a piecewise-constant proportional-hazards multiplier,
 # closed-form under the log link; `gate` its finite-window special case,
