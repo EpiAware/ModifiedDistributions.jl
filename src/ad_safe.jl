@@ -54,14 +54,20 @@ end
 
 # --- Differentiable inversion of a bracketed root ---------------------------
 
-# `cdf_bracket_quantile` returns a constant on every AD backend, so a quantile
-# taken from it alone has a zero derivative. One Newton step from the bracketed
-# root restores the derivative by the implicit-function theorem: at the root
-# `cdf(d, q) - p` is zero in value but carries the parameters' derivative, and
-# the step divides it by the density. Where the density is zero or not finite
-# (a support edge) the bracketed root is returned unchanged.
+# The bracketed root on primal values. It is a constant to every backend:
+# ForwardDiff and ReverseDiff see primals, and the Enzyme and Mooncake
+# extensions mark it inactive, so no backend differentiates the bracketing
+# loop. The Newton step below supplies the derivative.
+_bracket_root(d, p::Real, tail::Symbol) = cdf_bracket_quantile(d, p; tail)
+
+# `cdf_bracket_quantile` returns a constant, so a quantile taken from it alone
+# has a zero derivative. One Newton step from the bracketed root restores the
+# derivative by the implicit-function theorem: at the root `cdf(d, q) - p` is
+# zero in value but carries the parameters' derivative, and the step divides
+# it by the density. Where the density is zero or not finite (a support edge)
+# the bracketed root is returned unchanged.
 function _bracketed_quantile(d, p::Real)
-    q = cdf_bracket_quantile(d, p)
+    q = _bracket_root(d, p, :lower)
     r = cdf(d, q) - p
     f = pdf(d, q)
     usable = isfinite(primal(f)) && primal(f) > 0
@@ -71,7 +77,7 @@ end
 # The same step for an inverse log-survival: the slope of `logccdf` is the
 # negative hazard, `-exp(logpdf - logccdf)`.
 function _bracketed_invlogccdf(d, lp::Real)
-    x = cdf_bracket_quantile(d, lp; tail = :logccdf)
+    x = _bracket_root(d, lp, :logccdf)
     r = logccdf(d, x) - lp
     slope = -exp(logpdf(d, x) - logccdf(d, x))
     usable = isfinite(primal(r)) && isfinite(primal(slope)) &&
