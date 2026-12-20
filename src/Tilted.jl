@@ -240,7 +240,7 @@ Compute the quantile by inverting the numeric `cdf`.
 
 See also: [`cdf`](@ref)
 "
-quantile(d::Tilted, p::Real) = cdf_bracket_quantile(d, p)
+quantile(d::Tilted, p::Real) = _bracketed_quantile(d, p)
 
 @doc "
 

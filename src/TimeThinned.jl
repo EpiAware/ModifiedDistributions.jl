@@ -205,7 +205,7 @@ function quantile(d::TimeThinned, p::Real)
                 "$(p)-quantile is undefined"
         )
     )
-    return cdf_bracket_quantile(d, p)
+    return _bracketed_quantile(d, p)
 end
 
 @doc "
