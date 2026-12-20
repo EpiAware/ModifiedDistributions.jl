@@ -70,7 +70,7 @@ function _bracketed_quantile(d, p::Real)
     q = _bracket_root(d, p, :lower)
     r = cdf(d, q) - p
     f = pdf(d, q)
-    usable = isfinite(primal(f)) && primal(f) > 0
+    usable = isfinite(primal(r)) && isfinite(primal(f)) && primal(f) > 0
     return q - (usable ? r / f : zero(r / one(f)))
 end
 
