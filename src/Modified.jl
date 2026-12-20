@@ -740,12 +740,9 @@ const _IdentityModified = Modified{
 # The base hazard h(u) = f(u)/S(u) = exp(logpdf - logccdf). A numerically
 # exhausted survival (logccdf = -Inf at/above an upper support edge) saturates
 # the hazard to +Inf rather than producing a NaN from -Inf - (-Inf).
-_safe_partype(d::Distributions.Distribution) = Distributions.partype(d)
-_safe_partype(d) = float(typeof(minimum(d)))
-
 function _base_hazard(dist, u)
     logS = logccdf_ad_safe(dist, u)
-    float_input = _safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
+    float_input = safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
     if !isfinite(logS) && float_input
         # Guard deep-tail underflow when `logccdf_ad_safe` hits -Inf before
         # `Distributions.logccdf` does (a general fallback for leaves whose
@@ -830,15 +827,6 @@ function _defective_law_error(
     )
 end
 
-function _bisect_monotone(less_than_target, lo::Real, hi::Real)
-    while true
-        mid = (lo + hi) / 2
-        (mid == lo || mid == hi) && break
-        less_than_target(mid) ? (lo = mid) : (hi = mid)
-    end
-    return (lo + hi) / 2
-end
-
 # Quantile of a `Modified` law by bracketing its `cdf` (ConvolvedDistributions'
 # `cdf_bracket_quantile`). A `p` above the total mass has no quantile: the
 # bracket never reaches it, so the cdf at the returned point stays below `p`
@@ -856,31 +844,22 @@ function _cdf_quantile(d::Modified, p::Real)
     return q
 end
 
-function _expand_upper_bracket(
-        d::Modified, lo::Real, hi_init::Real, less_than_target, val::Real,
-        target_desc::AbstractString; max_steps::Int = 200
+# Inverse log-survival of a `Modified` law by bracketing its `logccdf`
+# (ConvolvedDistributions' `cdf_bracket_quantile` with `tail = :logccdf`). A
+# log-survival that plateaus above `lp` has no inverse: the bracket never
+# reaches it, so the `logccdf` at the returned point stays above `lp` and the
+# value is refused rather than returned. The tolerance allows for a steep
+# survival near a bounded upper edge, where one step in `x` moves `logccdf` by
+# far more than rounding.
+function _logccdf_quantile(d::Modified, lp::Real)
+    x = cdf_bracket_quantile(d, lp; tail = :logccdf)
+    (isfinite(x) && logccdf(d, x) <= lp + 1.0e-6 * max(1, abs(lp))) || throw(
+        _defective_law_error(
+            d, lp,
+            "its log-survival plateaus above $(lp), so invlogccdf is undefined"
+        )
     )
-    maxd = float(maximum(d.dist))
-    if isfinite(maxd)
-        hi = min(maxd, max(hi_init, lo + one(lo) / 2))
-        while hi < maxd && less_than_target(hi)
-            hi = min(maxd, lo + 2 * (hi - lo))
-        end
-        less_than_target(hi) && throw(_defective_law_error(d, val, target_desc))
-        return hi
-    end
-    hi = max(hi_init, lo + one(lo) / 2)
-    # No cap: a proper law may be far wider than its base (a strongly negative
-    # effect), so keep doubling until the target is bracketed or the width
-    # overflows; only an exhausted search is reported as defective.
-    for _ in 1:max_steps
-        less_than_target(hi) || return hi
-        next = lo + 2 * (hi - lo)
-        isfinite(next) || break
-        hi = next
-    end
-    less_than_target(hi) && throw(_defective_law_error(d, val, target_desc))
-    return hi
+    return x
 end
 
 # Scan `[lo, hi]` for sign changes of `f`, bisecting each bracket down to a
@@ -949,7 +928,7 @@ end
 function _scan_upper(dist)
     dist_p = _primal_dist(dist)
     q = float(quantile(dist_p, 1 - 1.0e-8))
-    T = float(_safe_partype(dist_p))
+    T = float(safe_partype(dist_p))
     return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
 end
 
@@ -963,7 +942,7 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
     # base log-survival element types so gradients flow through β and the base.
     T = promote_type(
         typeof(float(β)), typeof(m), typeof(xf),
-        float(_safe_partype(d.dist))
+        float(safe_partype(d.dist))
     )
     xf <= m && return zero(T)
     c = -β
@@ -1053,7 +1032,7 @@ end
 @doc "
 
 Compute the inverse log complementary cumulative distribution function on the
-additive-hazards path by monotone bisection of `logccdf`.
+additive-hazards path by bracketing `logccdf`.
 
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
@@ -1070,12 +1049,7 @@ function invlogccdf(d::_IdentityModified, lp::Real)
         )
         return float(maximum(d))
     end
-    lo = float(minimum(d))
-    hi = _expand_upper_bracket(
-        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp, lp,
-        "its log-survival plateaus above $(lp), so invlogccdf is undefined",
-    )
-    return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
+    return _logccdf_quantile(d, lp)
 end
 
 # ============================================================================
@@ -1393,7 +1367,7 @@ end
 @doc "
 
 Compute the inverse log complementary cumulative distribution function on the
-numeric cumulative-hazard path by monotone bisection of `logccdf`.
+numeric cumulative-hazard path by bracketing `logccdf`.
 
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
@@ -1410,12 +1384,7 @@ function invlogccdf(d::_NumericModified, lp::Real)
         )
         return float(maximum(d))
     end
-    lo = float(minimum(d))
-    hi = _expand_upper_bracket(
-        d, lo, float(_invlogccdf(d.dist, lp)), x -> logccdf(d, x) > lp, lp,
-        "its log-survival plateaus above $(lp), so invlogccdf is undefined",
-    )
-    return _bisect_monotone(x -> logccdf(d, x) > lp, lo, hi)
+    return _logccdf_quantile(d, lp)
 end
 
 # Sampling a defective law: with probability `1 - occurrence_probability(d)` the

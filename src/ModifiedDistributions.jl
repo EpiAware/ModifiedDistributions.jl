@@ -55,7 +55,7 @@ import EpiAwareADTools: primal, primal_distribution
 import ConvolvedDistributions: get_dist, occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
-    logccdf_ad_safe
+    logccdf_ad_safe, safe_partype
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
