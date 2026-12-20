@@ -271,9 +271,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # Modified numeric cumulative-hazard logpdf (QuadGK quadrature): a
     # constant *callable* additive effect forces the numeric path (a scalar
     # effect under `identity` would take the closed form instead), and the
-    # negative effect clamps the hazard.
+    # negative effect clamps the hazard. The hazard is clamped to zero below
+    # about 6, where the log density is `-Inf`, so the observations sit above
+    # it and the cumulative hazard still integrates across the clamped band.
     base_quad = LogNormal(1.5, 0.5)
-    obs_quad = [1.0, 2.5, 4.0, 6.0]
+    obs_quad = [7.0, 8.0, 10.0]
     _push!(
         "Modified numeric quadrature clamped additive LogNormal logpdf",
         (

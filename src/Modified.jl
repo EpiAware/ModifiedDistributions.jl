@@ -832,7 +832,7 @@ end
 # bracket never reaches it, so the cdf at the returned point stays below `p`
 # and the quantile is refused rather than returned.
 function _cdf_quantile(d::Modified, p::Real)
-    q = cdf_bracket_quantile(d, p)
+    q = _bracketed_quantile(d, p)
     (isfinite(q) && cdf(d, q) >= p - 1.0e-9) || throw(
         DomainError(
             p,
@@ -852,7 +852,7 @@ end
 # survival near a bounded upper edge, where one step in `x` moves `logccdf` by
 # far more than rounding.
 function _logccdf_quantile(d::Modified, lp::Real)
-    x = cdf_bracket_quantile(d, lp; tail = :logccdf)
+    x = _bracketed_invlogccdf(d, lp)
     (isfinite(x) && logccdf(d, x) <= lp + 1.0e-6 * max(1, abs(lp))) || throw(
         _defective_law_error(
             d, lp,
