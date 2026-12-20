@@ -176,6 +176,16 @@ end
     # An origin at zero changes nothing.
     @test ModifiedDistributions.shift_effect(e, 0.0).breaks == e.breaks
 
+    # Breaks at or before the origin are dropped, and the shifted effect starts
+    # from the multiplier in force there.
+    past_one = ModifiedDistributions.shift_effect(e, 5.0)
+    @test past_one.breaks == [1.0]
+    @test past_one.multipliers == [2.0, 0.5]
+    on_break = ModifiedDistributions.shift_effect(e, 6.0)
+    @test isempty(on_break.breaks)
+    @test on_break.multipliers == [0.5]
+    @test_throws DomainError ModifiedDistributions.shift_effect(e, -1.0)
+
     # Age `a` after an origin at `s` sees the calendar effect at `a + s`.
     base = Weibull(1.5, 2.0)
     d = modify(base, ModifiedDistributions.shift_effect(e, 3.0))
