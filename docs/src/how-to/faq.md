@@ -94,6 +94,7 @@ Use a piecewise or scalar effect for a quantity you want to fit.
 Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or one parameter per bin.
 `get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect.
 `shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`.
+Breakpoints at or before `s` are dropped, so the shifted effect starts from the multiplier in force at `s`.
 
 ## How do I condition a law on an event?
 
