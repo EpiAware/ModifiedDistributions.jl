@@ -75,7 +75,7 @@ draw(
 )
 ```
 
-![](uqvitlr.png){width=600px height=350px}
+![](mfrnout.png){width=600px height=350px}
 
 ## Time-scaling a convolved delay
 

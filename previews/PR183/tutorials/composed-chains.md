@@ -126,7 +126,7 @@ draw(
 )
 ```
 
-![](izpymvm.png){width=600px height=350px}
+![](eurrzxk.png){width=600px height=350px}
 
 [`thin`](/lib/public#ModifiedDistributions.thin) attaches a forward-series op to the chain's observed total and makes it defective, exactly as it does for a plain distribution: the total holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed below show.
 
