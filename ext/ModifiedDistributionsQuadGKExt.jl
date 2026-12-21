@@ -79,6 +79,11 @@ function _kronrod_segment(d::Modified, a::Real, b::Real, xk, wk)
     return seg_sum * s
 end
 
+# The `(a, b)` ends of each mesh segment, typed by the primal bound: `quadgk`
+# does not infer a concrete segment type, and the plan's type fixes the type of
+# every integral summed over it.
+_segments(segbuf, ::Type{T}) where {T} = Tuple{T, T}[(s.a, s.b) for s in segbuf]
+
 function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
     d_p = _primal_numeric(d)
     scan_hi = min(xf_p, _scan_upper(get_dist(d_p)))
@@ -87,7 +92,7 @@ function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
         u -> primal(_mod_hazard(d_p, u)), m_p, knots..., xf_p
     )
     xk, wk, _ = cachedrule(typeof(xf_p), 7)
-    segs_p = [(s.a, s.b) for s in segbuf]
+    segs_p = _segments(segbuf, typeof(xf_p))
     hm_raw = primal(_mod_hazard(d_p, m_p))
     hx_raw = primal(_mod_hazard(d_p, xf_p))
     hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
@@ -245,7 +250,7 @@ function _quadgk_plan(dist_p, w_p, lo_p, hi_p)
         end
     end
     xk, wk, _ = cachedrule(typeof(lo_p), 7)
-    return [(s.a, s.b) for s in segbuf], xk, wk
+    return _segments(segbuf, typeof(lo_p)), xk, wk
 end
 
 function _kronrod_weighted(dist, w, a, b, xk, wk)

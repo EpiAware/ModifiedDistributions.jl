@@ -1,40 +1,39 @@
-# PACKAGE-OWNED — scaffold writes this once and never overwrites it.
 name = "ADFixtures"
 uuid = "114781d2-3049-4c58-b3ab-bb4a1376abee"
-authors = ["Sam Abbott, EpiAware contributors"]
 version = "0.1.0"
+authors = ["Sam Abbott, EpiAware contributors"]
 
 [deps]
 ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
 CensoredDistributions = "b2eeebe4-5992-4301-9193-7ebc9f62c855"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
-EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LogExpFunctions = "2ab3a3ac-af41-5b50-aa03-7779005ae688"
+ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
-ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "36cb2d21755426a0ce0d78cc03fd6e161f3ec8b8"}  # pragma: allowlist secret
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "f7caa3cd099f520e7ce53d8fa069bb0f4b9312e9"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "652a6f7089f8a7c381a0bb087253357bd3257357"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "d40eee249a097577967c0ed9709eebd136f09220"}  # pragma: allowlist secret
+CensoredDistributions = {rev = "f7caa3cd099f520e7ce53d8fa069bb0f4b9312e9", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
+ComposedDistributions = {rev = "83161be8fec0df9f865bcf13214d14f53e67c8cb", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 ModifiedDistributions = {path = "../.."}
 
 [compat]
-LogExpFunctions = "0.3, 1"
-SurvivalDistributions = "0.1"
 CensoredDistributions = "0.2.22, 0.3"
 ComposedDistributions = "0.2"
 ConvolvedDistributions = "0.5"
 Distributions = "0.25"
 EpiAwareADTools = "0.2.5"
+LogExpFunctions = "0.3, 1"
 QuadGK = "2"
+SurvivalDistributions = "0.1"

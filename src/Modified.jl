@@ -611,14 +611,15 @@ function gate(dist, opens::Real, closes::Real)
 end
 
 # Parameter extraction: inner params followed by the hazard effect. A scalar
-# effect is one parameter and a per-bin vector effect is one parameter per bin.
-# A callable carries no numeric parameters, and a `PiecewiseEffect` is read
-# through `get_breaks`/`get_multipliers` and rebuilt with `with_effect`, because
-# the zero and one multipliers of a `gate` are structure rather than parameters.
+# effect is one parameter and a per-bin vector effect is one vector parameter,
+# as `DiscreteNonParametric` returns its probabilities, so the tuple type does
+# not depend on the number of bins. A callable carries no numeric parameters,
+# and a `PiecewiseEffect` is read through `get_breaks`/`get_multipliers` and
+# rebuilt with `with_effect`, because the zero and one multipliers of a `gate`
+# are structure rather than parameters.
 params(d::Modified) = (params(d.dist)..., _effect_params(d.effect)...)
 
 _effect_params(::Union{Function, PiecewiseEffect}) = ()
-_effect_params(effect::AbstractVector) = Tuple(effect)
 _effect_params(effect) = (effect,)
 
 # Hazard modification never changes the support, so element type, support

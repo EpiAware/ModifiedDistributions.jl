@@ -505,18 +505,24 @@ end
 # The empty-`NamedTuple` method disambiguates this from the core's generic
 # `set_extra_leaf_params(leaf, ::NamedTuple{()})`.
 set_extra_leaf_params(d::_ModifierLeaf, ::NamedTuple{()}) = d
+
+# The base leaf takes the keys of its own `extra_leaf_params`, which its type
+# fixes, and the layers are rebuilt from the inside out by recursion over the
+# layer tuple, so the rebuilt stack has a concrete type.
 function set_extra_leaf_params(d::_ModifierLeaf, vals::NamedTuple)
     layers = _layers(d)
-    keys_by_layer = _stack_keys(map(_own_names, layers))
-    claimed = Set(reduce(vcat, keys_by_layer; init = Symbol[]))
-    rest = Tuple(k for k in propertynames(vals) if !(k in claimed))
-    leaf = set_extra_leaf_params(
-        _base_leaf(d), NamedTuple{rest}(map(k -> vals[k], rest))
-    )
-    for i in length(layers):-1:1
-        leaf = _with_own(layers[i], leaf, vals, keys_by_layer[i])
-    end
-    return leaf
+    base = _base_leaf(d)
+    leaf_vals = _leaf_vals(vals, extra_leaf_params(base))
+    leaf = set_extra_leaf_params(base, leaf_vals)
+    return _rebuild(layers, _stack_keys(map(_own_names, layers)), leaf, vals)
+end
+
+_leaf_vals(vals, ::NamedTuple{names}) where {names} = NamedTuple{names}(vals)
+
+_rebuild(::Tuple{}, _, leaf, _) = leaf
+function _rebuild(layers::Tuple, keys_by_layer, leaf, vals)
+    inner = _rebuild(Base.tail(layers), Base.tail(keys_by_layer), leaf, vals)
+    return _with_own(first(layers), inner, vals, first(keys_by_layer))
 end
 
 # --- branch_logdensity: the model density, without the likelihood weight ----

@@ -126,7 +126,10 @@ trees" begin
     using ModifiedDistributions, Distributions
     using ComposableRecurrences, CensoredDistributions, ComposedDistributions
     using ComposableRecurrences: delay_masses
+    using LoweredDistributions: lower, Expectation
     import EpiAwareADTools
+
+    expectation(tree) = lower(tree, Expectation; cutoff = 1.0e-9)
 
     # In a Sequential chain the leaf's own masses are used, so the thin factor
     # scales every event that depends on it.
@@ -138,22 +141,21 @@ trees" begin
     plain = sequential(
         :onset_admit => Gamma(2.0, 1.0), :admit_death => LogNormal(0.5, 0.4)
     )
-    ops = event_convolutions(chain; lags = 10)
-    ops_plain = event_convolutions(plain; lags = 10)
+    ops = expectation(chain)
+    ops_plain = expectation(plain)
     for ev in keys(ops)
         @test ops[ev](series) ≈ 0.5 .* ops_plain[ev](series)
     end
 
     # A plain race compiles, and so does one with an affine cause.
-    @test event_convolutions(
-        compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0));
-        lags = 10
+    @test expectation(
+        compete(:death => Gamma(2.0, 3.0), :recover => Gamma(3.0, 2.0))
     ) isa NamedTuple
     wrapped = compete(
         :death => affine(Gamma(2.0, 3.0); scale = 2.0),
         :recover => Gamma(3.0, 2.0)
     )
-    @test event_convolutions(wrapped; lags = 10) isa NamedTuple
+    @test expectation(wrapped) isa NamedTuple
 
     # The wrappers still expose the AD hook the race relies on.
     for cause in (
@@ -177,9 +179,7 @@ trees" begin
         )
         @test is_defective(dead)
         race_d = compete(:death => dead, :recover => rec)
-        kernel = event_convolutions(race_d; lags = 40).death(
-            vcat(1.0, zeros(39))
-        )
+        kernel = expectation(race_d).death(vcat(1.0, zeros(39)))
         rng = Xoshiro(20261213)
         n = 200_000
         counts = zeros(40)
