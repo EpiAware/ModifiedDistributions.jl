@@ -105,13 +105,15 @@ function _reference(f, θ, contexts)
     )
 end
 
-# Sum `f(θ, col_1[i], col_2[i], ...)` over records with a plain loop. Strict
-# Enzyme rejects a closure that holds constant data next to active parameters,
-# so `f` takes each record as arguments and captures nothing.
-function _sum_records(f, θ, cols...)
-    acc = f(θ, map(first, cols)...)
-    for i in 2:length(first(cols))
-        acc += f(θ, map(c -> c[i], cols)...)
+# Sum `f(θ, xs[i], ns[i])` over records with a plain loop. Strict Enzyme
+# rejects a closure that holds constant data next to active parameters, so `f`
+# takes each record as arguments and captures nothing. The two columns are
+# named rather than splatted: Julia does not specialise on `cols...`, and the
+# dynamic calls would swamp the gradient being timed.
+function _sum_records(f, θ, xs, ns)
+    acc = f(θ, xs[1], ns[1])
+    for i in 2:length(xs)
+        acc += f(θ, xs[i], ns[i])
     end
     return acc
 end
