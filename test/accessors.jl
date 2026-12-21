@@ -147,16 +147,17 @@ end
     @test ModifiedDistributions.get_effect(b2) == zeros(5)
 end
 
-@testitem "params lists a scalar effect and each per-bin effect" begin
+@testitem "params lists a scalar effect and a per-bin effect vector" begin
     using ModifiedDistributions, Distributions
     using LogExpFunctions: logit
 
-    # A per-bin effect is one parameter per bin, not a nested vector.
+    # A per-bin effect is one vector parameter, so the type of `params` does
+    # not depend on the number of bins.
     base = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
     effect = [0.1, 0.2, -0.1, 0.3, 0.0]
     d = modify(base, effect; link = logit)
-    @test params(d) == (params(base)..., effect...)
-    @test all(x -> x isa Real, params(d)[(length(params(base)) + 1):end])
+    @test params(d) == (params(base)..., effect)
+    @inferred params(d)
 
     # A function effect has no parameters, and a piecewise effect is read
     # through its accessors.

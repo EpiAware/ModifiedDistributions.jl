@@ -91,7 +91,7 @@ The zero multipliers of a `gate` are structure, so a gate's parameters are its w
 A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it.
 Use a piecewise or scalar effect for a quantity you want to fit.
 
-Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or one parameter per bin.
+Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or the vector of per-bin effects.
 `get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect.
 `shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`.
 Breakpoints at or before `s` are dropped, so the shifted effect starts from the multiplier in force at `s`.

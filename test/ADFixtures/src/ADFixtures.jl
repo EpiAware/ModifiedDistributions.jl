@@ -646,7 +646,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "Modified discrete per-bin params sum",
         (θ, base) -> sum(
-            abs2, Distributions.params(modify(base, θ; link = logit))[3:end]
+            abs2, Distributions.params(modify(base, θ; link = logit))[3]
         ),
         [0.1, 0.2, -0.1, 0.3, 0.0],
         (Constant(disc_base),)
