@@ -1,0 +1,62 @@
+# ModifiedDistributions.jl
+
+> Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, likelihood weighting, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
+
+Base URL: https://modifieddistributions.epiaware.org/previews/PR225/
+
+Repository: https://github.com/EpiAware/ModifiedDistributions.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc ModifiedDistributions.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ModifiedDistributions.<symbol>`.
+
+Public symbols (48): `AbstractModifiedDistribution`, `Affine`, `ConditionedOn`, `HazardLink`, `IdentityLink`, `LogLink`, `LogitLink`, `Modified`, `PiecewiseEffect`, `PiecewiseProbability`, `Tilted`, `TimeThinned`, `Transformed`, `Weighted`, `affine`, `apply_hazard_effects`, `combine_weights`, `conditioned_on`, `cumulative`, `delay_hazard`, `effective_intensity`, `gate`, `get_breaks`, `get_dist`, `get_effect`, `get_factor`, `get_link`, `get_multipliers`, `get_op`, `get_prob`, `get_rate`, `get_scale`, `get_shift`, `get_weight`, `hazard_link`, `hazard_to_pmf`, `is_defective`, `modify`, `occurrence_probability`, `piecewise_effect`, `series_transform`, `shift_effect`, `thin`, `thin_factors`, `thin_layer_key`, `tilt`, `weight`, `with_effect`.
+
+## Overview
+
+- [Home](index.md): Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, likelihood weighting, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
+- [Release notes](release-notes.md): Every release of this package is published as a GitHub release.
+
+## Tutorials
+
+- [Overview](tutorials/index.md): This page is the quickstart: what the package is for, how to install it, and a tour of each modifier.
+- [Weighted likelihoods](tutorials/weighted-likelihoods.md): [`weight`](/lib/public#ModifiedDistributions.weight) scales the `logpdf` contribution of an observation without touching any other distribution method.
+- [A modifier pipeline](tutorials/modifier-pipeline.md): The modifiers in this package each wrap one distribution and change one behaviour, and they stack.
+- [Modifiers across composed chains](tutorials/composed-chains.md): [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) builds chains of distributions: a `Sequential` links a series of steps, and the whole chain observes one scalar quantity, the convolved total of its steps (see ComposedDistributions.jl's [linear chain tutorial](https://composeddistributions.epiaware.org/dev/tutorials/linear-chain) for why).
+- [Convolving modified distributions](tutorials/convolved-modifiers.md): ConvolvedDistributions.jl sums independent delay distributions into a single total-delay distribution (`convolved`).
+
+## How-to guides
+
+- [Installation](how-to/installation.md): `ModifiedDistributions` is available in the Julia General Registry.
+- [Julia](how-to/julia.md): For installing Julia, setting up an editor, working with Julia environments, a productive REPL, and common setup problems, see [Using Julia](https://epiaware.org/using-julia) on the EpiAware site.
+- [FAQ](how-to/faq.md): Each modifier is a plain function taking a distribution and returning a distribution.
+
+## Explanation
+
+- [Infrastructure and template sync](explanation/infrastructure.md): `ModifiedDistributions` adopts shared configuration and test infrastructure from [EpiAwarePackageTools](https://github.com/EpiAware/EpiAwarePackageTools.jl) (the kit).
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for ModifiedDistributions.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for ModifiedDistributions.jl.
+- [CensoredDistributions](extensions/censored-distributions.md): `ModifiedDistributionsCensoredDistributionsExt` is loaded automatically when CensoredDistributions is available alongside ModifiedDistributions.
+- [ComposableRecurrences](extensions/composable-recurrences.md): `ModifiedDistributionsComposableRecurrencesExt` is loaded automatically when ComposableRecurrences is available alongside ModifiedDistributions.
+- [ComposedDistributions](extensions/composed-distributions.md): `ModifiedDistributionsComposedDistributionsExt` is loaded automatically when ComposedDistributions is available alongside ModifiedDistributions.
+- [Enzyme](extensions/enzyme.md): `ModifiedDistributionsEnzymeExt` is loaded automatically when Enzyme is available alongside ModifiedDistributions.
+- [Mooncake](extensions/mooncake.md): `ModifiedDistributionsMooncakeExt` is loaded automatically when Mooncake is available alongside ModifiedDistributions.
+- [QuadGK](extensions/quad-gk.md): `ModifiedDistributionsQuadGKExt` is loaded automatically when QuadGK is available alongside ModifiedDistributions.
+- [SurvivalDistributions](extensions/survival-distributions.md): `ModifiedDistributionsSurvivalDistributionsExt` is loaded automatically when SurvivalDistributions is available alongside ModifiedDistributions.
+
+## Benchmarks
+
+- [Performance over time](benchmarks/over-time.md): How `ModifiedDistributions`'s benchmark suites have moved across recent revisions: an overall summary across the package first, then one section per suite.
+- [AD comparison](benchmarks/ad-comparison.md): What each AD backend costs on ModifiedDistributions.jl's shared AD scenario set.
+
+## Development
+
+- [Overview](developer/index.md): This section holds guides and resources for contributors to and maintainers of ModifiedDistributions.jl.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `ModifiedDistributions`.
+- [Writing a new modifier](developer/extending.md): A modifier is a wrapper type around exactly one univariate distribution that changes one behaviour and delegates the rest.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `ModifiedDistributions`.
+- [Developer FAQ](developer/faq.md): This page answers common questions for developers and contributors to ModifiedDistributions.jl.
+
