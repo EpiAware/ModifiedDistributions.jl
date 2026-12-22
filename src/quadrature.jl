@@ -115,17 +115,20 @@ end
 # An integral to an infinite upper bound maps `u in [0, 1)` to
 # `t = lo + u / (1 - u)`.
 
-# The weight `exp(rate * t)` of a tilt; a detection probability is its own
-# function.
-struct _TiltWeight{T}
+# The weight `exp(rate * t - logscale)` of a tilt; a detection probability is its
+# own function.
+struct _TiltWeight{T, S}
     rate::T
+    logscale::S
 end
 
-_primal_weight(w::_TiltWeight) = _TiltWeight(primal(w.rate))
+function _primal_weight(w::_TiltWeight)
+    return _TiltWeight(primal(w.rate), primal(w.logscale))
+end
 _primal_weight(w::Function) = t -> primal(w(t))
 
 # The weight at `t`.
-_weight(w::_TiltWeight, t) = exp(w.rate * t)
+_weight(w::_TiltWeight, t) = exp(w.rate * t - w.logscale)
 _weight(w::Function, t) = _checked_prob(w, t)
 
 # The weight `(t - center)^power` of a moment.
@@ -141,7 +144,7 @@ _weight(w::_PowerWeight, t) = (t - w.center)^w.power
 # density). A tilt multiplies on the log scale to keep a large `rate * t`
 # finite.
 function _density(dist, w::_TiltWeight, t)
-    g = exp(w.rate * t + logpdf(dist, t))
+    g = exp(w.rate * t - w.logscale + logpdf(dist, t))
     return isfinite(g) ? g : zero(g)
 end
 function _density(dist, w, t)
@@ -194,17 +197,60 @@ function _check_decay(dist_p, w::_TiltWeight)
     )
 end
 
+# The log of a tilted density before it is normalised.
+function _tilt_height(dist_p, rate, t)
+    height = float(rate * t)
+    return insupport(dist_p, t) ? height + logpdf(dist_p, t) :
+        oftype(height, -Inf)
+end
+
+# The upper half of the central 68% of the base, as a first step length.
+_spread(dist_p) = float(quantile(dist_p, 0.84) - quantile(dist_p, 0.5))
+
+# Where a tilted density peaks, which can be far outside the bulk of the base:
+# climb from the median, with longer steps while they help.
+function _tilt_peak(dist_p, rate)
+    peak = float(quantile(dist_p, 0.5))
+    scale = _spread(dist_p)
+    step = scale
+    while step > 1.0e-3 * scale
+        next = argmax(
+            t -> _tilt_height(dist_p, rate, t), (peak, peak - step, peak + step)
+        )
+        step = next == peak ? step / 4 : 2 * step
+        peak = next
+    end
+    return peak
+end
+
+# Points the mesh starts from: the bulk of the base and, for a tilt, the peak
+# and how far the density reaches on each side of it.
+_mesh_points(dist_p, w, lo, hi) = _bulk_points(dist_p, lo, hi)
+function _mesh_points(dist_p, w::_TiltWeight, lo, hi)
+    peak = _tilt_peak(dist_p, w.rate)
+    negligible = _tilt_height(dist_p, w.rate, peak) - 40
+    points = push!(_bulk_points(dist_p, lo, hi), peak)
+    for side in (-1, 1)
+        width = 1.0e-3 * _spread(dist_p)
+        while _tilt_height(dist_p, w.rate, peak + side * width) > negligible
+            width *= 2
+        end
+        push!(points, peak + side * width, peak + side * width / 4)
+    end
+    return unique!(sort!(filter!(t -> lo < t < hi, points)))
+end
+
 # The mesh for the integral over `[lo, hi]` on primal values, and the cached
 # Kronrod rule.
 function _quadgk_plan(dist_p, w_p, lo_p, hi_p)
-    bulk = _bulk_points(dist_p, lo_p, hi_p)
+    isfinite(hi_p) || _check_decay(dist_p, w_p)
+    points = _mesh_points(dist_p, w_p, lo_p, hi_p)
     if isfinite(hi_p)
         _, _, segbuf = quadgk_segbuf(
-            t -> _density(dist_p, w_p, t), lo_p, bulk..., hi_p
+            t -> _density(dist_p, w_p, t), lo_p, points..., hi_p
         )
     else
-        _check_decay(dist_p, w_p)
-        mapped = [(t - lo_p) / (1 + t - lo_p) for t in bulk]
+        mapped = [(t - lo_p) / (1 + t - lo_p) for t in points]
         # A divergent integrand surfaces as a non-finite value in the rule.
         segbuf = try
             last(
@@ -288,25 +334,34 @@ function _weighted_integral(dist, w, lo, hi)
     return total - (lo - lo_p) * glo
 end
 
-# `E[exp(rate * T)]` for a base with no closed-form mgf.
-function _numeric_tilt_mgf(dist, rate::Real)
-    lo = float(minimum(dist))
-    hi = float(maximum(dist))
-    return _weighted_integral(dist, _TiltWeight(rate), lo, hi)
+# `log(E[exp(rate * T)])` for a base with no closed-form mgf. The density is
+# scaled by its height at the peak, so it neither overflows nor vanishes.
+function _numeric_log_mgf(dist, rate::Real)
+    lo, hi = float(minimum(dist)), float(maximum(dist))
+    logscale = _log_peak(_primal_dist(dist), primal(rate))
+    w = _TiltWeight(rate, logscale)
+    return logscale + log(_weighted_integral(dist, w, lo, hi))
+end
+
+# The height of the peak on primal values, marked inactive as the mesh is.
+function _log_peak(dist_p, rate)
+    isfinite(maximum(dist_p)) ||
+        _check_decay(dist_p, _TiltWeight(rate, zero(rate)))
+    return _tilt_height(dist_p, rate, _tilt_peak(dist_p, rate))
 end
 
 function _numeric_tilt_cdf(d::Tilted, x::Real)
     lo = float(minimum(d.dist))
-    w = _TiltWeight(d.rate)
-    return _weighted_integral(get_dist(d), w, lo, float(x)) * exp(-d.logmgf)
+    w = _TiltWeight(d.rate, d.logmgf)
+    return _weighted_integral(get_dist(d), w, lo, float(x))
 end
 
 # The upper tail of a tilt, integrated directly from `x` so a far-tail
 # probability keeps its relative precision.
 function _numeric_tilt_ccdf(d::Tilted, x::Real)
     hi = float(maximum(d.dist))
-    w = _TiltWeight(d.rate)
-    return _weighted_integral(get_dist(d), w, float(x), hi) * exp(-d.logmgf)
+    w = _TiltWeight(d.rate, d.logmgf)
+    return _weighted_integral(get_dist(d), w, float(x), hi)
 end
 
 # The mass and the cdf of a time-thinned law.

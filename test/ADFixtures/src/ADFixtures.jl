@@ -1117,6 +1117,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     _push!(
+        "Tilted Uniform logpdf at a zero rate",
+        (θ, x_eval) -> logpdf(tilt(Uniform(θ[1], θ[2]), θ[3]), x_eval),
+        [0.5, 3.0, 0.0], (Constant(2.0),)
+    )
+    _push!(
+        "Tilted narrow LogNormal logpdf",
+        (θ, x_eval) -> logpdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [log(1000.0), 0.01, -0.5], (Constant(950.0),)
+    )
+    _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
     )

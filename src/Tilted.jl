@@ -109,29 +109,41 @@ function _check_tilt_rate(rate, margin, bound)
     return nothing
 end
 
-# The log of the normalising constant. The moment generating function comes
-# from `Distributions` where it defines one, and from a numeric integral
-# otherwise.
+# The log of the normalising constant: from the base's own moment generating
+# function where it defines one, and from a numeric integral otherwise.
 function _tilt_logmgf(dist, rate)
-    m = _tilt_mgf(dist, rate)
-    (isfinite(m) && m > 0) || throw(
+    logmgf = _log_mgf(dist, rate)
+    isfinite(logmgf) || throw(
         DomainError(
             rate,
             "the tilted law needs a finite moment generating function at the " *
-                "rate, but E[exp(rate * T)] = $(m)"
+                "rate, but log(E[exp(rate * T)]) = $(logmgf)"
         )
     )
-    return log(m)
+    return logmgf
 end
 
-function _tilt_mgf(dist::Distributions.UnivariateDistribution, rate)
+function _log_mgf(dist::Distributions.UnivariateDistribution, rate)
     return if hasmethod(Distributions.mgf, Tuple{typeof(dist), typeof(rate)})
-        Distributions.mgf(dist, rate)
+        log(Distributions.mgf(dist, rate))
     else
-        _numeric_tilt_mgf(dist, rate)
+        _numeric_log_mgf(dist, rate)
     end
 end
-_tilt_mgf(dist, rate) = _numeric_tilt_mgf(dist, rate)
+_log_mgf(dist, rate) = _numeric_log_mgf(dist, rate)
+
+# `Distributions.mgf` of a `Uniform` is taken about zero, so it overflows for a
+# window far from zero and has no gradient at a rate of zero.
+function _log_mgf(dist::Distributions.Uniform, rate)
+    a, b = minimum(dist), maximum(dist)
+    return rate * a + _log_exprel(rate * (b - a))
+end
+
+# `log((exp(x) - 1) / x)`, by its series near zero.
+function _log_exprel(x)
+    abs(x) < 0.01 && return x / 2 + x^2 / 24 - x^4 / 2880
+    return x > 0 ? x + log(-expm1(-x) / x) : log(expm1(x) / x)
+end
 
 # Distributions.jl interface.
 
