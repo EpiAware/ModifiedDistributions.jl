@@ -1160,6 +1160,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 0.5, -1.0], (Constant(0.4),)
     )
     _push!(
+        "Tilted Beta with most mass at an end logpdf",
+        (θ, x_eval) -> logpdf(tilt(Beta(θ[1], θ[2]), θ[3]), x_eval),
+        [0.2, 0.05, -1.0], (Constant(0.4),)
+    )
+    _push!(
+        "TimeThinned Beta with most mass at an end occurrence",
+        θ -> occurrence_probability(
+            thin(Beta(θ[1], θ[2]), t -> θ[3] * (1 + t))
+        ),
+        [2.0, 0.05, 0.4], ()
+    )
+    _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
     )

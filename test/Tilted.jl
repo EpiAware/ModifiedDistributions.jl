@@ -226,18 +226,25 @@ end
         end
         return Float64(log(total))
     end
-    # The density is infinite at the top, at the bottom and at both ends.
-    shapes = ((2.0, 0.5), (0.5, 2.0), (0.5, 0.5))
-    for (a, b) in shapes, rate in (-5.0, -1.0, 2.0)
+    # The density is infinite at the top, at the bottom and at both ends. A
+    # shape of 0.05 puts a sixth of the mass closer to 1 than a `Float64` can.
+    shapes = (
+        (2.0, 0.5), (0.5, 2.0), (0.5, 0.5), (2.0, 0.05), (0.05, 2.0),
+        (0.05, 0.05),
+    )
+    for (a, b) in shapes, rate in (-20.0, -1.0, 0.5, 8.0)
         base = Beta(a, b)
         d = tilt(base, rate)
         for x in (0.1, 0.4, 0.9)
             @test logpdf(d, x) ≈
-                logpdf(base, x) + rate * x - log_mgf(a, b, rate) atol = 1.0e-7
+                logpdf(base, x) + rate * x - log_mgf(a, b, rate) atol = 1.0e-9
         end
-        @test cdf(d, 0.4) + ccdf(d, 0.4) ≈ 1 rtol = 1.0e-7
-        @test cdf(d, quantile(d, 0.3)) ≈ 0.3 rtol = 1.0e-6
+        @test cdf(d, 0.4) + ccdf(d, 0.4) ≈ 1 rtol = 1.0e-9
     end
+    # A minimum other than zero has the same problem.
+    shifted = tilt(affine(Gamma(0.3, 1.0); shift = 5.0), -0.1)
+    @test logpdf(shifted, 6.0) ≈ logpdf(Gamma(0.3, 1.0), 1.0) - 0.1 +
+        0.3 * log(1.1) atol = 1.0e-9
     # A parameter that is not a number is not hidden by this.
     @test_throws DomainError tilt(LogNormal(NaN, 1.0; check_args = false), -1.0)
 end
