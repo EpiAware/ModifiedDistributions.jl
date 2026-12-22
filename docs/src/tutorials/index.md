@@ -46,7 +46,7 @@ Unwrapping recovers the baseline delay underneath every layer.
 
 ```@example quickstart
 using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline) == admission
+get_dist_recursive(pipeline)
 ```
 
 The rest of this page tours each modifier on its own, and the [Extensions](@ref) section below shows what `thin` does once it meets a real count series.
@@ -65,12 +65,11 @@ The full distribution interface works, including sampling and `ccdf`/`logccdf` c
 ## Likelihood weights
 
 [`weight`](@ref) scales the `logpdf` contribution of an observation, which is the standard trick for aggregated or count data.
-The two numbers printed below match, showing the weighted log-density is exactly 25 times the base:
 
 ```@example quickstart
 base = Normal(2.0, 1.0)
 wd = weight(base, 25)  # an observation seen 25 times
-(weighted = logpdf(wd, 3.5), manual = 25 * logpdf(base, 3.5))
+logpdf(wd, 3.5)
 ```
 
 Weights can also arrive at observation time, or vectorised as a `Product` distribution:
@@ -95,8 +94,7 @@ The `thin` transform makes the law defective: it holds mass `p`, its `pdf` and `
 
 ```@example quickstart
 td = thin(Gamma(2.0, 1.0), 0.3)
-(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(Gamma(2.0, 1.0), 2.0) + log(0.3),
-    mass = occurrence_probability(td))
+(density = pdf(td, 2.0), mass = occurrence_probability(td))
 ```
 
 A draw from a thinned law is `missing` with probability `1 - p`.
@@ -115,12 +113,12 @@ The generic [`series_transform`](@ref) accepts any callable `series -> series` a
 ## Hazard modification
 
 [`modify`](@ref) changes a continuous distribution's hazard function through a link.
-Under proportional hazards the survival function is raised to the power `exp(effect)`, and the two values printed below agree:
+Under proportional hazards the hazard is multiplied by `exp(effect)`, so a positive effect brings the event forward:
 
 ```@example quickstart
 base = Weibull(1.5, 2.0)
 md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
-(modified = ccdf(md, 1.0), base_power = ccdf(base, 1.0)^exp(0.5))
+(original = median(base), modified = median(md))
 ```
 
 The default `log` link gives proportional hazards.
@@ -142,7 +140,7 @@ Any other continuous base is normalised numerically, so its `cdf` and `quantile`
 ```@example quickstart
 using QuadGK
 tl = tilt(LogNormal(1.0, 0.5), -0.15)
-(median = quantile(tl, 0.5), cdf_at_median = cdf(tl, quantile(tl, 0.5)))
+quantile(tl, 0.5)
 ```
 
 A rate at which the moment generating function is not finite throws a `DomainError`.

@@ -30,14 +30,14 @@ The wrapper types (`Affine`, `Weighted`, `Transformed`, `Modified`) are public s
 
 Constructor and observation weights combine by multiplication when both are present.
 
-In every form the result stays a real, samplable Distributions.jl distribution.
-See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Weighted distributions stay samplable* section for why that matters in a PPL.
+In every form the result can still be sampled from, so a model that uses it can simulate data.
+See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial for a worked example.
 
 ## Why does a zero or missing weight give `-Inf` rather than `NaN`?
 
 `0 * logpdf` would be `NaN` at an out-of-support value (`logpdf = -Inf`), which poisons a sampler.
 `weight` short-circuits a zero or missing weight straight to `-Inf` instead.
-See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Why zero and missing weights give `-Inf`* section for the full reasoning, including why it keeps automatic differentiation well defined.
+This also keeps the gradient well defined.
 
 ## Why does `thin` change `logpdf`?
 
