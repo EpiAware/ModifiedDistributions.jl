@@ -13,7 +13,7 @@ __precompile__(false)
 
 using ModifiedDistributions
 import Distributions
-using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma,
+using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential, Gamma,
     LogNormal, MixtureModel, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf,
     logccdf, logcdf, logpdf, mean, pdf, quantile, var
 # Loading ComposedDistributions activates the package's
@@ -1151,6 +1151,12 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ), x_eval
         ),
         [0.0, 3.0, -0.04], (Constant(1.1),)
+    )
+    # The density is infinite at the maximum.
+    _push!(
+        "Tilted Beta with an open end logpdf",
+        (θ, x_eval) -> logpdf(tilt(Beta(θ[1], θ[2]), θ[3]), x_eval),
+        [2.0, 0.5, -1.0], (Constant(0.4),)
     )
     _push!(
         "Tilted LogNormal numeric mean",

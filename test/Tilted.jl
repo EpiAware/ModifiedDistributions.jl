@@ -213,3 +213,30 @@ end
     end
     @test_throws "truncate" tilt(down, 0.13)
 end
+
+@testitem "a tilt of a density with no upper limit at an end" begin
+    using Distributions
+
+    # `E[exp(rate * T)]` of a Beta is the series 1F1(a; a + b; rate).
+    function log_mgf(a, b, rate)
+        total = term = big(1.0)
+        for n in 0:200
+            term *= (big(a) + n) / (big(a) + b + n) * rate / (n + 1)
+            total += term
+        end
+        return Float64(log(total))
+    end
+    # The density is infinite at the top, at the bottom and at both ends.
+    for (a, b) in ((2.0, 0.5), (0.5, 2.0), (0.5, 0.5)), rate in (-5.0, -1.0, 2.0)
+        base = Beta(a, b)
+        d = tilt(base, rate)
+        for x in (0.1, 0.4, 0.9)
+            @test logpdf(d, x) ≈
+                logpdf(base, x) + rate * x - log_mgf(a, b, rate) atol = 1.0e-7
+        end
+        @test cdf(d, 0.4) + ccdf(d, 0.4) ≈ 1 rtol = 1.0e-7
+        @test cdf(d, quantile(d, 0.3)) ≈ 0.3 rtol = 1.0e-6
+    end
+    # A parameter that is not a number is not hidden by this.
+    @test_throws DomainError tilt(LogNormal(NaN, 1.0; check_args = false), -1.0)
+end
