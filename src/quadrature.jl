@@ -20,6 +20,13 @@ function _clamp_knots(d::Modified, lo::Real, hi::Real)
     return _scan_crossings(u -> primal(_raw_mod_hazard(d_p, u)), lo_p, hi_p)
 end
 
+# The inverse of the log link is never negative, so nothing is clamped.
+function _clamp_knots(
+        ::Modified{<:Any, <:Any, typeof(LogLink)}, lo::Real, hi::Real
+    )
+    return typeof(float(primal(lo)) + float(primal(hi)))[]
+end
+
 # The 15-point symmetric Gauss-Kronrod rule on one segment `[a, b]`.
 function _kronrod_segment(d::Modified, a::Real, b::Real, xk, wk)
     s = convert(eltype(xk), 0.5) * (b - a)
