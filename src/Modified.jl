@@ -507,7 +507,9 @@ chosen by dispatch:
   any link (including `logit` or a custom `hazard_link`);
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
   under a general link, has no closed form, so its cumulative hazard is
-  integrated numerically.
+  integrated numerically. A feature of `effect` much narrower than the spread
+  of the base can be missed, so use [`piecewise_effect`](@ref) for a short
+  window.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
 same numeric path. The `logit` link is a probability link for a discrete base;

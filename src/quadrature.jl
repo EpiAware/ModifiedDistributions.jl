@@ -155,6 +155,24 @@ function _density(dist, w, t)
     return isfinite(g) ? g : zero(g)
 end
 
+# The weight `inner` less its value at an open end (see `_weighted_integral`).
+# `taken_out` is the part of the integral that is worked out without the mesh.
+struct _ShiftedWeight{W, T}
+    inner::W
+    value::T
+    taken_out::T
+end
+
+function _primal_weight(w::_ShiftedWeight)
+    return _ShiftedWeight(
+        _primal_weight(w.inner), primal(w.value), primal(w.taken_out)
+    )
+end
+_weight(w::_ShiftedWeight, t) = _weight(w.inner, t) - w.value
+function _density(dist, w::_ShiftedWeight, t)
+    return _density(dist, w.inner, t) - w.value * pdf(dist, t)
+end
+
 # The density at an integration boundary, for the first-order boundary terms.
 # A boundary with no density (a support edge such as `0` for a `LogNormal`)
 # contributes nothing; it is not evaluated through `logpdf`, whose forward-mode
@@ -171,6 +189,9 @@ _log_bound(w::_TiltWeight, a, b) = max(w.rate * a, w.rate * b) - w.logscale
 function _log_bound(w::_MomentWeight, a, b)
     return w.power * log(max(abs(a - w.center), abs(b - w.center))) +
         _log_bound(w.inner, a, b)
+end
+function _log_bound(w::_ShiftedWeight, a, b)
+    return log(max(abs(_weight(w, a)), abs(_weight(w, b))))
 end
 
 # The log of the mass of a tilted law per unit of `y`, where `t = lo + exp(y)`.
@@ -189,7 +210,10 @@ end
 function _tilt_bulk(dist_p, rate)
     lo = float(minimum(dist_p))
     height(y) = _tilt_height(dist_p, rate, lo, y)
-    quantiles = map(p -> _event_quantile(dist_p, p) - lo, _BULK)
+    # A low quantile can round onto a minimum other than zero.
+    quantiles = map(
+        p -> max(_event_quantile(dist_p, p), nextfloat(lo)) - lo, _BULK
+    )
     step = log(_event_quantile(dist_p, 0.84) - lo) - log(quantiles[3])
     peak = _climb(height, log(argmax(height ∘ log, quantiles)), step)
     negligible = height(peak) - 40
@@ -239,7 +263,9 @@ const _BULK = (1.0e-8, 0.01, 0.5, 0.99, 1 - 1.0e-8)
 # and how far the mass reaches on each side of it, which can be far outside that
 # bulk.
 _start_points(dist_p, w) = map(p -> _event_quantile(dist_p, p), _BULK)
-_start_points(dist_p, w::_MomentWeight) = _start_points(dist_p, w.inner)
+function _start_points(dist_p, w::Union{_MomentWeight, _ShiftedWeight})
+    return _start_points(dist_p, w.inner)
+end
 function _start_points(dist_p, w::_TiltWeight)
     peak, (left, right) = _tilt_bulk(dist_p, w.rate)
     tilted = map(
@@ -260,7 +286,7 @@ end
 function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
     xk, wk, wg = cachedrule(T, 7)
     starts = collect(T, _start_points(dist_p, w_p))
-    filter!(t -> lo_p < t < hi_p, starts)
+    filter!(t -> lo_p + floatmin(T) < t < hi_p, starts)
     ends = [lo_p; unique!(sort!(starts))]
     if isfinite(hi_p)
         push!(ends, hi_p)
@@ -278,8 +304,11 @@ function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
         return (matters ? gap : zero(gap)), mass
     end
     noise(a, b) = zero(a)
-    return _mesh(rule, missed, noise, ends), xk, wk
+    return _mesh(rule, missed, noise, ends, _taken_out(w_p)), xk, wk
 end
+
+_taken_out(w) = false
+_taken_out(w::_ShiftedWeight) = abs(w.taken_out)
 
 # Double the range until the weighted mass beyond it is negligible.
 function _extend!(ends, dist_p, w_p)
@@ -307,7 +336,8 @@ end
 # The mass of the events that happen after `t`.
 function _mass_above(dist, t)
     return is_defective(dist) ?
-        max(occurrence_probability(dist) - cdf(dist, t), 0) : ccdf(dist, t)
+        max(occurrence_probability(dist) - cdf(dist, t), 0) :
+        ccdf_ad_safe(dist, t)
 end
 
 const _MESH_TOL = 1.0e-10
@@ -329,14 +359,17 @@ const _NOISE = 1.0e-8
 # Splitting then divides the missing mass between the halves, where a missed
 # peak stays whole in one of them and ends up as all the mass there. So once
 # splitting has divided it `_MESH_SHARED` times, a small part is accepted.
-function _mesh(rule, missed, noise, ends::Vector{T}) where {T}
+#
+# `known` is the size of a part worked out elsewhere, which sets how much an
+# error in this one matters.
+function _mesh(rule, missed, noise, ends::Vector{T}, known = false) where {T}
     lo = first(ends)
     segs = Tuple{T, T}[]
     pending = [
         (a, b, rule(a, b), T(Inf), T(Inf), 0)
             for (a, b) in zip(ends, ends[2:end])
     ]
-    total = sum(seg -> abs(seg[3][1]), pending)
+    total = sum(seg -> abs(seg[3][1]), pending) + known
     while !isempty(pending)
         a, b, (whole, change), last_change, last_gap, shared = pop!(pending)
         mid = _split_point(a, b, lo)
@@ -379,8 +412,9 @@ function _split_point(a, b, lo)
 end
 
 # A node of a rule on `[a, b]`, kept off the ends. A node can round onto an end,
-# where a density can be infinite and its derivative is not a number.
-_node(t, a, b) = min(max(t, nextfloat(a)), prevfloat(b))
+# where a density can be infinite and its derivative is not a number. The same
+# happens at a time so small that its inverse overflows.
+_node(t, a, b) = min(max(t, nextfloat(a), a + floatmin(a)), prevfloat(b))
 
 # The 15-point symmetric Gauss-Kronrod rule for `f` on one segment.
 function _kronrod(f, a, b, xk, wk)
@@ -426,9 +460,71 @@ function _kronrod_weighted(dist, w, a, b, xk, wk)
     return total * s
 end
 
-# The integral of `w(t) * pdf(dist, t)` over `[lo, hi]`, with first-order
-# boundary terms for an active `lo` or `hi`.
+# The integral of `w(t) * pdf(dist, t)` over `[lo, hi]`.
+#
+# Where the density is infinite at an end, some of the mass is closer to that
+# end than a floating point number can get. That mass is known from the `cdf`,
+# so near the end the weight there is taken out of the integral, and what is
+# left vanishes at the end.
 function _weighted_integral(dist, w, lo, hi)
+    lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
+    open_lo, open_hi, near, far = _open_ends(
+        _primal_dist(dist), _primal_weight(w), lo_p, hi_p
+    )
+    open_lo || open_hi || return _mesh_integral(dist, w, lo, hi)
+    open_lo && near >= hi_p && return _end_integral(dist, w, lo, hi, lo)
+    open_hi && far <= lo_p && return _end_integral(dist, w, lo, hi, hi)
+    if !open_hi
+        return _end_integral(dist, w, lo, near, lo) +
+            _mesh_integral(dist, w, near, hi)
+    elseif !open_lo
+        return _mesh_integral(dist, w, lo, far) +
+            _end_integral(dist, w, far, hi, hi)
+    end
+    return _end_integral(dist, w, lo, near, lo) +
+        _mesh_integral(dist, w, near, far) +
+        _end_integral(dist, w, far, hi, hi)
+end
+
+# Whether the density is infinite at each end, and where the part next to each
+# end stops. Taking out the weight at an end loses digits where the weight
+# changes by much, so a part stops before that. Works on primal values and is
+# marked inactive as the mesh is.
+function _open_ends(dist_p, w_p, lo::T, hi::T) where {T}
+    open_lo, open_hi = _is_open(dist_p, w_p, lo), _is_open(dist_p, w_p, hi)
+    open_lo || open_hi || return (false, false, lo, hi)
+    mid = T(_event_quantile(dist_p, 0.5))
+    width = T(_steady_width(w_p))
+    return (open_lo, open_hi, min(mid, lo + width), max(mid, hi - width))
+end
+
+# The same integral next to `edge`, the end where the density is infinite.
+function _end_integral(dist, w, lo, hi, edge)
+    value = _weight(w, edge)
+    mass = edge === lo ? cdf_ad_safe(dist, hi) : _mass_above(dist, lo)
+    taken_out = value * mass
+    shifted = _ShiftedWeight(w, promote(value, taken_out)...)
+    return taken_out + _mesh_integral(dist, shifted, lo, hi)
+end
+
+# Numbers are dense enough at zero to do without this for a detection
+# probability, which may have no derivative at time zero.
+function _is_open(dist_p, w, t)
+    return isfinite(t) && !(iszero(t) && _is_function(w)) &&
+        pdf(dist_p, t) == Inf
+end
+_is_function(w::Function) = true
+_is_function(w::_MomentWeight) = _is_function(w.inner)
+_is_function(w) = false
+
+# How far the weight stays within a factor of three or so.
+_steady_width(w::_TiltWeight) = inv(abs(primal(w.rate)))
+_steady_width(w::_MomentWeight) = _steady_width(w.inner)
+_steady_width(w::Function) = Inf
+
+# The same integral over a planned mesh, with first-order boundary terms for an
+# active `lo` or `hi`.
+function _mesh_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     dist_p = _primal_dist(dist)
     w_p = _primal_weight(w)

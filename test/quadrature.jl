@@ -438,3 +438,18 @@ end
     reference = [(f(θ .+ h) - f(θ .- h)) / 2.0e-5 for h in steps]
     @test ForwardDiff.gradient(f, θ) ≈ reference rtol = 1.0e-4
 end
+
+@testitem "thinning keeps the mass next to an infinite density" begin
+    using Distributions
+
+    # The mass and the first moment of a linear probability are known.
+    p(t) = 0.5 + 0.4 * t
+    for a in (2.0, 0.2, 0.05), b in (0.5, 0.2, 0.05)
+        base = Beta(a, b)
+        d = thin(base, p)
+        mass = 0.5 + 0.4 * mean(base)
+        @test occurrence_probability(d) ≈ mass rtol = 1.0e-9
+        second = var(base) + mean(base)^2
+        @test mean(d) ≈ (0.5 * mean(base) + 0.4 * second) / mass rtol = 1.0e-9
+    end
+end
