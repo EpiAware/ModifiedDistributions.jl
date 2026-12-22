@@ -623,7 +623,8 @@ Compute the mean by numeric integration, given that the event happens.
 
 See also: [`var`](@ref)
 "
-mean(d::_NumericMoments) = _moment(d, zero(float(minimum(d))), 1)
+mean(d::_NumericMoments) = forward_differentiated(_plain_mean, d)
+_plain_mean(d) = _moment(d, zero(float(minimum(d))), 1)
 
 @doc "
 
@@ -631,7 +632,8 @@ Compute the variance by numeric integration, given that the event happens.
 
 See also: [`mean`](@ref)
 "
-var(d::_NumericMoments) = _moment(d, mean(d), 2)
+var(d::_NumericMoments) = forward_differentiated(_plain_var, d)
+_plain_var(d) = _moment(d, _plain_mean(d), 2)
 
 @doc "
 

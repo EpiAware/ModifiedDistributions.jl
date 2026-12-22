@@ -51,7 +51,7 @@ import Base: minimum, maximum
 using Distributions: Distributions, Distribution, Gamma, Exponential,
     LogNormal, Normal, VariateForm, Univariate, Multivariate, Continuous,
     Discrete, ValueSupport, Product, product_distribution
-import EpiAwareADTools: primal, primal_distribution
+import EpiAwareADTools: primal, primal_distribution, map_params
 # The shared generics (`get_dist`, `occurrence_probability`) are owned by
 # ConvolvedDistributions; this package adds methods for its wrappers and
 # re-exports the names. `get_dist_recursive` needs no method here, so it is
@@ -59,7 +59,7 @@ import EpiAwareADTools: primal, primal_distribution
 import ConvolvedDistributions: get_dist, occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
-    logccdf_ad_safe, safe_partype
+    logccdf_ad_safe, safe_partype, forward_differentiated
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
@@ -117,6 +117,7 @@ include("ConditionedOn.jl")
 include("reporting_hazard.jl")
 # AD-safe hook family for the wrappers (after every wrapper type exists).
 include("ad_safe.jl")
+include("replay.jl")
 include("get_dist.jl")
 
 # Public field accessors for the modifier payloads (get_scale/get_shift,

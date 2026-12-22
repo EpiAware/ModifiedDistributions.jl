@@ -24,7 +24,7 @@ SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
 CensoredDistributions = {rev = "f7caa3cd099f520e7ce53d8fa069bb0f4b9312e9", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
 ComposedDistributions = {rev = "83161be8fec0df9f865bcf13214d14f53e67c8cb", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
-EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwareADTools = {rev = "fc14ac3d593711ac27dbd420cb061179fd75a433", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 ModifiedDistributions = {path = "../.."}
 
 [compat]

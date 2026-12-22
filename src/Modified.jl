@@ -1031,6 +1031,10 @@ Compute the log survival function on the additive-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_IdentityModified, x::Real)
+    return forward_differentiated(_plain_logccdf, d, x)
+end
+
+function _plain_logccdf(d::_IdentityModified, x::Real)
     β = d.effect
     # Negative effect: the hazard can dip below zero, so the survival is the
     # exponential of the clamped cumulative hazard (which is zero at or below
@@ -1050,6 +1054,10 @@ Compute the log probability density on the additive-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_IdentityModified, x::Real)
+    return forward_differentiated(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_IdentityModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     β = d.effect
     if β < zero(β)
@@ -1085,6 +1093,10 @@ throws a `DomainError`.
 See also: [`cdf`](@ref)
 "
 function quantile(d::_IdentityModified, p::Real)
+    return forward_differentiated(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::_IdentityModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
@@ -1100,6 +1112,10 @@ additive-hazards path by bracketing `logccdf`.
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
 function invlogccdf(d::_IdentityModified, lp::Real)
+    return forward_differentiated(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_IdentityModified, lp::Real)
     _check_invlogccdf_arg(lp)
     lp == zero(lp) && return float(minimum(d))
     if isinf(lp)
@@ -1140,6 +1156,10 @@ Compute the log survival function on the numeric cumulative-hazard path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_NumericModified, x::Real)
+    return forward_differentiated(_plain_logccdf, d, x)
+end
+
+function _plain_logccdf(d::_NumericModified, x::Real)
     x <= minimum(d.dist) && return zero(float(typeof(x)))
     return _numeric_logccdf(d, x)
 end
@@ -1151,6 +1171,10 @@ Compute the log probability density on the numeric cumulative-hazard path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_NumericModified, x::Real)
+    return forward_differentiated(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_NumericModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     return _numeric_logpdf(d, x)
 end
@@ -1253,6 +1277,10 @@ proportional-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_PiecewiseModified, x::Real)
+    return forward_differentiated(_plain_logccdf, d, x)
+end
+
+function _plain_logccdf(d::_PiecewiseModified, x::Real)
     effect = d.effect
     H = _piecewise_cumhazard(d.dist, effect.breaks, effect.multipliers, x)
     return iszero(H) ? zero(H) : -H
@@ -1266,6 +1294,10 @@ proportional-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_PiecewiseModified, x::Real)
+    return forward_differentiated(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_PiecewiseModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     effect = d.effect
     i = _piecewise_segment(effect.breaks, x)
@@ -1303,6 +1335,10 @@ end
 # accumulating H until the segment holding `-lp`, then invert the BASE
 # log-survival in closed form, logS(x) = logS(lower) - (target - H) / m_i.
 function invlogccdf(d::_PiecewiseModified, lp::Real)
+    return forward_differentiated(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_PiecewiseModified, lp::Real)
     _check_invlogccdf_arg(lp)
     base = d.dist
     lo = float(minimum(base))
@@ -1386,6 +1422,10 @@ See also: [`cdf`](@ref)
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
 
 function quantile(d::_NumericModified, p::Real)
+    return forward_differentiated(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
@@ -1401,6 +1441,10 @@ numeric cumulative-hazard path by bracketing `logccdf`.
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
 function invlogccdf(d::_NumericModified, lp::Real)
+    return forward_differentiated(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_NumericModified, lp::Real)
     _check_invlogccdf_arg(lp)
     lp == zero(lp) && return float(minimum(d))
     if isinf(lp)
@@ -1833,6 +1877,10 @@ end
 # zero for ever, so every event happens on an unbounded support. Otherwise the
 # base or the clamped hazard can leave mass out.
 function occurrence_probability(d::_IdentityModified)
+    return forward_differentiated(_plain_occurrence, d)
+end
+
+function _plain_occurrence(d::_IdentityModified)
     β = d.effect
     proper = β >= zero(β) && !_may_not_occur(typeof(d.dist))
     return proper ? 1.0 : _defective_occurrence_probability(d)
@@ -1845,6 +1893,10 @@ occurrence_probability(::_DiscreteModified) = 1.0
 # Numeric cumulative-hazard path (callable/general-link effect): a clamped
 # hazard can likewise leave escaping mass, so it is searched the same way.
 function occurrence_probability(d::_NumericModified)
+    return forward_differentiated(_plain_occurrence, d)
+end
+
+function _plain_occurrence(d::_NumericModified)
     return _defective_occurrence_probability(d)
 end
 
@@ -1852,6 +1904,10 @@ end
 # builds) leaves the law over a proper base defective, and the mass is then
 # exactly the cdf at the last breakpoint.
 function occurrence_probability(d::_PiecewiseModified)
+    return forward_differentiated(_plain_occurrence, d)
+end
+
+function _plain_occurrence(d::_PiecewiseModified)
     (; breaks, multipliers) = d.effect
     if !iszero(last(multipliers))
         _may_not_occur(typeof(d.dist)) || return one(float(minimum(d)))

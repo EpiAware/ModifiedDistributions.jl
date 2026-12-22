@@ -48,6 +48,10 @@ struct Tilted{D, T <: Real, L <: Real} <:
         logmgf = _tilt_logmgf(dist, rate)
         return new{D, T, typeof(logmgf)}(dist, rate, logmgf)
     end
+    # With a normaliser that is known.
+    function Tilted(dist::D, rate::T, logmgf::L) where {D, T <: Real, L <: Real}
+        return new{D, T, L}(dist, rate, logmgf)
+    end
 end
 
 @doc raw"
@@ -118,7 +122,7 @@ end
 # The log of the normalising constant: from the base's own moment generating
 # function where it defines one, and from a numeric integral otherwise.
 function _tilt_logmgf(dist, rate)
-    logmgf = _log_mgf(dist, rate)
+    logmgf = forward_differentiated(_log_mgf, dist, rate)
     isfinite(logmgf) || throw(
         DomainError(
             rate,
@@ -170,6 +174,10 @@ Compute the log probability density, `logpdf(dist, x) + rate * x - logmgf`.
 See also: [`pdf`](@ref)
 "
 function logpdf(d::Tilted, x::Real)
+    return forward_differentiated(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::Tilted, x::Real)
     lp = logpdf(d.dist, x) + d.rate * x - d.logmgf
     return insupport(d, x) ? lp : oftype(lp, -Inf)
 end
@@ -190,6 +198,10 @@ tilted density.
 See also: [`quantile`](@ref)
 "
 function cdf(d::Tilted, x::Real)
+    return forward_differentiated(_plain_cdf, d, x)
+end
+
+function _plain_cdf(d::Tilted, x::Real)
     x <= minimum(d) && return zero(float(x) * d.rate * exp(d.logmgf))
     x >= maximum(d) && return one(float(x) * d.rate * exp(d.logmgf))
     return _numeric_tilt_cdf(d, x)
@@ -212,6 +224,10 @@ relative precision.
 See also: [`cdf`](@ref)
 "
 function ccdf(d::Tilted, x::Real)
+    return forward_differentiated(_plain_ccdf, d, x)
+end
+
+function _plain_ccdf(d::Tilted, x::Real)
     x <= minimum(d) && return one(float(x) * d.rate * exp(d.logmgf))
     x >= maximum(d) && return zero(float(x) * d.rate * exp(d.logmgf))
     return _numeric_tilt_ccdf(d, x)
@@ -231,7 +247,9 @@ Compute the quantile by inverting the numeric `cdf`.
 
 See also: [`cdf`](@ref)
 "
-quantile(d::Tilted, p::Real) = _bracketed_quantile(d, p)
+function quantile(d::Tilted, p::Real)
+    return forward_differentiated(_bracketed_quantile, d, p)
+end
 
 @doc "
 

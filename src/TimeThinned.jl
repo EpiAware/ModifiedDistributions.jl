@@ -49,8 +49,14 @@ struct TimeThinned{D, F, M <: Real} <:
                     "$(_value_support(D))"
             )
         )
-        mass = _numeric_timethin_mass(dist, prob)
+        mass = forward_differentiated(
+            _timethin_mass, new{D, F, Float64}(dist, prob, 1.0)
+        )
         return new{D, F, typeof(mass)}(dist, prob, mass)
+    end
+    # With a mass that is known.
+    function TimeThinned(dist::D, prob::F, mass::M) where {D, F, M <: Real}
+        return new{D, F, M}(dist, prob, mass)
     end
 end
 
@@ -85,6 +91,8 @@ round(occurrence_probability(d); digits = 6)
 thin(dist, p::Function) = TimeThinned(dist, p)
 
 # The detection probability at `t`, checked to be a probability.
+_timethin_mass(d) = _numeric_timethin_mass(d.dist, d.prob)
+
 function _checked_prob(prob, t)
     p = prob(t)
     (zero(p) <= p <= one(p)) || throw(
@@ -114,6 +122,10 @@ Compute the log probability density, `log(p(x)) + logpdf(dist, x)`.
 See also: [`pdf`](@ref)
 "
 function logpdf(d::TimeThinned, x::Real)
+    return forward_differentiated(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::TimeThinned, x::Real)
     insupport(d, x) || return oftype(float(logpdf(d.dist, x)), -Inf)
     return log(_checked_prob(d.prob, x)) + logpdf(d.dist, x)
 end
@@ -134,6 +146,10 @@ It reaches the mass, not one, as `x` grows.
 See also: [`quantile`](@ref)
 "
 function cdf(d::TimeThinned, x::Real)
+    return forward_differentiated(_plain_cdf, d, x)
+end
+
+function _plain_cdf(d::TimeThinned, x::Real)
     x <= minimum(d) && return zero(float(x) * d.mass)
     x >= maximum(d) && return d.mass + zero(float(x))
     return _numeric_timethin_cdf(d, x)
@@ -156,6 +172,10 @@ integrated over the upper tail.
 See also: [`cdf`](@ref)
 "
 function ccdf(d::TimeThinned, x::Real)
+    return forward_differentiated(_plain_ccdf, d, x)
+end
+
+function _plain_ccdf(d::TimeThinned, x::Real)
     x <= minimum(d) && return one(float(x) * d.mass)
     x >= maximum(d) && return 1 - d.mass + zero(float(x))
     return _numeric_timethin_ccdf(d, x)
@@ -177,6 +197,10 @@ occurrence probability has no quantile and throws a `DomainError`.
 See also: [`cdf`](@ref)
 "
 function quantile(d::TimeThinned, p::Real)
+    return forward_differentiated(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::TimeThinned, p::Real)
     p <= d.mass || throw(
         DomainError(
             p,
