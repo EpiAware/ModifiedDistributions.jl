@@ -153,6 +153,8 @@ end
 
 # Distributions.jl interface.
 
+_own_partype(::Tilted{D, T, L}) where {D, T, L} = promote_type(T, L)
+
 Base.eltype(::Type{<:Tilted{D, T, L}}) where {D, T, L} = float(
     promote_type(_dist_eltype(D), T, L)
 )

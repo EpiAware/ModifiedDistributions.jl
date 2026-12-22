@@ -84,6 +84,17 @@ function _check_base_dist(d)
     return nothing
 end
 
+# The number type of a wrapped law: that of the law inside and of what the
+# wrapper adds. `Distributions.partype` is `Float64` by default, which cannot hold the
+# derivatives of either.
+function Distributions.partype(d::AbstractModifiedDistribution)
+    return promote_type(safe_partype(get_dist(d)), _own_partype(d))
+end
+
+# The number type of the parameters a wrapper adds. `Union{}` promotes to the
+# type of the law inside.
+_own_partype(::AbstractModifiedDistribution) = Union{}
+
 # Default one-line show for a modifier leaf: `Name(inner)`. Concrete subtypes
 # with their own `show` (`Modified`) override it; the transform leaves
 # (`Affine`, `Transformed`, `Weighted`) use this rather than the bare

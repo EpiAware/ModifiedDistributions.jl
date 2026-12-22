@@ -26,6 +26,7 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # below.
 using ConvolvedDistributions: convolved
 using CensoredDistributions: primary_censored, interval_censored
+using EpiAwareADTools: truncated_ad_safe
 using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
@@ -1241,6 +1242,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [2.0, 3.0, 0.9], (Constant(3.0),)
     )
+
+    # A truncated wrapper stores its masses in the number type of the wrapper.
+    for (label, wrap) in (
+            ("affine", (d, c) -> affine(d; scale = c, shift = 0.3)),
+            ("thinned tilt", (d, c) -> thin(tilt(d, -0.2 * c), 0.7)),
+            ("gated", (d, c) -> gate(d, 0.5 * c, 3.0)),
+        )
+        _push!(
+            "Truncated $(label) LogNormal logpdf",
+            (θ, x_eval) -> logpdf(
+                truncated_ad_safe(
+                    wrap(LogNormal(θ[1], θ[2]), θ[3]); upper = 2.5
+                ), x_eval
+            ),
+            [0.4, 0.6, 1.0], (Constant(1.4),)
+        )
+    end
 
     # A chain's observed total thinned by a detection probability: the convolved
     # density is integrated against `p(t)`.
