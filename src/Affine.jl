@@ -69,8 +69,16 @@ function affine(dist; scale::Real = 1, shift::Real = 0)
     return Affine(dist, s, h)
 end
 
-# Map an observed `y` back to the inner variate `x = (y - shift) / scale`.
-_affine_inv(d::Affine, y::Real) = (y - d.shift) / d.scale
+# Map an observed `y` back to the inner variate `x = (y - shift) / scale`. For
+# an inner law on a grid, a point that rounding put next to a grid point is that
+# point.
+function _affine_inv(d::Affine, y::Real)
+    x = (y - d.shift) / d.scale
+    _is_lattice(d.dist) || return x
+    size_y = abs(primal(y)) + abs(primal(d.shift))
+    slack = 4 * eps(float(size_y)) / primal(d.scale)
+    return _snap(d.dist, x, slack)
+end
 
 # Parameter extraction: inner params followed by the affine pair.
 params(d::Affine) = (params(d.dist)..., d.scale, d.shift)
