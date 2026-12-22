@@ -2,27 +2,19 @@
 #
 # ## Introduction
 #
-# The modifiers in this package each wrap one distribution and change one
-# behaviour, and they stack.
-# This tutorial walks a delay distribution through three verbs in turn: an
-# [`affine`](@ref) reparameterisation, a [`thin`](@ref) for events that are not
-# all observed, and a hazard [`modify`](@ref) with the `log` and `identity`
-# links.
-# It closes with [`get_dist`](@ref) / `get_dist_recursive` unwrapping a
-# nested stack.
+# Each modifier in this package wraps one distribution and changes one thing about it.
+# This tutorial takes a delay through the main ones in turn, then stacks them.
 #
 # ### What are we going to do in this exercise
 #
-# 1. Reparameterise a distribution with [`affine`](@ref).
-# 2. [`thin`](@ref) it, so that only some events are observed.
-# 3. Modify a hazard through the `log` and `identity` links.
-# 4. Peel a nested stack back to its base distribution.
+# 1. Rescale and shift a delay with [`affine`](@ref).
+# 2. Keep only the share of events that are seen with [`thin`](@ref).
+# 3. Change a hazard with [`modify`](@ref).
+# 4. Stack modifiers, and get the original delay back.
 #
 # ### What might I need to know before starting
 #
-# This tutorial builds on the [Getting started](@ref getting-started) overview
-# and uses Distributions.jl and ModifiedDistributions.jl, with CairoMakie and
-# AlgebraOfGraphics for the figures.
+# This tutorial builds on the [Getting started](@ref getting-started) overview.
 
 # ## Packages used
 #
@@ -34,162 +26,116 @@ using CairoMakie, AlgebraOfGraphics
 CairoMakie.activate!(type = "png", px_per_unit = 2)
 set_theme!(theme_latexfonts(); fontsize = 14)
 
-# ## Affine reparameterisation
+# Each figure below draws one function for several distributions.
+
+function compare(f, dists, ts; ylabel)
+    curves = (
+        t = repeat(ts, length(dists)),
+        value = reduce(vcat, [f.(last(d), ts) for d in dists]),
+        dist = repeat(first.(dists); inner = length(ts)),
+    )
+    return draw(
+        data(curves) *
+            mapping(
+            :t => "Delay (days)", :value => ylabel,
+            color = :dist => presorted => "Distribution"
+        ) *
+            visual(Lines, linewidth = 2);
+        figure = (size = (600, 350),)
+    )
+end;
+
+# ## Rescale and shift a delay
 #
-# [`affine`](@ref) gives the exact change-of-variables distribution of
-# `Y = scale * X + shift`.
-# It reparameterises any univariate distribution uniformly, including families
-# where Distributions.jl has no closed-form affine constructor.
-# The mean printed by the wrapper matches the manual `2 * mean + 1`.
+# [`affine`](@ref) gives the distribution of `scale * X + shift`.
+# Here a delay becomes twice as long, with a fixed extra day.
 
-base = LogNormal(1.5, 0.5)
-scaled = affine(base; scale = 2.0, shift = 1.0)
-(affine_mean = mean(scaled), manual = 2.0 * mean(base) + 1.0)
+delay = LogNormal(1.5, 0.5)
+longer = affine(delay; scale = 2.0, shift = 1.0)
 
-# Plotting the two densities shows what the transform does: the affine copy
-# is stretched to twice the width, shifted right by one, and half the height,
-# exactly as a change of variables requires.
-
-xs = collect(range(0.0, 30.0; length = 300))
-affine_curves = (
-    x = vcat(xs, xs),
-    density = vcat(pdf.(base, xs), pdf.(scaled, xs)),
-    dist = vcat(
-        fill("base LogNormal", length(xs)),
-        fill("affine 2X + 1", length(xs))
-    ),
-)
-draw(
-    data(affine_curves) *
-        mapping(
-        :x => "y", :density => "Probability density",
-        color = :dist => "Distribution"
-    ) *
-        visual(Lines, linewidth = 2);
-    figure = (size = (600, 350),)
+ts = collect(range(0.0, 30.0; length = 300))
+compare(
+    pdf, ["original" => delay, "twice as long, plus a day" => longer], ts;
+    ylabel = "Probability density"
 )
 
-# The full distribution interface follows the transform, including `ccdf`
-# computed directly by change of variables rather than via `1 - cdf`, so
-# upper-tail probabilities stay precise.
-# The two printed values agree.
-
-x = 6.0
-(affine_ccdf = ccdf(scaled, x), manual = ccdf(base, (x - 1.0) / 2.0))
-
-# ## Thinning
+# ## Keep the events that are seen
 #
-# [`thin`](@ref) by `p` means the event is observed with probability `p`, so the
-# thinned law is defective.
-# It holds mass `p`, its density and cdf are `p` times the base's, and its
-# `logpdf` gains `log(p)`.
+# With [`thin`](@ref) the event is seen with probability `p`, so the cumulative probability levels off at `p`.
 
-delay = Gamma(2.0, 1.0)
-td = thin(delay, 0.3)          # ascertain 30% of events
-(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(delay, 2.0) + log(0.3))
+seen = thin(delay, 0.3)
 
-# The total mass and the top of the cdf are the thinning probability.
-
-(
-    occurrence = occurrence_probability(td),
-    defective = is_defective(td),
-    cdf_at_infinity = cdf(td, Inf),
+compare(
+    cdf, ["all events" => delay, "30% seen" => seen],
+    collect(range(0.0, 20.0; length = 300));
+    ylabel = "Cumulative probability"
 )
 
-# A draw is `missing` when the event is not observed, which happens with
-# probability `1 - p`.
+# A draw is `missing` when the event is not seen.
 
 using Random
-draws = rand(Random.MersenneTwister(1), td, 1_000)
-(
-    type = eltype(draws),
-    fraction_missing = count(ismissing, draws) / length(draws),
-)
+rand(Xoshiro(1), seen, 5)
 
-# To score a record with a weight and leave the law unchanged, use
-# [`weight`](@ref) instead.
+# To count a record several times and leave its distribution unchanged, use [`weight`](@ref) instead.
 
-# An expected count series is thinned by the same factor.
-# [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)
-# builds one from a thinned delay with `Convolution`, and `cumsum` of the result
-# gives cumulative counts.
-
-# ## Hazard modification through a link
+# ## Change the hazard
 #
-# [`modify`](@ref) changes a continuous distribution's hazard through a link;
-# the default `log` link gives proportional hazards (see the
-# [Getting started](@ref getting-started) overview for the formula).
-# The two printed values agree.
+# [`modify`](@ref) changes the hazard, the rate at which the event happens among those still waiting.
+# By default it multiplies the hazard by `exp(effect)`.
+# A higher hazard brings the event forward, and a lower one delays it.
 
-hazard_base = Weibull(1.5, 2.0)
-β = 0.5
-prop = modify(hazard_base, β; link = log)
-(modified = ccdf(prop, 1.0), base_power = ccdf(hazard_base, 1.0)^exp(β))
+admission = Weibull(1.5, 2.0)
 
-# Plotting the survival functions shows the effect directly: a hazard
-# increase (`β = 0.5`) pulls the survival curve down, and a hazard decrease
-# (`β = -0.5`) lifts it above the base.
-
-reduced = modify(hazard_base, -β; link = log)
 ts = collect(range(0.0, 6.0; length = 300))
-survival_curves = (
-    t = vcat(ts, ts, ts),
-    survival = vcat(
-        ccdf.(hazard_base, ts), ccdf.(prop, ts), ccdf.(reduced, ts)
-    ),
-    dist = vcat(
-        fill("base", length(ts)),
-        fill("hazard up (β = 0.5)", length(ts)),
-        fill("hazard down (β = -0.5)", length(ts))
-    ),
-)
-draw(
-    data(survival_curves) *
-        mapping(
-        :t => "t", :survival => "Survival S(t)",
-        color = :dist => "Distribution"
-    ) *
-        visual(Lines, linewidth = 2);
-    figure = (size = (600, 350),)
+compare(
+    ccdf,
+    [
+        "original" => admission,
+        "hazard doubled" => modify(admission, log(2.0)),
+        "hazard halved" => modify(admission, -log(2.0)),
+    ], ts;
+    ylabel = "Probability still waiting"
 )
 
-# The identity link gives additive hazards for a non-negative effect.
-# A constant extra hazard `β` accrues from the support minimum, so the modified
-# survival is the base survival times `exp(-β (t - m))`, and the two printed
-# values agree.
+# With `link = identity` the effect is added to the hazard, such as a second reason for the event that acts at a constant rate.
 
-add = modify(hazard_base, 0.4; link = identity)
-m = minimum(hazard_base)
-t = 1.0
-(modified = ccdf(add, t), manual = ccdf(hazard_base, t) * exp(-0.4 * (t - m)))
+compare(
+    ccdf,
+    [
+        "original" => admission,
+        "extra hazard of 0.4 a day" => modify(admission, 0.4; link = identity),
+    ], ts;
+    ylabel = "Probability still waiting"
+)
 
-# Both paths are closed form, so the modified distribution samples and
-# integrates like any other.
-
-(sample_mean = mean(rand(prop, 10_000)), cdf_at_2 = cdf(add, 2.0))
-
-# ## Unwrapping a nested stack
+# ## Stack modifiers
 #
-# The modifiers nest, and the [`get_dist`](@ref) protocol peels them back off.
-# `get_dist` removes one layer; `get_dist_recursive`, from
-# ConvolvedDistributions, keeps going until it reaches a distribution with no
-# more wrappers.
+# A modified distribution is a distribution, so it can be modified again.
+# Here an intervention halves the hazard, reports arrive half a day later and 60% of events are seen.
 
-stack = weight(thin(affine(base; scale = 2.0), 0.3), 5.0)
-get_dist(stack)          # one layer off: the Transformed wrapper
+halved = modify(admission, -log(2.0))
+reported = affine(halved; shift = 0.5)
+pipeline = thin(reported, 0.6)
 
-# Recursive unwrapping returns the base `LogNormal` at the bottom of the
-# stack — the very object we started with.
+compare(
+    cdf,
+    [
+        "original" => admission,
+        "1. hazard halved" => halved,
+        "2. reported later" => reported,
+        "3. 60% seen" => pipeline,
+    ], ts;
+    ylabel = "Cumulative probability"
+)
+
+# `get_dist` takes off one layer, and `get_dist_recursive` takes off all of them.
 
 using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(stack)
+get_dist_recursive(pipeline)
 
 # ## Summary
 #
-# - [`affine`](@ref) reparameterises any univariate distribution by exact change
-#   of variables.
-# - [`thin`](@ref) makes the law defective, with mass `p`.
-# - [`modify`](@ref) scales a survival curve (`log` link) or adds a constant
-#   hazard (`identity` link) in closed form.
-# - [`get_dist`](@ref) / `get_dist_recursive` recover the wrapped
-#   distribution from any depth of nesting.
+# - [`affine`](@ref) rescales and shifts a distribution.
+# - [`thin`](@ref) keeps the share of events that are seen.
+# - [`modify`](@ref) multiplies the hazard, or adds to it with `link = identity`.
+# - Modifiers stack, and `get_dist_recursive` gives the original distribution back.
