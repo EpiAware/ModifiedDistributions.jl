@@ -18,8 +18,6 @@ primary_censored(d, Uniform(0.0, 1.0))  # a weighted primary-censored Gamma
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsCensoredDistributionsExt)]
 ```

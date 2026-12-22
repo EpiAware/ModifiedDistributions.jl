@@ -6,9 +6,7 @@
 # hazard, a link-scale modification of the hazard by additive per-bin effects,
 # and hazard -> PMF. Every step is AD-safe arithmetic over vectors. These are
 # the building blocks the discrete [`Modified`](@ref) path (a per-bin effect
-# vector on a discrete base) reuses; the epinowcast reference-by-report count
-# MATRIX layer stays upstream in CensoredDistributions, since it needs the
-# interval-censoring discretisation helpers that live there.
+# vector on a discrete base) reuses.
 
 @doc raw"
 

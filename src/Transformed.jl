@@ -476,7 +476,3 @@ thin_factors(d) = ()
 
 _op_thin_factors(op::ThinOp) = (op.factor,)
 _op_thin_factors(op) = ()
-
-# The product of every `thin` factor; a leaf with no `thin` contributes the
-# multiplicative identity.
-_thin_factor(d) = prod(thin_factors(d); init = 1.0)

@@ -4,8 +4,10 @@
 Unary modifiers that wrap one univariate distribution (either a
 `Distributions.UnivariateDistribution` or any object implementing the
 univariate interface): an affine transform ([`affine`](@ref)), a likelihood
-weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), and
-forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)).
+weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), an
+exponential tilt ([`tilt`](@ref)), a condition on an event
+([`conditioned_on`](@ref)), and forward-series transforms ([`thin`](@ref) /
+[`cumulative`](@ref)).
 Adds methods for the generic [`get_dist`](@ref) unwrap
 protocol owned by ConvolvedDistributions.
 
@@ -71,8 +73,7 @@ export weight
 # Forward-series transforms: `series_transform` is the generic verb and
 # `cumulative` its running-sum specialisation, both transparent to the law;
 # `thin` also makes the law defective (mass = the thinning probability).
-# Renamed from `transform` to avoid the DataFrames.transform clash; the
-# distinctive name keeps it safely exportable.
+# `series_transform` is not called `transform`, which DataFrames exports.
 export series_transform, thin, cumulative
 # `modify`: a hazard modification through a link (proportional or additive).
 export modify

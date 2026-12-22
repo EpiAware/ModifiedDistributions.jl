@@ -830,7 +830,7 @@ end
 # Quantile of a `Modified` law by bracketing its `cdf` (ConvolvedDistributions'
 # `cdf_bracket_quantile`). A `p` above the total mass has no quantile: the
 # bracket never reaches it, so the cdf at the returned point stays below `p`
-# and the quantile is refused rather than returned.
+# and an error is thrown.
 function _cdf_quantile(d::Modified, p::Real)
     q = _bracketed_quantile(d, p)
     (isfinite(q) && cdf(d, q) >= p - 1.0e-9) || throw(
@@ -847,8 +847,8 @@ end
 # Inverse log-survival of a `Modified` law by bracketing its `logccdf`
 # (ConvolvedDistributions' `cdf_bracket_quantile` with `tail = :logccdf`). A
 # log-survival that plateaus above `lp` has no inverse: the bracket never
-# reaches it, so the `logccdf` at the returned point stays above `lp` and the
-# value is refused rather than returned. The tolerance allows for a steep
+# reaches it, so the `logccdf` at the returned point stays above `lp` and an
+# error is thrown. The tolerance allows for a steep
 # survival near a bounded upper edge, where one step in `x` moves `logccdf` by
 # far more than rounding.
 function _logccdf_quantile(d::Modified, lp::Real)
@@ -1040,7 +1040,7 @@ A non-negative additive effect only speeds events up, so the modified quantile
 sits between the support minimum and the base quantile. A negative additive
 effect widens the law and can leave it defective (its cdf converges below one);
 when the requested `p` exceeds the total mass the quantile is undefined and this
-throws a `DomainError` rather than returning a garbage bracket.
+throws a `DomainError`.
 
 See also: [`cdf`](@ref)
 "
@@ -1131,12 +1131,7 @@ const _PiecewiseModified = Modified{
 
 # The segment index (1-based, 1..length(multipliers)) containing `x`, under
 # the half-open `[breaks[i-1], breaks[i])` convention: a breakpoint value
-# itself belongs to the segment it OPENS. `breaks` is pinned to
-# `AbstractVector` so this resolves to `Base`'s plain-array
-# `searchsortedlast` (returning an `Int`) rather than JET seeing a wider,
-# type-unstable method set (e.g. a sorted-container package's own
-# `searchsortedlast` returning a token type) across an unconstrained
-# `breaks::Any`.
+# itself belongs to the segment it opens.
 function _piecewise_segment(breaks::AbstractVector, x::Real)
     return searchsortedlast(breaks, x) + 1
 end
@@ -1736,8 +1731,6 @@ left part of the base's mass escaping past the support. The complementary
 Sampling a defective law with `rand(rng, d)` returns `missing` with that
 probability, and a batch `rand(rng, d, n)` is then a
 `Vector{Union{Missing, Float64}}`.
-The in-place `rand!` and the `dims` forms of `rand` keep Distributions'
-`Vector{eltype}` path and do not accept `missing`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.

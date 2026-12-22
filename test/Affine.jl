@@ -16,9 +16,7 @@
     @test dm.scale isa Float64
     @test dm.shift isa Float64
 
-    # scale must be positive. The message identifies the branch, so a
-    # constructor that started throwing ArgumentError for an unrelated
-    # reason would no longer pass silently.
+    # scale must be positive. The message shows which check threw.
     @test_throws ArgumentError("scale must be positive") affine(
         Normal(0.0, 1.0); scale = 0.0
     )

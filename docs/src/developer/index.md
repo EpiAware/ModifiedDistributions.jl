@@ -1,7 +1,5 @@
 # [Developer documentation](@id developer)
 
-This section holds guides and resources for contributors to and maintainers of ModifiedDistributions.jl.
-
 ## Contributing to ModifiedDistributions.jl
 
 If you are new to contributing, start here:

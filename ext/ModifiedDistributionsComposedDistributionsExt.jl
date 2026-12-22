@@ -1,7 +1,6 @@
 # ModifiedDistributions × ComposedDistributions
 #
-# This extension is the ONE seam between the two packages (ComposedDistributions
-# carries no reverse extension of its own): it owns both directions of interop.
+# All the code that links the two packages, in both directions.
 #
 # 1. A modifier applied to a composed tree. A composed `Sequential` chain
 #    observes one scalar quantity — `observed_distribution`, the convolved
@@ -15,23 +14,13 @@
 #    modifier wraps each endpoint and the result is a `Parallel` of the
 #    modified branches with the branch names preserved.
 #
-# 2. A modified leaf (`Affine` / `Weighted` / `Transformed` / `Modified` /
-#    `TimeThinned`)
-#    INSIDE a composed tree. Its modification (scale/shift, likelihood weight,
-#    forward op, hazard effect)
-#    is fixed structure, not a free parameter, so it is a leaf-wrapper layer:
-#    one `get_dist` peel gives `free_leaf`, `uncertain_specs`,
-#    `extra_leaf_params` and `shared_tag` forwarding for free, `rewrap_leaf`
-#    rebuilds the modifier around a new inner delay, and `node_attributes` /
-#    `from_table` carry the fixed structure through the `composed_to_table`
-#    round trip. `Transformed`'s `ThinOp` is the one exception: `thin`'s
-#    reporting probability is a FREE parameter, so it also plugs into the
-#    core's `extra_leaf_params`/`set_extra_leaf_params` hooks as a `:thin`
-#    entry, surfacing as a `:thin` row in `composed_to_table` and
-#    round-tripping through `update`. The modifier payloads are read through
-#    our own public accessors (`get_dist`/`get_scale`/`get_shift`/
-#    `get_weight`/`get_effect`/`get_link`/`get_op`/`get_factor`) rather than
-#    struct fields, so a field rename here cannot silently break this seam.
+# 2. A modified leaf inside a composed tree. One `get_dist` peel gives
+#    `free_leaf`, `uncertain_specs` and `shared_tag`, and `rewrap_leaf` rebuilds
+#    the modifier around a new inner delay. The modifier's own parameters (a
+#    scale and shift, a thinning probability, a tilt rate, a hazard effect) are
+#    free parameters of the leaf through `extra_leaf_params` and
+#    `set_extra_leaf_params`. What is fixed, such as a weight, goes through the
+#    table in `node_attributes` and `from_table`.
 #
 # Function owner: for direction 1, ModifiedDistributions (`affine` / `weight` /
 # `thin` / `cumulative` / `series_transform` / `modify`); type owner is

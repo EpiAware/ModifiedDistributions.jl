@@ -17,7 +17,7 @@ It wraps any distribution, a composed law included: `pred` receives exactly what
 - `logpdf` is `logpdf(dist, x) - log(prob)` where `pred(x)` holds and `-Inf`
   elsewhere. It needs `prob`, the probability of the condition under the
   base: a number, or a function of the base law, so that it moves with fitted
-  parameters. Without `prob`, `logpdf` throws an error rather than guess.
+  parameters. Without `prob`, `logpdf` throws an error.
 - `cdf` and `quantile` are not available: they need the probability of the
   condition up to each point, which a general `pred` does not give.
 
