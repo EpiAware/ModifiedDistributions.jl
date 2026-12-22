@@ -10,11 +10,8 @@
 # the package's own public surface. It returns the `@testset` result so a
 # caller can assert on it.
 #
-# Deviation from CensoredDistributions' integration/composed-stack harness:
-# the `free_leaf` / `rewrap_leaf` round-trip check is not built in, because
-# those verbs are owned by ComposedDistributions.jl and live in its package
-# extension. The optional `roundtrip` keyword lets CensoredDistributions /
-# ComposedDistributions inject the round-trip check when they are loaded.
+# The `free_leaf` / `rewrap_leaf` round-trip check needs functions from
+# ComposedDistributions, so it is passed in through `roundtrip`.
 
 @doc raw"""
     ModifiedDistributions.TestUtils
@@ -38,7 +35,8 @@ test_modified_interface(affine(LogNormal(1.5, 0.5); scale = 2.0); x = 3.0)
 module TestUtils
 
 using Test: @testset, @test
-using Distributions: Distributions, logpdf, params, insupport
+using Distributions: Distributions, ccdf, cdf, insupport, logccdf, logcdf,
+    logpdf, params, quantile
 
 using ..ModifiedDistributions: AbstractModifiedDistribution, get_dist
 
@@ -53,8 +51,9 @@ contract.
 `AbstractModifiedDistribution` and exposes the leaf-modifier interface:
 `get_dist` returns the inner
 distribution (not `d` itself), `params` is a `Tuple`, `show` is non-empty,
-`logpdf` at the in-support point `x` is a `Real`, and `insupport` /
-`minimum` / `maximum` do not throw. Returns the `@testset` object.
+`logpdf` at the in-support point `x` is a number, and the support holds `x`.
+The cdf functions must agree with each other at `x`, and `quantile` must return
+`x` from its own cdf. Returns the `@testset` object.
 
 The `free_leaf` / `rewrap_leaf` round-trip is not checked here: those verbs are
 ComposedDistributions.jl's generics, and their modifier-leaf methods live in
@@ -69,13 +68,14 @@ providing them is loaded.
 # Keyword Arguments
 - `name`: the `@testset` label (defaults to the type name of `d`).
 - `x`: an in-support point at which to score `logpdf` (default `1.0`).
+- `has_cdf`: whether `d` has a `cdf` and `quantile` to check (default `true`).
 - `roundtrip`: `nothing` (default) or a `(free, rewrap)` function pair to
   run the leaf round-trip check.
 """ function test_modified_interface end
 
 function test_modified_interface(
         d; name::AbstractString = string(nameof(typeof(d))), x::Real = 1.0,
-        roundtrip::Union{Nothing, Tuple} = nothing
+        has_cdf::Bool = true, roundtrip::Union{Nothing, Tuple} = nothing
     )
     return @testset "modified interface: $name" begin
         @test d isa AbstractModifiedDistribution
@@ -87,10 +87,17 @@ function test_modified_interface(
         # The universal distribution interface.
         @test params(d) isa Tuple
         @test !isempty(sprint(show, d))
-        @test logpdf(d, x) isa Real
-        # Support machinery does not throw.
-        @test insupport(d, x) isa Bool
-        @test minimum(d) <= maximum(d)
+        @test !isnan(logpdf(d, x))
+        @test insupport(d, x)
+        @test minimum(d) <= x <= maximum(d)
+        if has_cdf
+            p = cdf(d, x)
+            @test 0 <= p <= 1
+            @test p + ccdf(d, x) ≈ 1
+            @test logcdf(d, x) ≈ log(p)
+            @test logccdf(d, x) ≈ log(ccdf(d, x))
+            @test quantile(d, p) ≈ x rtol = 1.0e-6
+        end
         # Injected leaf round-trip (ComposedDistributions-owned verbs).
         if roundtrip !== nothing
             free, rewrap = roundtrip

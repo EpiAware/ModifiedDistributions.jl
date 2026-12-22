@@ -1,9 +1,7 @@
 # Abstract type hierarchy: the single-base modifier leaves.
 #
-# The modifier family shares one supertype (concrete types subtype the
-# abstract; shared behaviour and the documented interface contract hang off
-# it), mirroring CensoredDistributions' modifier hierarchy so a later move of
-# its modifier leaves here is a straight swap.
+# The modifier family shares one supertype: concrete types subtype it, and
+# shared behaviour and the documented interface hang off it.
 #
 # The abstract is parametric on variate form `F` (`Univariate` today) so it
 # preserves `Distribution{F, S}` — and so the `UnivariateDistribution{S}`
@@ -11,17 +9,15 @@
 
 @doc """
 
-Supertype of the single-base modifier leaves that wrap one inner distribution
-and modify it: [`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
-[`Modified`](@ref). CensoredDistributions' `TimeChange` and `Shared` leaves
-stay upstream.
-Parametric on variate form for symmetry with the upstream hierarchy.
+Supertype of the wrappers that modify one inner distribution:
+[`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
+[`Modified`](@ref), [`Tilted`](@ref), [`TimeThinned`](@ref) and
+[`ConditionedOn`](@ref).
+It is parametric on variate form.
 
 Required methods a concrete subtype implements (the leaf interface):
 
-- an inner base reachable as `.dist` (the default `show` accessor; override
-  `ModifiedDistributions._modified_inner` if stored elsewhere) and via
-  [`get_dist`](@ref);
+- an inner distribution, returned by [`get_dist`](@ref);
 - the univariate interface (`pdf` / `logpdf` / `cdf` / `quantile` /
   `minimum` / `maximum` / `insupport` / `params`), forwarded or specialised;
 - optionally `Base.show`; the default below prints `Name(inner)`.
@@ -88,11 +84,6 @@ function _check_base_dist(d)
     return nothing
 end
 
-# The inner base a modifier wraps, used by the default `show`. Every current
-# subtype stores it as `.dist`; a subtype that does not overrides this
-# accessor.
-_modified_inner(d::AbstractModifiedDistribution) = d.dist
-
 # Default one-line show for a modifier leaf: `Name(inner)`. Concrete subtypes
 # with their own `show` (`Modified`) override it; the transform leaves
 # (`Affine`, `Transformed`, `Weighted`) use this rather than the bare
@@ -100,7 +91,7 @@ _modified_inner(d::AbstractModifiedDistribution) = d.dist
 # subtypes' own `show` and than `Distributions`' `show(::IO, ::Distribution)`,
 # so no ambiguity.
 function Base.show(io::IO, d::AbstractModifiedDistribution)
-    return print(io, nameof(typeof(d)), "(", _modified_inner(d), ")")
+    return print(io, nameof(typeof(d)), "(", get_dist(d), ")")
 end
 
 # Batched observation plumbing shared by the modifier leaves.
@@ -111,8 +102,7 @@ end
 # per-point maps); a downstream package adds hooks for a type that caches
 # shared work across a batch of observations, e.g. a convolved
 # distribution's single-solve batched quadrature. The `logpdf` case defers
-# to `_has_batched_method` (the single batched-evaluation trait; the
-# `_has_batched_logpdf` in Weighted.jl aliases it), which a package
+# to `_has_batched_method` (the single batched-evaluation trait), which a package
 # already opts into for the Product{Weighted} fast path.
 _has_batched_method(f, dist) = false
 

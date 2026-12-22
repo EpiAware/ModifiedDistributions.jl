@@ -33,7 +33,7 @@
     # Per-observation weights build a Product over the observed total.
     wv = weight(seq, [2.0, 3.0])
     @test wv isa Product
-    # The shared observed total now routes through Convolved's batched
+    # The shared observed total routes through Convolved's batched
     # quadrature (one grid for the batch), so allow the ~1e-4 relative
     # difference from per-point solves.
     @test logpdf(wv, [x, x + 0.5]) ≈
@@ -180,8 +180,6 @@ end
     @test event(md, :admit) isa ModifiedDistributions.Modified
     @test logpdf(event(md, :admit), x[1]) ≈ logpdf(modify(g, -log(2.0)), x[1])
 
-    # nothing threads through unchanged, mirroring the univariate/Sequential
-    # forms (this replaces the previous unsupported/erroring behaviour).
 end
 
 @testitem "Composed extension: Parallel modifiers nest and take vector weights" begin
@@ -584,8 +582,7 @@ composed_to_table" setup = [
     import ComposedDistributions: extra_leaf_params
 
     # thin(leaf, p) is a Transformed carrying a ThinOp; the core's extra-param
-    # hooks now surface its reporting probability as a free `:thin` row,
-    # mirroring CensoredDistributions' forward_transform.jl precedent.
+    # hooks give its reporting probability as a free `:thin` row.
     tree = compose(
         (inc = Gamma(2.0, 1.0), cases = thin(LogNormal(1.5, 0.4), 0.3))
     )
@@ -999,13 +996,11 @@ round-trip" setup = [
     using ModifiedDistributions: thin, get_dist
     import ComposedDistributions: extra_leaf_params
 
-    # The BoundsError crux: a thinned leaf carries an extra `:thin`
+    # A thinned leaf carries an extra `:thin`
     # parameter appended after its native params, but `params(free_leaf(leaf))`
     # holds only the native values. A round-trip that re-pins or draws a
     # NATIVE parameter without supplying `:thin` must fall its `:thin` slot
-    # back to the extra map, not index past the native tuple. Before the fix
-    # each of the three fallback sites (`uncertain`, `_uncertain_leaf`,
-    # `_merge_leaf`) threw.
+    # back to the extra map, not index past the native tuple.
     th = thin(Gamma(2.0, 1.0), 0.3)
 
     # `uncertain` with a spec on one native param and a Real pin on the other:

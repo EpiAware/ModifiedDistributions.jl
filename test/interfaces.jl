@@ -64,7 +64,10 @@ end
     # Run the one leaf-modifier checklist over the full fixture registry.
     # Each fixture's `@testset` records its own asserts.
     for fix in modifier_fixtures(base_dist())
-        test_modified_interface(fix.d; name = fix.name, x = fix.x)
+        test_modified_interface(
+            fix.d; name = fix.name, x = fix.x,
+            has_cdf = !(fix.d isa ModifiedDistributions.ConditionedOn)
+        )
     end
 end
 
@@ -86,8 +89,12 @@ end
             push!(modifier_types, T)
         end
     end
-    # The four built-in wrappers must all be found on the public surface.
-    @test length(modifier_types) >= 4
+    @test Set(nameof.(modifier_types)) == Set(
+        [
+            :Affine, :ConditionedOn, :Modified, :Tilted, :TimeThinned,
+            :Transformed, :Weighted,
+        ]
+    )
     for T in modifier_types
         @test any(fix -> fix.d isa T, fixtures)
     end
