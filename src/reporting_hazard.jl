@@ -182,6 +182,32 @@ end
 function _apply_hazard_link(
         pmf::AbstractVector, effects::AbstractVector, link::HazardLink
     )
+    hstar = _linked_hazard(pmf, effects, link)
+    bin = _impossible_bin(hstar)
+    bin === nothing || _throw_impossible_hazard(bin, hstar[bin])
+    return hazard_to_pmf(hstar)
+end
+
+# The first bin whose hazard is not a probability by more than rounding error. A
+# `NaN` is left to show in the result.
+function _impossible_bin(hazard)
+    slack = 8 * eps(float(real(primal(one(eltype(hazard))))))
+    return findfirst(h -> h < -slack || h > 1 + slack, hazard)
+end
+
+@noinline function _throw_impossible_hazard(bin, hazard)
+    throw(
+        DomainError(
+            primal(hazard),
+            "the effect on bin $bin gives a hazard that is not between 0 and " *
+                "1; use the logit link, which keeps it there"
+        )
+    )
+end
+
+function _linked_hazard(
+        pmf::AbstractVector, effects::AbstractVector, link::HazardLink
+    )
     length(pmf) == length(effects) || throw(
         DimensionMismatch(
             "effects must have one entry per delay; " *
@@ -199,5 +225,5 @@ function _apply_hazard_link(
             hstar[d] = link.invlink(link.g(h[d]) + effects[d])
         end
     end
-    return hazard_to_pmf(hstar)
+    return hstar
 end

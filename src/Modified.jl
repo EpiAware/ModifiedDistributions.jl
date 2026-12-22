@@ -504,7 +504,9 @@ chosen by dispatch:
   needs a base with a finite lower support bound `m`;
 - a per-bin vector effect requires a discrete base and reshapes each delay
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
-  any link (including `logit` or a custom `hazard_link`);
+  any link (including `logit` or a custom `hazard_link`).
+  An effect that takes the hazard of a bin outside 0 to 1 is a `DomainError`,
+  or `-Inf` from `logpdf`; the `logit` link rules this out;
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
   under a general link, has no closed form, so its cumulative hazard is
   integrated numerically. A feature of `effect` much narrower than the spread
@@ -1590,9 +1592,12 @@ end
 # The baseline PMF over the grid, then the link-modified PMF. Built once per
 # evaluation.
 function _modified_pmf(d::_DiscreteModified)
+    return _apply_hazard_link(_base_pmf(d), d.effect, d.link)
+end
+
+function _base_pmf(d::_DiscreteModified)
     grid, _ = _discrete_grid(d)
-    base = map(g -> pdf(d.dist, g), grid)
-    return _apply_hazard_link(base, d.effect, d.link)
+    return map(g -> pdf(d.dist, g), grid)
 end
 
 # Index of the grid bin containing `x` (1-based), or 0 if outside the grid. A
@@ -1625,9 +1630,20 @@ end
 
 Compute the log probability mass on the discrete per-bin path.
 
+It is `-Inf` for effects that give a hazard outside 0 to 1, so that a sampler
+can move away from them.
+The other functions of such a law throw a `DomainError`.
+
 See also: [`pdf`](@ref)
 "
-logpdf(d::_DiscreteModified, x::Real) = log(pdf(d, x))
+function logpdf(d::_DiscreteModified, x::Real)
+    hazard = _linked_hazard(_base_pmf(d), d.effect, d.link)
+    _impossible_bin(hazard) === nothing ||
+        return oftype(float(first(hazard)), -Inf)
+    b = _discrete_bin(d, x)
+    p = hazard_to_pmf(hazard)
+    return log(b == 0 ? zero(eltype(p)) : p[b])
+end
 
 @doc "
 

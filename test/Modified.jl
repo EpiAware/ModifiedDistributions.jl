@@ -414,13 +414,14 @@ end
 
     # The reconstruction sums to one for ANY link (the final-bin hazard is
     # pinned to one, so the reconstructed masses telescope to one), and the cdf
-    # accumulates the pmf and is complementary. This holds even for links whose
-    # inverse is not bounded to [0, 1].
-    for link in (
-            logit, log, identity,
-            ModifiedDistributions.hazard_link(h -> h, e -> e),
+    # accumulates the pmf and is complementary. An additive effect has to leave
+    # room in each bin.
+    room = 0.2 .* (1 .- ModifiedDistributions.delay_hazard(base_pmf))
+    for (link, change) in (
+            (logit, effects), (log, effects), (identity, room),
+            (ModifiedDistributions.hazard_link(h -> h, e -> e), room),
         )
-        mm = modify(ic, effects; link = link)
+        mm = modify(ic, change; link = link)
         @test sum(pdf(mm, Float64(b)) for b in 0:(n - 1)) ≈ 1.0
         @test cdf(mm, 4.0) + ccdf(mm, 4.0) ≈ 1.0
         @test cdf(mm, 4.0) ≈ sum(pdf(mm, Float64(b)) for b in 0:4)
@@ -430,12 +431,8 @@ end
         @test cdf(mm, Float64(n)) ≈ 1.0
     end
 
-    # The logit link keeps each bin's hazard in (0, 1), so its reconstruction is
-    # a genuine probability vector (all masses non-negative); logpdf/logccdf are
-    # then the logs of the (positive) pmf and survival. A general link
-    # (identity or a linear custom link) can push a bin's hazard outside [0, 1]
-    # and yield a formally-normalised but improper reconstruction, so this
-    # proper-mass check is logit-specific.
+    # The logit link keeps each bin's hazard between 0 and 1 for any effect, so
+    # logpdf and logccdf are the logs of the pmf and survival.
     ml = modify(ic, effects; link = logit)
     for b in 0:(n - 1)
         @test pdf(ml, Float64(b)) >= 0
@@ -1247,4 +1244,43 @@ end
         @test quantile(d, q) == quantile(base, q)
     end
     @test_throws DomainError quantile(d, 1.1)
+end
+
+@testitem "a discrete effect that gives an impossible hazard is refused" begin
+    using Distributions, ForwardDiff
+
+    # Twice the log effect takes the second bin's hazard above one.
+    above = modify(Binomial(4, 0.5), [2.0, 2.0, 0.0, 0.0, 0.0])
+    # An additive effect takes the first below zero.
+    below = modify(
+        Binomial(4, 0.5), [-0.2, 0.0, 0.0, 0.0, 0.0]; link = identity
+    )
+    for (d, bin) in ((above, 2), (below, 1))
+        # A sampler can move away from here.
+        @test all(==(-Inf), logpdf.(d, 0:4))
+        for f in (pdf, cdf, ccdf, logcdf, logccdf)
+            @test_throws "bin $bin gives a hazard" f(d, 1)
+        end
+        @test_throws "use the logit link" quantile(d, 0.5)
+        @test_throws "use the logit link" mean(d)
+    end
+    score(e) = logpdf(
+        modify(Binomial(4, 0.5), [e[1], 0.0, 0.0, 0.0, 0.0]), 1
+    )
+    @test iszero(ForwardDiff.gradient(score, [5.0]))
+    # The helper for a plain vector says the same.
+    apply = ModifiedDistributions._apply_hazard_link
+    @test_throws "bin 1 gives a hazard" apply(
+        [0.6, 0.4], [1.0, 0.0], ModifiedDistributions.LogLink
+    )
+
+    # A hazard of exactly one is possible, and so is one at the last point.
+    whole = modify(Binomial(1, 0.5), [log(2.0), 0.0])
+    @test pdf.(whole, 0:1) ≈ [1.0, 0.0] atol = 1.0e-15
+    logit = modify(
+        Binomial(4, 0.5), [2.0, 2.0, 0.0, 0.0, 0.0];
+        link = ModifiedDistributions.LogitLink
+    )
+    @test sum(pdf.(logit, 0:4)) ≈ 1
+    @test all(p -> 0 <= p <= 1, pdf.(logit, 0:4))
 end
