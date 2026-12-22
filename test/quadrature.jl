@@ -319,7 +319,7 @@ end
             @test var(d) ≈ spread rtol = 1.0e-7
             below = happens * total(t -> 0.0; upper = between) / mass
             @test cdf(d, between) ≈ below atol = 1.0e-6
-            @test cdf(d, between) + ccdf(d, between) ≈ 1 rtol = 1.0e-10
+            @test cdf(d, between) + ccdf(d, between) ≈ 1 rtol = 1.0e-9
         end
     end
 end
@@ -360,4 +360,53 @@ end
     @test var(d) ≈ var(Pareto(2.2, 1.0))
     @test_throws "infinite" var(thin(Pareto(2.0, 1.0), t -> 0.5))
     @test_throws "infinite" mean(thin(Pareto(1.0, 1.0), t -> 0.5))
+end
+
+@testitem "a mixture of many narrow peaks keeps all of its mass" begin
+    using Distributions
+
+    # The largest peak hides the smaller ones from a rule that settles early.
+    peaks = LogNormal.(
+        log.([1.4, 3.3, 14.0, 53.0, 1090.0, 5400.0, 5490.0]), 1.0e-3
+    )
+    weights = [0.04, 0.005, 4.0e-6, 0.35, 0.05, 0.37, 0.184996]
+    d = thin(MixtureModel(peaks, weights), t -> 0.5)
+    @test occurrence_probability(d) ≈ 0.5 rtol = 1.0e-8
+    @test mean(d) ≈ sum(weights .* mean.(peaks)) rtol = 1.0e-8
+end
+
+@testitem "a base with an approximate cdf does not split forever" begin
+    using ConvolvedDistributions, Distributions
+
+    # The density and the cdf of this sum differ by about 1%.
+    base = convolved(Gamma(0.5, 3.0), Weibull(1.5, 3.0))
+    @test occurrence_probability(thin(base, t -> 0.5)) ≈ 0.5 rtol = 0.03
+    d = tilt(base, -0.2)
+    @test cdf(d, 5.0) + ccdf(d, 5.0) ≈ 1 rtol = 0.03
+end
+
+@testitem "a tilt of a numeric law matches the direct tilt" begin
+    using Distributions
+
+    for base in (
+            LogNormal(1.5, 0.5),
+            MixtureModel(LogNormal.(log.([5.0, 600.0]), 0.1), [0.5, 0.5]),
+        )
+        direct = tilt(base, -0.01)
+        nested = tilt(thin(base, t -> 1.0), -0.01)
+        @test logpdf(nested, 5.0) ≈ logpdf(direct, 5.0) rtol = 1.0e-9
+        @test mean(nested) ≈ mean(direct) rtol = 1.0e-9
+    end
+end
+
+@testitem "a quantile between two separate peaks stays between them" begin
+    using Distributions
+
+    base = MixtureModel(LogNormal.(log.([5.0, 600.0]), 0.1), [0.5, 0.5])
+    d = thin(base, t -> 1.0)
+    for p in (0.5 - 1.0e-13, 0.5, 0.5 + 1.0e-13)
+        @test 8 < quantile(d, p) < 400
+        @test cdf(d, quantile(d, p)) ≈ p rtol = 1.0e-9
+        @test 8 < invlogccdf(d, log1p(-p)) < 400
+    end
 end

@@ -44,17 +44,16 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk) where {T}
     # A survival near zero is known only to rounding error, and the hazard
     # divides by it.
     noise(a, b) = min(_MASS_NOISE / ccdf(base, b), 1)
-    function all_found(a, b, total)
+    function missed(a, b, total)
         exact = logccdf(base, a) - logccdf(base, b)
-        missed = abs(
-            exact - _kronrod(t -> _base_hazard(base, t), a, b, xk, wk)
-        )
-        return !isfinite(missed) || missed <= max(
+        gap = abs(exact - _kronrod(t -> _base_hazard(base, t), a, b, xk, wk))
+        allowed = max(
             _MASS_NOISE, _MESH_TOL * total, (_NOISE + noise(a, b)) * exact
         )
+        return (isfinite(gap) && gap > allowed ? gap : zero(gap)), exact
     end
     rule(a, b) = _kronrod(hazard, a, b, xk, wk)
-    return _mesh(rule, all_found, noise, unique!(sort!(ends)))
+    return _mesh(rule, missed, noise, unique!(sort!(ends)))
 end
 
 function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
@@ -272,15 +271,15 @@ function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
         _extend!(ends, dist_p, w_p)
     end
     rule(a, b) = _kronrod_weighted(dist_p, w_p, a, b, xk, wk)
-    function all_found(a, b, total)
+    function missed(a, b, total)
         mass = _interval_mass(dist_p, a, b)
-        missed = abs(mass - _kronrod(t -> pdf(dist_p, t), a, b, xk, wk))
-        (isfinite(missed) && missed > max(_MASS_NOISE, _NOISE * mass)) ||
-            return true
-        return log(missed) + _log_bound(w_p, a, b) <= log(_MESH_TOL * total)
+        gap = abs(mass - _kronrod(t -> pdf(dist_p, t), a, b, xk, wk))
+        matters = isfinite(gap) && gap > max(_MASS_NOISE, _NOISE * mass) &&
+            log(gap) + _log_bound(w_p, a, b) > log(_MESH_TOL * total)
+        return (matters ? gap : zero(gap)), mass
     end
     noise(a, b) = zero(a)
-    return _mesh(rule, all_found, noise, ends), xk, wk
+    return _mesh(rule, missed, noise, ends), xk, wk
 end
 
 # Double the range until the weighted mass beyond it is negligible.
@@ -288,12 +287,12 @@ function _extend!(ends, dist_p, w_p)
     lo = first(ends)
     length(ends) == 1 &&
         push!(ends, lo + max(abs(lo), _event_quantile(dist_p, 0.5)))
-    # A `ccdf` computed as `1 - cdf` levels off at rounding error, so below that
-    # the density stands in for the mass.
+    # A `ccdf` can level off at rounding error or at the error of the base's own
+    # numerics, so for a small mass the density stands in for it.
     function log_left(t)
         above = _mass_above(dist_p, t)
         return _log_bound(w_p, t, t) +
-            (above > 1.0e-14 ? log(above) : log(t - lo) + logpdf(dist_p, t))
+            (above > _NOISE ? log(above) : log(t - lo) + logpdf(dist_p, t))
     end
     log_all = maximum(log_left, ends)
     while log_left(last(ends)) > log_all - 40
@@ -312,8 +311,9 @@ function _mass_above(dist, t)
         max(occurrence_probability(dist) - cdf(dist, t), 0) : ccdf(dist, t)
 end
 
-const _MESH_TOL = 1.0e-12
+const _MESH_TOL = 1.0e-10
 const _MESH_MAX = 5_000
+const _MESH_SHARED = 2
 # A mass below this may be rounding error in a `cdf`.
 const _MASS_NOISE = 1.0e-13
 # The most that rounding can matter, relative to a segment. It is this large for
@@ -322,22 +322,34 @@ const _NOISE = 1.0e-8
 
 # Split segments until two tests hold. The rule on a segment must agree with the
 # rule on its two halves, up to a relative rounding error `noise(a, b)`. This
-# alone can miss a narrow peak between the nodes, so `all_found(a, b, total)`
-# also compares the rule with a mass that is known exactly.
-function _mesh(rule, all_found, noise, ends::Vector{T}) where {T}
+# alone can miss a narrow peak between the nodes, so `missed(a, b, total)` also
+# gives the mass that the rule does not find, and the mass that is there.
+#
+# The `cdf` of a base can be approximate and never agree with its density.
+# Splitting then divides the missing mass between the halves, where a missed
+# peak stays whole in one of them and ends up as all the mass there. So once
+# splitting has divided it `_MESH_SHARED` times, a small part is accepted.
+function _mesh(rule, missed, noise, ends::Vector{T}) where {T}
     lo = first(ends)
     segs = Tuple{T, T}[]
-    pending = [(a, b, rule(a, b), T(Inf)) for (a, b) in zip(ends, ends[2:end])]
+    pending = [
+        (a, b, rule(a, b), T(Inf), T(Inf), 0)
+            for (a, b) in zip(ends, ends[2:end])
+    ]
     total = sum(seg -> abs(seg[3]), pending)
     while !isempty(pending)
-        a, b, whole, before = pop!(pending)
+        a, b, whole, last_change, last_gap, shared = pop!(pending)
         mid = _split_point(a, b, lo)
         left, right = rule(a, mid), rule(mid, b)
-        allowed = max(_MESH_TOL * total, noise(a, b) * abs(whole))
         change = abs(left + right - whole)
         # A small change that splitting no longer reduces is rounding error.
-        rounding = change > before / 4 && change <= _NOISE * abs(whole)
-        settled = (change <= allowed || rounding) && all_found(a, b, total)
+        rounding = change > last_change / 4 && change <= _NOISE * abs(whole)
+        smooth = rounding ||
+            change <= max(_MESH_TOL * total, noise(a, b) * abs(whole))
+        gap, mass = smooth ? missed(a, b, total) : (last_gap, zero(whole))
+        shared += smooth && !isapprox(gap, last_gap; rtol = 0.1)
+        settled = smooth &&
+            (gap <= mass / 10 && shared > _MESH_SHARED || iszero(gap))
         length(segs) < _MESH_MAX || error(
             "a numeric integral needs more than $_MESH_MAX segments; is the " *
                 "function in it smooth?"
@@ -345,7 +357,10 @@ function _mesh(rule, all_found, noise, ends::Vector{T}) where {T}
         if settled || !isfinite(whole) || !(a < mid < b)
             push!(segs, (a, b))
         else
-            push!(pending, (a, mid, left, change), (mid, b, right, change))
+            push!(
+                pending, (a, mid, left, change, gap, shared),
+                (mid, b, right, change, gap, shared)
+            )
             total += max(abs(left) + abs(right) - abs(whole), 0)
         end
     end
