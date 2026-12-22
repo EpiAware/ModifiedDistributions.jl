@@ -248,16 +248,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [1.0, 0.5, -0.9], (Constant(obs_mod),)
     )
-    # The same law at an effect of zero, where a fit often starts.
+    # An effect of zero, where a fit often starts. The base hazard is constant,
+    # so the gradient is the same from either side of zero.
     _push!(
-        "Modified LogNormal identity-link logpdf at zero effect",
+        "Modified Exponential identity-link logpdf at zero effect",
         (θ, obs) -> sum(
-            x -> logpdf(
-                modify(LogNormal(θ[1], θ[2]), θ[3]; link = identity), x
-            ),
+            x -> logpdf(modify(Exponential(θ[1]), θ[2]; link = identity), x),
             obs
         ),
-        [1.0, 0.5, 0.0], (Constant(obs_mod),)
+        [2.0, 0.0], (Constant(obs_mod),)
     )
 
     # Modified discrete per-bin reporting-hazard logpdf (logit link): the
