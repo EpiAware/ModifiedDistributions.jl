@@ -14,8 +14,8 @@ __precompile__(false)
 using ModifiedDistributions
 import Distributions
 using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma,
-    LogNormal, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf,
-    logcdf, logpdf, mean, pdf, quantile, var
+    LogNormal, MixtureModel, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf,
+    logccdf, logcdf, logpdf, mean, pdf, quantile, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -1125,6 +1125,35 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "Tilted narrow LogNormal logpdf",
         (θ, x_eval) -> logpdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
         [log(1000.0), 0.01, -0.5], (Constant(950.0),)
+    )
+    _push!(
+        "Tilted LogNormal logpdf with times in the thousands",
+        (θ, x_eval) -> logpdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [log(1.0e4), 0.5, -0.002], (Constant(3000.0),)
+    )
+    _push!(
+        "Tilted LogNormal ccdf with times in the thousands",
+        (θ, x_eval) -> ccdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [log(1.0e4), 0.5, -0.002], (Constant(3000.0),)
+    )
+    _push!(
+        "Nested tilts of a LogNormal logpdf",
+        (θ, x_eval) -> logpdf(
+            tilt(tilt(LogNormal(θ[1], θ[2]), θ[3]), θ[4]), x_eval
+        ),
+        [1.0, 0.5, -0.3, 0.1], (Constant(2.0),)
+    )
+    _push!(
+        "Tilted mixture with two separate peaks logpdf",
+        (θ, x_eval) -> logpdf(
+            tilt(
+                MixtureModel(
+                    [LogNormal(θ[1], 0.1), LogNormal(θ[2], 0.1)],
+                    [0.95, 0.05]
+                ), θ[3]
+            ), x_eval
+        ),
+        [0.0, 3.0, -0.04], (Constant(1.1),)
     )
     _push!(
         "Tilted LogNormal numeric mean",

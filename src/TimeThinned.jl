@@ -61,6 +61,9 @@ Thin a distribution by a detection probability that depends on the event time.
 `thin(d, p)` with a function `p` gives a defective law with density
 `p(t) * pdf(d, t)`; see [`TimeThinned`](@ref).
 The probability must stay in ``[0, 1]``.
+It is integrated numerically, which is accurate for a smooth function.
+For a probability that jumps, use `thin(d, breaks, probabilities)`, which is
+exact.
 
 # Arguments
 - `d`: a continuous distribution.
