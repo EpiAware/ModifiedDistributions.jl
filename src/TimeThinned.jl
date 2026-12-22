@@ -121,7 +121,8 @@ pdf(d::TimeThinned, x::Real) = exp(logpdf(d, x))
 
 @doc "
 
-Compute the cumulative distribution function by numeric integration. It reaches the mass, not one, as `x` grows.
+Compute the cumulative distribution function by numeric integration.
+It reaches the mass, not one, as `x` grows.
 
 See also: [`quantile`](@ref)
 "
