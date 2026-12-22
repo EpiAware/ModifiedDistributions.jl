@@ -620,6 +620,19 @@ _effect_params(effect) = (effect,)
 
 # Hazard modification never changes the support, so element type, support
 # bounds and membership all delegate to the base distribution.
+_own_partype(d::Modified) = _effect_partype(d.effect)
+_effect_partype(effect::Real) = typeof(effect)
+_effect_partype(effect::AbstractVector) = eltype(effect)
+function _effect_partype(effect::PiecewiseEffect)
+    return promote_type(eltype(effect.breaks), eltype(effect.multipliers))
+end
+# The number type a callable effect returns. It is inferred and not evaluated,
+# because a reverse-mode backend would record the call.
+function _effect_partype(effect)
+    T = Base.promote_op(effect, Float64)
+    return T <: Real && isconcretetype(T) ? T : Union{}
+end
+
 Base.eltype(::Type{<:Modified{D}}) where {D} = _dist_eltype(D)
 minimum(d::Modified) = minimum(d.dist)
 maximum(d::Modified) = maximum(d.dist)
@@ -1854,8 +1867,10 @@ end
 function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
-    lo = float(minimum(d))
-    width = max(float(_event_quantile(d.dist, 1 - 1.0e-12)) - lo, one(lo))
+    # The range is a search window, so it is found on primal values.
+    dist_p = _primal_dist(d.dist)
+    lo = float(minimum(dist_p))
+    width = max(float(_event_quantile(dist_p, 1 - 1.0e-12)) - lo, one(lo))
     mass = cdf(d, lo + width)
     while isfinite(2 * width)
         width *= 2

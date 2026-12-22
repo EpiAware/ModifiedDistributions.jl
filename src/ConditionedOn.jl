@@ -109,6 +109,8 @@ _variate_form(::Type) = Univariate
 
 # Distributions.jl interface.
 
+_own_partype(d::ConditionedOn) = d.prob isa Real ? typeof(d.prob) : Union{}
+
 Base.eltype(::Type{<:ConditionedOn{D}}) where {D} = _dist_eltype(D)
 minimum(d::ConditionedOn) = minimum(d.dist)
 maximum(d::ConditionedOn) = maximum(d.dist)

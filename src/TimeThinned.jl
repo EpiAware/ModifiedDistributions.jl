@@ -95,6 +95,9 @@ function _checked_prob(prob, t)
     return p
 end
 
+# The mass holds the number type of the detection probability.
+_own_partype(::TimeThinned{D, F, M}) where {D, F, M} = M
+
 Base.eltype(::Type{<:TimeThinned{D, F, M}}) where {D, F, M} = float(
     promote_type(_dist_eltype(D), M)
 )

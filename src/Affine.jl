@@ -75,6 +75,8 @@ _affine_inv(d::Affine, y::Real) = (y - d.shift) / d.scale
 # Parameter extraction: inner params followed by the affine pair.
 params(d::Affine) = (params(d.dist)..., d.scale, d.shift)
 
+_own_partype(::Affine{D, T}) where {D, T} = T
+
 function Base.eltype(::Type{<:Affine{D, T}}) where {D, T}
     return promote_type(_dist_eltype(D), T)
 end

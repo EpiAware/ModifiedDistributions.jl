@@ -336,6 +336,8 @@ Distributions.insupport(d::Transformed, x::Real) = _insupport(d.dist, x)
 # The forward op doesn't change the sample type. Without this, batch sampling
 # `rand(rng, d, n)` allocates a Vector{Any} (the Sampleable fallback) and
 # errors inside Distributions' `_rand!`.
+_own_partype(d::Transformed{<:Any, <:ThinOp}) = typeof(d.op.factor)
+
 Base.eltype(::Type{<:Transformed{D}}) where {D} = _dist_eltype(D)
 
 Base.rand(rng::AbstractRNG, d::Transformed) = rand(rng, d.dist)

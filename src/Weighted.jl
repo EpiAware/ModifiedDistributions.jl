@@ -161,6 +161,8 @@ end
 # Distributions.jl interface - basic properties.
 
 # Weight doesn't affect element type.
+_own_partype(::Weighted{D, T}) where {D, T <: Real} = T
+
 Base.eltype(::Type{<:Weighted{D, T}}) where {D, T} = _dist_eltype(D)
 minimum(d::Weighted) = minimum(get_dist(d))
 maximum(d::Weighted) = maximum(get_dist(d))

@@ -426,3 +426,15 @@ end
     @test logccdf(modify(base, t -> effect; link = identity), x) ≈ -H rtol =
         1.0e-6
 end
+
+@testitem "the mean of a clamped hazard differentiates in a Gamma shape" begin
+    using Distributions, ForwardDiff
+
+    f(θ) = mean(
+        modify(Gamma(θ[1], θ[2]), t -> -θ[3] * exp(-t); link = identity)
+    )
+    θ = [2.0, 1.5, 0.1]
+    steps = [1.0e-5 .* (1:3 .== i) for i in 1:3]
+    reference = [(f(θ .+ h) - f(θ .- h)) / 2.0e-5 for h in steps]
+    @test ForwardDiff.gradient(f, θ) ≈ reference rtol = 1.0e-4
+end

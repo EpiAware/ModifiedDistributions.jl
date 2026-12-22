@@ -120,3 +120,45 @@ end
     ts_w = test_modified_interface(dw; x = 2.0, roundtrip = (free, rewrap_w))
     @test ts_w isa Test.AbstractTestSet
 end
+
+@testitem "a truncated wrapper differentiates in every parameter" begin
+    using Distributions, ForwardDiff
+    using EpiAwareADTools: truncated_ad_safe
+
+    # `truncated_ad_safe` stores its masses in the number type of the wrapped
+    # law, so that type has to hold the derivatives.
+    curve(c) = t -> 0.3 * c * exp(-t)
+    piecewise(c) = piecewise_effect(;
+        breaks = [1.0, 2.0], multipliers = [0.8, 1.3 * c, 0.7]
+    )
+    wrappers = (
+        (d, c) -> affine(d; scale = c, shift = 0.3),
+        (d, c) -> weight(d, c),
+        (d, c) -> thin(d, 0.6 * c),
+        (d, c) -> thin(d, [1.0, 2.0], [0.9, 0.5 * c, 0.7]),
+        (d, c) -> thin(d, curve(c)),
+        (d, c) -> tilt(d, -0.2 * c),
+        (d, c) -> modify(d, 0.4 * c),
+        (d, c) -> modify(d, -0.05 * c; link = identity),
+        (d, c) -> modify(d, piecewise(c)),
+        (d, c) -> modify(d, curve(c); link = log),
+        (d, c) -> gate(d, 0.5 * c, 3.0),
+        # Nested.
+        (d, c) -> affine(modify(d, curve(c); link = log); shift = 0.1),
+        (d, c) -> thin(tilt(d, -0.2 * c), 0.7),
+        (d, c) -> tilt(modify(d, 0.3 * c), -0.2),
+    )
+    θ = [0.4, 0.6, 1.0]
+    for wrap in wrappers
+        function f(θ)
+            wrapped = wrap(LogNormal(θ[1], θ[2]), θ[3])
+            return logpdf(truncated_ad_safe(wrapped; upper = 2.5), 1.4)
+        end
+        steps = [1.0e-5 .* (1:3 .== i) for i in 1:3]
+        reference = [(f(θ .+ h) - f(θ .- h)) / 2.0e-5 for h in steps]
+        @test ForwardDiff.gradient(f, θ) ≈ reference rtol = 1.0e-6
+    end
+    # A plain wrapper keeps the type of the law inside.
+    single = affine(Gamma(2.0f0, 1.0f0); scale = 2.0f0, shift = 1.0f0)
+    @test Distributions.partype(single) === Float32
+end
