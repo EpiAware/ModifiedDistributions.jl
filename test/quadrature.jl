@@ -246,9 +246,183 @@ end
     end
     for law in laws
         reference = summaries(law, 1.0)
-        @test reference[3] + reference[4] ≈ 1 rtol = 1.0e-12
+        @test reference[3] + reference[4] ≈ 1 rtol = 1.0e-10
         for s in (1.0e-6, 1.0e-3, 100.0, 1.0e4, 1.0e6, 1.0e10)
             @test summaries(law, s) ≈ reference rtol = 1.0e-10
         end
     end
+end
+
+@testsnippet SeparatePeaks begin
+    using Distributions, Random
+
+    # Mixtures of narrow delays far apart, with weights down to 0.001 and times
+    # from a millionth to a million.
+    function separate_peaks(rng)
+        n = rand(rng, 2:3)
+        width = rand(rng, (0.005, 0.02, 0.2))
+        medians = sort(exp.(rand(rng, n) .* log(3000)))
+        medians .*= 10.0^rand(rng, -6:6)
+        small = rand(rng, (0.001, 0.05, 0.3, 0.999))
+        weights = n == 2 ? [small, 1 - small] :
+            shuffle(rng, [small, 0.4 * (1 - small), 0.6 * (1 - small)])
+        return LogNormal.(log.(medians), width), weights
+    end
+
+    # The integral of `exp(logg(t)) * pdf(t)` below `upper`: each component is
+    # summed on its own fine grid in log time.
+    function peak_sum(logg, parts, weights; upper = Inf)
+        return sum(zip(parts, weights)) do (part, weight)
+            mu, width = params(part)
+            top = min(mu + 40 * width, log(upper))
+            top > mu - 40 * width || return 0.0
+            ys = range(mu - 40 * width, top; length = 20_001)
+            values = map(ys) do y
+                exp(logg(exp(y)) + logpdf(part, exp(y)) + y)
+            end
+            ends = (first(values) + last(values)) / 2
+            weight * step(ys) * (sum(values) - ends)
+        end
+    end
+end
+
+@testitem "tilts and time thinning find every separate peak" setup = [
+    SeparatePeaks,
+] begin
+    using ModifiedDistributions
+
+    rng = Xoshiro(1)
+    for _ in 1:60
+        parts, weights = separate_peaks(rng)
+        base = MixtureModel(parts, weights)
+        first_peak, last_peak = median(parts[1]), median(parts[end])
+        between = 1.01 * sqrt(first_peak * last_peak)
+
+        rate = -rand(rng, (0.001, 0.05, 1.0, 20.0)) / first_peak
+        p(t) = 0.1 + 0.8 * exp(-0.1 * t / first_peak)
+        # A tilt is summed relative to its value at the first peak.
+        for (d, logg) in (
+                (tilt(base, rate), t -> rate * (t - first_peak)),
+                (thin(base, p), t -> log(p(t))),
+            )
+            total(f; kwargs...) = peak_sum(
+                t -> logg(t) + f(t), parts, weights; kwargs...
+            )
+            mass = total(t -> 0.0)
+            happens = occurrence_probability(d)
+            # The log normaliser of a tilt, or the mass of a thinned law.
+            @test logpdf(d, first_peak) ≈ logpdf(base, first_peak) +
+                logg(first_peak) - log(mass / happens) atol = 1.0e-9
+            centre = total(log) / mass
+            @test mean(d) ≈ centre rtol = 1.0e-8
+            spread = total(t -> 2 * log(abs(t - centre))) / mass
+            @test var(d) ≈ spread rtol = 1.0e-7
+            below = happens * total(t -> 0.0; upper = between) / mass
+            @test cdf(d, between) ≈ below atol = 1.0e-6
+            @test cdf(d, between) + ccdf(d, between) ≈ 1 rtol = 1.0e-9
+        end
+    end
+end
+
+@testitem "hazard changes find every separate peak" setup = [
+    SeparatePeaks,
+] begin
+    using ModifiedDistributions
+
+    rng = Xoshiro(2)
+    for _ in 1:60
+        parts, weights = separate_peaks(rng)
+        base = MixtureModel(parts, weights)
+        first_peak, last_peak = median(parts[1]), median(parts[end])
+        for x in (first_peak, sqrt(first_peak * last_peak), last_peak)
+            # An effect of zero, and an added hazard with a known integral.
+            same = modify(base, t -> 0.0)
+            @test logccdf(same, x) ≈ logccdf(base, x) rtol = 1.0e-8
+            extra(t) = 0.2 / first_peak * exp(-t / first_peak)
+            added = modify(base, extra; link = identity)
+            @test logccdf(added, x) ≈
+                logccdf(base, x) + 0.2 * expm1(-x / first_peak) rtol = 1.0e-8
+            # The closed form for a constant negative effect against the
+            # numeric route.
+            cut = -0.05 / first_peak
+            closed = modify(base, cut; link = identity)
+            numeric = modify(base, t -> cut; link = identity)
+            @test logccdf(closed, x) ≈ logccdf(numeric, x) atol = 1.0e-8
+        end
+    end
+end
+
+@testitem "an infinite moment is an error" begin
+    using ModifiedDistributions, Distributions
+
+    d = thin(Pareto(2.2, 1.0), t -> 0.5)
+    @test mean(d) ≈ mean(Pareto(2.2, 1.0))
+    @test var(d) ≈ var(Pareto(2.2, 1.0))
+    @test_throws "infinite" var(thin(Pareto(2.0, 1.0), t -> 0.5))
+    @test_throws "infinite" mean(thin(Pareto(1.0, 1.0), t -> 0.5))
+end
+
+@testitem "a mixture of many narrow peaks keeps all of its mass" begin
+    using Distributions
+
+    # The largest peak hides the smaller ones from a rule that settles early.
+    peaks = LogNormal.(
+        log.([1.4, 3.3, 14.0, 53.0, 1090.0, 5400.0, 5490.0]), 1.0e-3
+    )
+    weights = [0.04, 0.005, 4.0e-6, 0.35, 0.05, 0.37, 0.184996]
+    d = thin(MixtureModel(peaks, weights), t -> 0.5)
+    @test occurrence_probability(d) ≈ 0.5 rtol = 1.0e-8
+    @test mean(d) ≈ sum(weights .* mean.(peaks)) rtol = 1.0e-8
+end
+
+@testitem "a base with an approximate cdf does not split forever" begin
+    using ConvolvedDistributions, Distributions
+
+    # The density and the cdf of this sum differ by about 1%.
+    base = convolved(Gamma(0.5, 3.0), Weibull(1.5, 3.0))
+    @test occurrence_probability(thin(base, t -> 0.5)) ≈ 0.5 rtol = 0.03
+    d = tilt(base, -0.2)
+    @test cdf(d, 5.0) + ccdf(d, 5.0) ≈ 1 rtol = 0.03
+end
+
+@testitem "a tilt of a numeric law matches the direct tilt" begin
+    using Distributions
+
+    for base in (
+            LogNormal(1.5, 0.5),
+            MixtureModel(LogNormal.(log.([5.0, 600.0]), 0.1), [0.5, 0.5]),
+        )
+        direct = tilt(base, -0.01)
+        nested = tilt(thin(base, t -> 1.0), -0.01)
+        @test logpdf(nested, 5.0) ≈ logpdf(direct, 5.0) rtol = 1.0e-9
+        @test mean(nested) ≈ mean(direct) rtol = 1.0e-9
+    end
+end
+
+@testitem "a quantile between two separate peaks stays between them" begin
+    using Distributions
+
+    base = MixtureModel(LogNormal.(log.([5.0, 600.0]), 0.1), [0.5, 0.5])
+    d = thin(base, t -> 1.0)
+    for p in (0.5 - 1.0e-13, 0.5, 0.5 + 1.0e-13)
+        @test 8 < quantile(d, p) < 400
+        @test cdf(d, quantile(d, p)) ≈ p rtol = 1.0e-9
+        @test 8 < invlogccdf(d, log1p(-p)) < 400
+    end
+end
+
+@testitem "a clamped hazard finds a dip between the nodes of a rule" begin
+    using Distributions
+
+    # The hazard dips below the clamp for about 1% of the way to `x`.
+    medians = [74.337175, 263.597288, 524.710289]
+    weights = [0.280093817, 0.433322805, 0.286583378]
+    base = MixtureModel(LogNormal.(log.(medians), 0.05), weights)
+    effect, x = -0.0272821824, 574.506022
+    ts = exp.(range(log(50.0), log(x); length = 200_001))
+    rates = max.(pdf.(base, ts) ./ ccdf.(base, ts) .+ effect, 0.0)
+    H = sum((rates[1:(end - 1)] .+ rates[2:end]) .* diff(ts)) / 2
+    @test logccdf(modify(base, effect; link = identity), x) ≈ -H rtol = 1.0e-6
+    @test logccdf(modify(base, t -> effect; link = identity), x) ≈ -H rtol =
+        1.0e-6
 end

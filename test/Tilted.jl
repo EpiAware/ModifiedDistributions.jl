@@ -193,3 +193,23 @@ end
     slope = (tilt(base, 0.05 + h).logmgf - tilt(base, 0.05 - h).logmgf) / 2h
     @test mean(tilt(base, 0.05)) ≈ slope rtol = 1.0e-6
 end
+
+@testitem "nested tilts add their rates" begin
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: get_rate
+
+    base = LogNormal(1.5, 0.5)
+    down = tilt(base, -0.12)
+    twice = tilt(down, -0.08)
+    @test get_dist(twice) === base
+    @test get_rate(twice) ≈ -0.2
+    @test logpdf(twice, 3.0) ≈ logpdf(tilt(base, -0.2), 3.0)
+
+    # Undoing a tilt gives the base back, although the last rate is positive.
+    back = tilt(down, 0.12)
+    for x in (0.5, 4.0, 40.0)
+        @test logpdf(back, x) ≈ logpdf(base, x)
+        @test cdf(back, x) ≈ cdf(base, x)
+    end
+    @test_throws "truncate" tilt(down, 0.13)
+end
