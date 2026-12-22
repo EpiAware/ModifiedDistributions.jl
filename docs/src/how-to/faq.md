@@ -11,7 +11,6 @@ using ModifiedDistributions, Distributions
 [affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0),
     weight(Normal(2.0, 1.0), 10.0),
     thin(Gamma(2.0, 1.0), 0.3),
-    cumulative(Gamma(2.0, 1.0)),
     modify(Weibull(1.5, 2.0), 0.5)]
 ```
 
@@ -43,7 +42,7 @@ See the [Weighted likelihoods](@ref weighted-likelihoods) tutorial's *Why zero a
 
 `thin(d, p)` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times those of `d`, and its `logpdf` gains `log(p)`.
 A draw is `missing` with probability `1 - p`.
-The same factor scales a downstream count series, which is how a convolution layer uses it.
+A count series convolved with a thinned delay in ComposableRecurrences.jl is scaled by the same factor.
 If you want to score a record with a weight and leave the law unchanged, use `weight` instead.
 Read the factor with `thin_factors(d)`, or `get_factor(d)` for the outermost layer.
 `cumulative` is transparent to every distribution method.

@@ -49,7 +49,7 @@ using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
-The rest of this page tours each modifier on its own, and the [Extensions](@ref) section below shows what `thin` does once it meets a real count series.
+The rest of this page tours each modifier on its own.
 
 ## Affine transforms
 
@@ -87,11 +87,10 @@ logpdf(wds, [1.9, 2.1, 2.3])
 
 Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) delegates to the underlying distribution, so a weighted distribution stays a complete generative object in a probabilistic programming model.
 
-## Forward-series transforms
+## Thinning
 
-[`thin`](@ref) and [`cumulative`](@ref) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence.
-The `cumulative` transform is transparent to every distribution method.
-The `thin` transform makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
+[`thin`](@ref) by a probability `p` means the event is observed with probability `p`, as with the ascertainment of cases.
+The thinned law is defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```@example quickstart
 td = thin(Gamma(2.0, 1.0), 0.3)
@@ -108,8 +107,6 @@ tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
 ```
 
 Use [`weight`](@ref) to score a record with a weight and leave the law unchanged.
-
-The generic [`series_transform`](@ref) accepts any callable `series -> series` as an escape hatch.
 
 ## Hazard modification
 
