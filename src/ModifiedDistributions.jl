@@ -31,6 +31,7 @@ module ModifiedDistributions
 using Random: AbstractRNG, randexp
 using LogExpFunctions: logit, log1mexp, logaddexp
 using QuadGK: quadgk_segbuf, cachedrule
+using PrecompileTools: @compile_workload, @setup_workload
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
@@ -127,5 +128,7 @@ include("TestUtils.jl")
 
 # Public API - types that are part of the public interface but not exported.
 include("public.jl")
+
+include("precompile.jl")
 
 end # module ModifiedDistributions
