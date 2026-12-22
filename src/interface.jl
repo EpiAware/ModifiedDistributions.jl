@@ -101,9 +101,7 @@ end
 # plain distribution does (Distributions' array evaluations are deprecated
 # per-point maps); a downstream package adds hooks for a type that caches
 # shared work across a batch of observations, e.g. a convolved
-# distribution's single-solve batched quadrature. The `logpdf` case defers
-# to `_has_batched_method` (the single batched-evaluation trait), which a package
-# already opts into for the Product{Weighted} fast path.
+# distribution's single-solve batched quadrature.
 _has_batched_method(f, dist) = false
 
 # A `Convolved` provides specialised whole-batch `logpdf`, `pdf` and `cdf` (one

@@ -310,7 +310,8 @@ _obs_weight(w::AbstractVector, i) = w[i]
 # identity), never on a sampled parameter value, so the branch is AD-safe.
 function _batched_base_logpdfs(components, values)
     shared = _shared_weighted_dist(components)
-    (shared === nothing || !_has_batched_method(logpdf, shared)) && return nothing
+    shared === nothing && return nothing
+    _has_batched_method(logpdf, shared) || return nothing
     return logpdf(shared, collect(values))
 end
 
