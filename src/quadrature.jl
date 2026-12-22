@@ -115,8 +115,8 @@ end
 # An integral to an infinite upper bound maps `u in [0, 1)` to
 # `t = lo + u / (1 - u)`.
 
-# The weight `exp(rate * t - logscale)` of a tilt; a detection probability is its
-# own function.
+# The weight `exp(rate * t - logscale)` of a tilt; a detection probability is
+# its own function.
 struct _TiltWeight{T, S}
     rate::T
     logscale::S
