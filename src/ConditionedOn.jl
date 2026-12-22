@@ -167,7 +167,8 @@ pdf(d::ConditionedOn, x::_Record) = exp(logpdf(d, x))
 function Base.rand(rng::AbstractRNG, d::ConditionedOn)
     for _ in 1:(d.max_tries)
         x = rand(rng, d.dist)
-        d.pred(x) && return x
+        # A comparison with an event that never happened is `missing`.
+        d.pred(x) === true && return x
     end
     throw(
         ErrorException(

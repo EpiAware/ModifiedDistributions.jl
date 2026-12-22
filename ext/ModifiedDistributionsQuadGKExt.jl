@@ -33,7 +33,7 @@ import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf, _quadgk_plan,
     _numeric_timethin_mass, _numeric_timethin_cdf, _numeric_timethin_ccdf
 using ModifiedDistributions: Modified, Tilted, TimeThinned, _NumericModified,
     get_dist, get_effect, get_link, _raw_mod_hazard, _mod_hazard,
-    _scan_crossings, _scan_upper, _primal_dist
+    _scan_crossings, _scan_upper, _primal_dist, _event_quantile
 using Distributions: Distributions, UnivariateDistribution
 
 # Locate the clamp knots in `(lo, hi)`: the points where the unclamped modified
@@ -89,7 +89,7 @@ _segments(segbuf, ::Type{T}) where {T} = Tuple{T, T}[(s.a, s.b) for s in segbuf]
 # stop, so the mesh always starts from these.
 function _bulk_points(dist_p, lo::T, hi::T) where {T}
     points = T[
-        Distributions.quantile(dist_p, p)
+        _event_quantile(dist_p, p)
             for p in (1.0e-8, 0.01, 0.5, 0.99, 1 - 1.0e-8)
     ]
     return unique!(sort!(filter!(t -> lo < t < hi, points)))
@@ -226,8 +226,8 @@ end
 # most one, so it always decays with the base.
 _check_decay(dist_p, w) = nothing
 function _check_decay(dist_p, w::_TiltWeight)
-    far = Distributions.quantile(dist_p, 1 - 1.0e-9)
-    farther = Distributions.quantile(dist_p, 1 - 1.0e-12)
+    far = _event_quantile(dist_p, 1 - 1.0e-9)
+    farther = _event_quantile(dist_p, 1 - 1.0e-12)
     grows = w.rate * farther + Distributions.logpdf(dist_p, farther) >
         w.rate * far + Distributions.logpdf(dist_p, far)
     return grows && throw(

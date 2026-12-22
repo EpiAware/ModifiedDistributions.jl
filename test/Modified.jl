@@ -1197,3 +1197,41 @@ end
         @test logpdf(modify(base, -1.0), 1.0e200) == -Inf
     end
 end
+
+@testitem "a hazard modification of a thinned law keeps the thinning" begin
+    using Distributions, QuadGK, Random
+
+    # Thinning a unit Exponential by 0.5 gives the survival `1 - F / 2`.
+    base = thin(Exponential(1.0), 0.5)
+    laws = (
+        "log link" => (modify(base, 1.0), 1 - 0.5^exp(1.0)),
+        "no additive effect" => (modify(base, 0.0; link = identity), 0.5),
+        "additive effect" => (modify(base, 0.2; link = identity), 1.0),
+        "callable effect" => (modify(base, t -> 0.0; link = log), 0.5),
+        "piecewise" => (
+            modify(
+                base,
+                piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0])
+            ), 1 - 0.5^2 / (1 - (1 - exp(-1.0)) / 2),
+        ),
+    )
+    for (name, (d, mass)) in laws
+        @testset "$name" begin
+            @test occurrence_probability(d) ≈ mass rtol = 1.0e-6
+            @test cdf(d, 200.0) ≈ mass rtol = 1.0e-6
+            xs = rand(Xoshiro(1), d, 4_000)
+            @test count(!ismissing, xs) / 4_000 ≈ mass atol = 0.03
+        end
+    end
+
+    # The clamp of a negative effect follows the thinned hazard, which falls
+    # below 0.2 once `exp(-t) / (1 + exp(-t)) < 0.2`, at `t = log(4)`.
+    clamped = modify(base, -0.2; link = identity)
+    knot = log(4.0)
+    @test cdf(clamped, 10.0) ≈ 1 - ccdf(base, knot) * exp(0.2 * knot) rtol =
+        1.0e-6
+
+    @test_throws "modify the law first and thin the result" modify(
+        thin(DiscreteNonParametric([0, 1], [0.5, 0.5]), 0.5), zeros(2)
+    )
+end

@@ -76,9 +76,9 @@ on Modified" begin
     @test cumhazard(w, 2.0) == cumhazard(dexp, 2.0)
 
     tr = thin(dexp, 0.4)
-    @test hazard(tr, 2.0) == hazard(dexp, 2.0)
-    @test loghazard(tr, 2.0) == loghazard(dexp, 2.0)
-    @test cumhazard(tr, 2.0) == cumhazard(dexp, 2.0)
+    @test hazard(tr, 2.0) ≈ pdf(tr, 2.0) / ccdf(tr, 2.0)
+    @test loghazard(tr, 2.0) ≈ log(hazard(tr, 2.0))
+    @test cumhazard(tr, 2.0) ≈ -log(1 - 0.4 * cdf(dexp, 2.0))
 end
 
 @testitem "SurvivalDistributions: piecewise hazard, loghazard and \
