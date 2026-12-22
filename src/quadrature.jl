@@ -174,12 +174,14 @@ function _log_bound(w::_MomentWeight, a, b)
 end
 
 # The log of the mass of a tilted law per unit of `y`, where `t = lo + exp(y)`.
-# Unlike the density in `t`, it falls away at both ends of the range, even where
-# the density is infinite at the minimum.
+# Unlike the density in `t`, it falls away towards the minimum, even where the
+# density is infinite there. A density that is infinite at the maximum has no
+# peak, so the last finite height before it is the one to use.
 function _tilt_height(dist_p, rate, lo, y)
     t = lo + exp(y)
-    return isfinite(t) && insupport(dist_p, t) ?
-        rate * t + logpdf(dist_p, t) + y : oftype(y, -Inf)
+    isfinite(t) && insupport(dist_p, t) || return oftype(y, -Inf)
+    height = rate * t + logpdf(dist_p, t) + y
+    return height == Inf ? oftype(y, -Inf) : height
 end
 
 # Where the mass of a tilted law peaks in `y`, and the points on each side where
@@ -376,14 +378,19 @@ function _split_point(a, b, lo)
         lo + sqrt((a - lo) * (b - lo)) : (a + b) / 2
 end
 
+# A node of a rule on `[a, b]`, kept off the ends. A node can round onto an end,
+# where a density can be infinite and its derivative is not a number.
+_node(t, a, b) = min(max(t, nextfloat(a)), prevfloat(b))
+
 # The 15-point symmetric Gauss-Kronrod rule for `f` on one segment.
 function _kronrod(f, a, b, xk, wk)
     s = convert(eltype(xk), 0.5) * (b - a)
     mid = a + s
-    total = f(mid) * wk[end]
+    total = f(_node(mid, a, b)) * wk[end]
     for i in 1:(length(wk) - 1)
         dx = xk[i] * s
-        total += (f(mid + dx) + f(mid - dx)) * wk[i]
+        pair = f(_node(mid + dx, a, b)) + f(_node(mid - dx, a, b))
+        total += pair * wk[i]
     end
     return total * s
 end
@@ -393,10 +400,11 @@ end
 function _kronrod_error(f, a, b, xk, wk, wg)
     s = convert(eltype(xk), 0.5) * (b - a)
     mid = a + s
-    middle = f(mid)
+    middle = f(_node(mid, a, b))
     total, gauss = middle * wk[end], middle * wg[end]
     for i in 1:(length(wk) - 1)
-        pair = f(mid + xk[i] * s) + f(mid - xk[i] * s)
+        dx = xk[i] * s
+        pair = f(_node(mid + dx, a, b)) + f(_node(mid - dx, a, b))
         total += pair * wk[i]
         iseven(i) && (gauss += pair * wg[i ÷ 2])
     end
@@ -408,10 +416,11 @@ end
 function _kronrod_weighted(dist, w, a, b, xk, wk)
     s = convert(eltype(xk), 0.5) * (b - a)
     mid = a + s
-    total = _density(dist, w, mid) * wk[end]
+    total = _density(dist, w, _node(mid, a, b)) * wk[end]
     for i in 1:(length(wk) - 1)
         dx = xk[i] * s
-        pair = _density(dist, w, mid + dx) + _density(dist, w, mid - dx)
+        pair = _density(dist, w, _node(mid + dx, a, b)) +
+            _density(dist, w, _node(mid - dx, a, b))
         total += pair * wk[i]
     end
     return total * s
