@@ -822,3 +822,17 @@ end
     )
     @test grad ≈ 2 * (0.1 - 0.5)
 end
+
+@testitem "values, weights and components must match in number" begin
+    using Distributions
+
+    pair = product_distribution(weight.([Normal(), Normal()], [1.0, 2.0]))
+    @test_throws DimensionMismatch logpdf(pair, [0.0, 0.0, 100.0])
+    one = weight(Normal(), 1.0)
+    @test_throws DimensionMismatch loglikelihood(
+        one, (values = [0.0, 1.0, 2.0], weights = [1.0])
+    )
+    @test_throws DimensionMismatch loglikelihood(
+        pair, (values = [0.0, 1.0], weights = [1.0])
+    )
+end

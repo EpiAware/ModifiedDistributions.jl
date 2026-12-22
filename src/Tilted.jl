@@ -13,10 +13,10 @@ Construct it with [`tilt`](@ref), which returns the closed-form law for a
 `Gamma`, `Exponential` or `Normal` base and a `Tilted` for any other
 continuous base.
 The normalising constant uses the base's `mgf` where `Distributions` defines
-one, and a numeric integral otherwise (this needs QuadGK.jl loaded).
+one, and a numeric integral otherwise.
 The tilted law is proper, even when the base is defective.
 
-The `cdf` is a numeric integral (QuadGK.jl) of the tilted density, and the
+The `cdf` is a numeric integral of the tilted density, and the
 `quantile` inverts it.
 The `ccdf` integrates the upper tail directly, so it keeps its relative
 precision far into the tail.
@@ -60,7 +60,7 @@ A negative rate shifts mass to earlier times, a positive rate to later ones.
 `tilt(Gamma(a, θ), r)` is `Gamma(a, θ / (1 - r θ))`.
 Other continuous bases return a [`Tilted`](@ref), with the normalising
 constant from the base's moment generating function or, where it has none, a
-numeric integral (QuadGK.jl).
+numeric integral.
 A rate at which the moment generating function is not finite throws a
 `DomainError`.
 
@@ -109,57 +109,40 @@ function _check_tilt_rate(rate, margin, bound)
     return nothing
 end
 
-# The log of the normalising constant. The moment generating function comes
-# from `Distributions` where it defines one, and from a numeric integral
-# otherwise.
+# The log of the normalising constant: from the base's own moment generating
+# function where it defines one, and from a numeric integral otherwise.
 function _tilt_logmgf(dist, rate)
-    m = _tilt_mgf(dist, rate)
-    (isfinite(m) && m > 0) || throw(
+    logmgf = _log_mgf(dist, rate)
+    isfinite(logmgf) || throw(
         DomainError(
             rate,
             "the tilted law needs a finite moment generating function at the " *
-                "rate, but E[exp(rate * T)] = $(m)"
+                "rate, but log(E[exp(rate * T)]) = $(logmgf)"
         )
     )
-    return log(m)
+    return logmgf
 end
 
-function _tilt_mgf(dist::Distributions.UnivariateDistribution, rate)
+function _log_mgf(dist::Distributions.UnivariateDistribution, rate)
     return if hasmethod(Distributions.mgf, Tuple{typeof(dist), typeof(rate)})
-        Distributions.mgf(dist, rate)
+        log(Distributions.mgf(dist, rate))
     else
-        _numeric_tilt_mgf(dist, rate)
+        _numeric_log_mgf(dist, rate)
     end
 end
-_tilt_mgf(dist, rate) = _numeric_tilt_mgf(dist, rate)
+_log_mgf(dist, rate) = _numeric_log_mgf(dist, rate)
 
-# Numeric seams, specialised by the QuadGK extension.
-function _numeric_tilt_mgf(dist, rate)
-    throw(
-        ArgumentError(
-            "the moment generating function of $(nameof(typeof(dist))) " *
-                "has no closed form; load QuadGK.jl to normalise the tilt " *
-                "numerically"
-        )
-    )
+# `Distributions.mgf` of a `Uniform` is taken about zero, so it overflows for a
+# window far from zero and has no gradient at a rate of zero.
+function _log_mgf(dist::Distributions.Uniform, rate)
+    a, b = minimum(dist), maximum(dist)
+    return rate * a + _log_exprel(rate * (b - a))
 end
 
-function _numeric_tilt_ccdf(d, x)
-    throw(
-        ArgumentError(
-            "the ccdf of a tilted $(nameof(typeof(d.dist))) is a numeric " *
-                "integral; load QuadGK.jl"
-        )
-    )
-end
-
-function _numeric_tilt_cdf(d, x)
-    throw(
-        ArgumentError(
-            "the cdf of a tilted $(nameof(typeof(d.dist))) is a numeric " *
-                "integral; load QuadGK.jl"
-        )
-    )
+# `log((exp(x) - 1) / x)`, by its series near zero.
+function _log_exprel(x)
+    abs(x) < 0.01 && return x / 2 + x^2 / 24 - x^4 / 2880
+    return x > 0 ? x + log(-expm1(-x) / x) : log(expm1(x) / x)
 end
 
 # Distributions.jl interface.
@@ -194,7 +177,7 @@ pdf(d::Tilted, x::Real) = exp(logpdf(d, x))
 @doc "
 
 Compute the cumulative distribution function by numeric integration of the
-tilted density (needs QuadGK.jl).
+tilted density.
 
 See also: [`quantile`](@ref)
 "
@@ -215,7 +198,7 @@ logcdf(d::Tilted, x::Real) = log(cdf(d, x))
 @doc "
 
 Compute the complementary cumulative distribution function by integrating the
-tilted density over the upper tail (needs QuadGK.jl), so the far tail keeps its
+tilted density over the upper tail, so the far tail keeps its
 relative precision.
 
 See also: [`cdf`](@ref)

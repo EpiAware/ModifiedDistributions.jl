@@ -15,7 +15,7 @@ using ModifiedDistributions
 import Distributions
 using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma,
     LogNormal, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf,
-    logcdf, logpdf, pdf, quantile
+    logcdf, logpdf, mean, pdf, quantile, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -26,10 +26,6 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # below.
 using ConvolvedDistributions: convolved
 using CensoredDistributions: primary_censored, interval_censored
-# Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
-# cumulative-hazard quadrature (the callable/general-link `modify` path) is
-# exercised below.
-using QuadGK: QuadGK
 using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
@@ -1118,6 +1114,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "Tilted Weibull numeric quantile",
         (θ, p) -> quantile(tilt(Weibull(θ[1], θ[2]), θ[3]), p),
         [2.0, 3.0, 0.1], (Constant(0.6),)
+    )
+
+    _push!(
+        "Tilted Uniform logpdf at a zero rate",
+        (θ, x_eval) -> logpdf(tilt(Uniform(θ[1], θ[2]), θ[3]), x_eval),
+        [0.5, 3.0, 0.0], (Constant(2.0),)
+    )
+    _push!(
+        "Tilted narrow LogNormal logpdf",
+        (θ, x_eval) -> logpdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [log(1000.0), 0.01, -0.5], (Constant(950.0),)
+    )
+    _push!(
+        "Tilted LogNormal numeric mean",
+        θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
+    )
+    _push!(
+        "Modified Weibull numeric variance",
+        θ -> var(modify(Weibull(θ[1], θ[2]), θ[3])), [1.5, 2.0, 0.3], ()
     )
 
     # Thinning by a detection probability that depends on the event time: the

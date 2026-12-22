@@ -41,7 +41,7 @@ end
 end
 
 @testitem "the piecewise thin has exact mass, cdf and ccdf" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
     using ModifiedDistributions: TimeThinned, get_prob
 
     breaks = [1.0, 2.5]
@@ -86,4 +86,13 @@ end
     @test count(!ismissing, draws) / length(draws) ≈ mass atol = 0.02
     seen = collect(skipmissing(draws))
     @test cdf(d, 2.0) / mass ≈ count(<=(2.0), seen) / length(seen) atol = 0.02
+end
+
+@testitem "a piecewise thin differentiates in the parameters of its base" begin
+    using Distributions, ForwardDiff
+
+    f(a) = logccdf(thin(Gamma(a, 1.0), [1.0], [0.2, 0.8]), 2.0)
+    h = 1.0e-6
+    @test ForwardDiff.derivative(f, 2.0) ≈ (f(2.0 + h) - f(2.0 - h)) / 2h rtol =
+        1.0e-6
 end

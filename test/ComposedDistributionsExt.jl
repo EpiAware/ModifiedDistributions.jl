@@ -841,26 +841,24 @@ end
     @test has_uncertain(md)
 end
 
-@testitem "Modified extension: Modified leaf moment is not analytic" begin
+@testitem "Modified extension: a chain uses the moments of its modified steps" begin
     using Distributions
-    using ComposedDistributions
     using ComposedDistributions: Sequential
-    using ModifiedDistributions: modify
+    using ModifiedDistributions: modify, thin, tilt, weight
 
-    md = modify(LogNormal(0.5, 0.4), -log(2.0); link = log)
-    seq = Sequential(md, Gamma(3.0, 1.0))
-
-    # A Modified has no analytic mean/var (the modified moment needs numeric
-    # cumulative-hazard integration). The ext errors informatively rather than
-    # silently returning the UNMODIFIED free-leaf moment (which peeling to
-    # `mean(free_leaf(md))` would give).
-    @test_throws ArgumentError mean(seq)
-    @test_throws ArgumentError var(seq)
-
-    # The structural surface still works: the leaf peels and the tree scores.
-    @test ComposedDistributions.free_leaf(seq.components[1]) ==
-        LogNormal(0.5, 0.4)
-    @test logpdf(seq, [1.5, 2.0]) isa Real
+    # Halving the hazard of an Exponential doubles its mean.
+    slower = modify(Exponential(2.0), -log(2.0); link = log)
+    last_step = Gamma(3.0, 1.0)
+    for step in (slower, weight(slower, 2.0))
+        seq = Sequential(step, last_step)
+        @test mean(seq) ≈ 4.0 + 3.0
+        @test var(seq) ≈ 16.0 + 3.0
+    end
+    for step in (tilt(LogNormal(1.0, 0.5), -0.1), thin(last_step, t -> exp(-t)))
+        seq = Sequential(step, last_step)
+        @test mean(seq) ≈ mean(step) + 3.0
+        @test var(seq) ≈ var(step) + 3.0
+    end
 end
 
 @testitem "Modified extension: observed_distribution keeps an affine chain step" begin
@@ -1183,11 +1181,9 @@ end
     # A branch's model density carries the detection probability.
     @test branch_logdensity(td, 2.0) ≈ log(p(2.0)) + logpdf(inner, 2.0)
 
-    # Its moments are integrals of the probability, so a chain with one has
-    # none.
-    @test_throws ArgumentError mean(Sequential(td, Gamma(3.0, 1.0)))
-    @test_throws ArgumentError var(Sequential(td, Gamma(3.0, 1.0)))
-    @test logpdf(Sequential(td, Gamma(3.0, 1.0)), [1.5, 2.0]) isa Real
+    chain = Sequential(td, Gamma(3.0, 1.0))
+    @test logpdf(chain, [1.5, 2.0]) ≈
+        logpdf(td, 1.5) + logpdf(Gamma(3.0, 1.0), 2.0)
 end
 
 @testitem "Modified extension: priors on a modifier's own parameters" begin

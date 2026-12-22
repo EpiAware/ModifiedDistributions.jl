@@ -149,8 +149,8 @@ wd_obs = weight(chain)
 # The split follows package ownership: this package owns the modifier verbs,
 # ComposedDistributions owns the chain types, and each extension lives with
 # the package that depends on both, so neither commits type piracy.
-# A `Parallel` has several independent endpoints and so no single observed
-# scalar, so the modifier verbs are not defined for it.
+# A `Parallel` has several independent endpoints, so a verb modifies each of its
+# branches and returns a `Parallel`.
 #
 # ## Summary
 #

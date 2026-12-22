@@ -1,12 +1,9 @@
-# The logit link pair for `LogitLink`. `_logit` clamps its argument away from
-# the open-interval endpoints so a hazard that has saturated to exactly 0 or 1
-# (e.g. a numerically exhausted survival bin on the discrete reporting-hazard
-# path) maps to a large finite logit rather than ±Inf, keeping the downstream
+# The logit link pair for `LogitLink`. A hazard that has saturated to exactly 0
+# or 1 maps to a large finite logit rather than an infinite one, which keeps the
 # `+ effect` and its gradient finite.
 function _logit(p::Real)
-    T = float(typeof(p))
-    e = T(1.0e-12)
-    return logit(clamp(p, e, one(T) - e))
+    T = float(typeof(primal(p)))
+    return logit(clamp(p, floatmin(T), prevfloat(one(T))))
 end
 _logistic(x::Real) = inv(one(x) + exp(-x))
 
@@ -34,8 +31,7 @@ so `log` gives proportional hazards and `identity` gives additive hazards. A
 named links ([`LogLink`](@ref), [`IdentityLink`](@ref), [`LogitLink`](@ref))
 are built-in, and any invertible callable can be wrapped with
 [`hazard_link`](@ref). The log and identity links have analytic forms; a
-general link takes the numeric cumulative-hazard path, enabled by loading a
-quadrature backend (`using QuadGK`).
+general link is integrated numerically.
 
 # See also
 - [`modify`](@ref): the verb that builds a [`Modified`](@ref) distribution.
@@ -167,9 +163,8 @@ Wrap a link and its inverse as a [`HazardLink`](@ref).
 The link `g` maps a hazard onto the scale the additive `effect` acts on, and
 `invlink` maps back. Use the built-in [`LogLink`](@ref) or
 [`IdentityLink`](@ref) for the analytic choices; this constructor is for a
-user-supplied invertible callable. A general link takes the numeric
-cumulative-hazard path, so [`modify`](@ref) with one needs a quadrature backend
-(`using QuadGK`) to evaluate.
+user-supplied invertible callable, whose cumulative hazard is integrated
+numerically.
 
 On a continuous base the hazard is a rate in `[0, ∞)`, so `g` must accept that
 whole range: a rate link (like `log`) works, but a probability link whose
@@ -228,8 +223,7 @@ belongs to the segment it OPENS, matching a right-continuous step function
 (the segment strictly below a breakpoint uses the earlier multiplier, the
 segment starting AT the breakpoint uses the next one). Segment `i`'s hazard
 is `multipliers[i]` times the base hazard, giving a closed-form cumulative
-hazard (a sum of base log-survival differences) and needing no
-quadrature backend. A zero multiplier switches a segment's hazard off
+hazard (a sum of base log-survival differences). A zero multiplier switches a segment's hazard off
 entirely; a trailing zero multiplier (as [`gate`](@ref) builds) leaves a
 sub-stochastic (defective) law, queryable through [`occurrence_probability`](@ref)/
 [`is_defective`](@ref).
@@ -370,10 +364,7 @@ the link:
 - continuous base, callable `effect(t)` (any link) or a scalar effect under a
   general link: the modified cumulative hazard
   ``H^{*}(t) = \\int_m^t \\max(g^{-1}(g(h(u)) + \\text{effect}(u)), 0)\\,du``
-  has no closed form and takes the numeric path, evaluated by quadrature. The
-  `Modified` constructs freely, but evaluating it needs a quadrature backend
-  loaded (`using QuadGK`, supplied by `ModifiedDistributionsQuadGKExt`);
-  without one it throws an `ArgumentError` pointing at the backend.
+  has no closed form and is integrated numerically.
 
 Every link works on a *discrete* base through the per-bin reconstruction.
 
@@ -415,6 +406,14 @@ struct Modified{
             )
         )
         discrete = S === Discrete
+        # The final bin takes every event not yet reported, so there is no room
+        # for one that never happens.
+        discrete && _may_not_occur(D) && throw(
+            ArgumentError(
+                "a discrete law that may not occur cannot be modified; " *
+                    "modify the law first and thin the result"
+            )
+        )
         if effect isa AbstractVector
             discrete || throw(
                 ArgumentError(
@@ -468,8 +467,7 @@ struct Modified{
         end
         # Anything else on a continuous base — a callable time-varying effect
         # (any link), or a scalar effect under a general link (neither log nor
-        # identity) — takes the numeric cumulative-hazard path, which needs a
-        # quadrature backend (`using QuadGK`) to evaluate but constructs freely.
+        # identity) — takes the numeric cumulative-hazard path.
         return new{D, E, L, S}(_own_base(dist), effect, link)
     end
 end
@@ -508,10 +506,8 @@ chosen by dispatch:
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
   any link (including `logit` or a custom `hazard_link`);
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
-  under a general link, is time-varying and takes the numeric cumulative-hazard
-  path. It constructs freely, but evaluating it needs a quadrature backend
-  loaded (`using QuadGK`); without one it throws an `ArgumentError` naming the
-  backend.
+  under a general link, has no closed form, so its cumulative hazard is
+  integrated numerically.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
 same numeric path. The `logit` link is a probability link for a discrete base;
@@ -652,7 +648,7 @@ end
 # quantile inverts F*(t) = p: S(t)^θ = 1 - p, t = quantile(d, 1 - (1-p)^{1/θ});
 # rand inverts S*(t) = U the same way.
 
-const _LogModified = Modified{<:Any, <:Real, typeof(LogLink), Continuous}
+const _LogModified{D} = Modified{D, <:Real, typeof(LogLink), Continuous}
 
 @doc "
 
@@ -711,7 +707,10 @@ Generate a random sample by hazard inversion of the modified survival.
 See also: `invlogccdf`, [`quantile`](@ref)
 "
 function Base.rand(rng::AbstractRNG, d::_LogModified)
-    return invlogccdf(d, -randexp(rng))
+    return _rand_occurrence(rng, d, occurrence_probability(d))
+end
+function Base.rand(rng::AbstractRNG, d::_LogModified, n::Int)
+    return _rand_batch(rng, d, n)
 end
 
 # ============================================================================
@@ -865,7 +864,7 @@ end
 
 # Scan `[lo, hi]` for sign changes of `f`, bisecting each bracket down to a
 # knot. Shared by the identity closed form (`f` is the base hazard offset by a
-# clamp level `c = -β`) and the QuadGK extension's numeric path (`f` is the
+# clamp level `c = -β`) and the numeric path (`f` is the
 # unclamped modified hazard, clamp level 0): both locate the points where a
 # clamped rate switches between active and clamped. `f` may return a `Dual`
 # (an effect or base parameter differentiated), but the comparisons act on its
@@ -910,6 +909,25 @@ function _primal_dist(d::Distributions.Truncated)
     )
 end
 _primal_dist(d) = primal_distribution(d)
+# `primal_distribution` drops a thinning, which sets the hazard of the law, so
+# it is kept here.
+_primal_dist(d::Weighted) = _primal_dist(get_dist(d))
+_primal_dist(d::Transformed) = _primal_dist(get_dist(d))
+function _primal_dist(d::Transformed{<:Any, <:ThinOp})
+    return Transformed(_primal_dist(get_dist(d)), ThinOp(primal(d.op.factor)))
+end
+function _primal_dist(d::Affine)
+    return Affine(_primal_dist(get_dist(d)), primal(d.scale), primal(d.shift))
+end
+
+function _primal_dist(d::Modified)
+    return Modified(
+        _primal_dist(get_dist(d)), _primal_effect(get_effect(d)), get_link(d)
+    )
+end
+
+# The point below which a share `p` of the events that happen fall.
+_event_quantile(dist, p) = quantile(dist, p * occurrence_probability(dist))
 
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
     dist_p = _primal_dist(dist)
@@ -922,13 +940,12 @@ end
 # coarsen the scan grid past the (bounded) active band. Beyond the base's
 # bulk the hazard is either exhausted or (for an additive clamp) clamped to
 # zero, so there are no knots to find there. Shared by the identity closed
-# form (`_identity_cumhazard_clamped`) and the QuadGK extension's numeric
-# path. Evaluated on `_primal_dist` so AD parameters neither enter
-# `quantile` nor taint the scan endpoint, falling back to +Inf if the
-# deep quantile overflows.
+# form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on
+# `_primal_dist` so AD parameters neither enter `quantile` nor taint the scan
+# endpoint, falling back to +Inf if the deep quantile overflows.
 function _scan_upper(dist)
     dist_p = _primal_dist(dist)
-    q = float(quantile(dist_p, 1 - 1.0e-8))
+    q = float(_event_quantile(dist_p, 1 - 1.0e-8))
     T = float(safe_partype(dist_p))
     return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
 end
@@ -1064,32 +1081,8 @@ end
 #
 # When the modified cumulative hazard H*(t) = ∫ₘᵗ g⁻¹(g(h(u)) + effect(u)) du
 # has no closed form — a callable time-varying `effect(t)` (any link), or a
-# scalar effect under a general link (neither log nor identity) — it needs
-# numeric integration. Core routes those cases through the `_numeric_*` seams
-# and gives them a fallback that asks for a quadrature backend; the real methods
-# are supplied by `ModifiedDistributionsQuadGKExt` when QuadGK is loaded (#77b).
-# Constructing such a `Modified` always succeeds so downstream code can build.
-
-const _NUMERIC_PATH_MSG = string(
-    "the numeric hazard path — a callable time-varying `effect(t)`, or a ",
-    "general hazard link on a continuous base — needs a quadrature backend; ",
-    "load QuadGK (`using QuadGK`) to enable it. A scalar `log`/`identity` ",
-    "effect on a continuous base, or a per-bin vector effect on a discrete ",
-    "base, uses a closed form and needs no backend."
-)
-
-# The modified log-survival `logS*(t) = -H*(t)` on the numeric path. The
-# fallback asks for a backend; `ModifiedDistributionsQuadGKExt` specialises it.
-_numeric_logccdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
-
-# The modified log-density `log h*(t) - H*(t)` on the numeric path. The
-# fallback asks for a backend; `ModifiedDistributionsQuadGKExt` specialises it.
-_numeric_logpdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
-
-# Structural quadrature mesh planner (clamp knots + adaptive QuadGK segments
-# + Kronrod rule). Specialised by `ModifiedDistributionsQuadGKExt` and marked
-# non-differentiable by the Enzyme and Mooncake extensions.
-function _quadgk_plan end
+# scalar effect under a general link (neither log nor identity) — it is
+# integrated numerically (see `quadrature.jl`).
 
 # The numeric path covers a continuous base with either a callable effect (any
 # link) or a scalar effect under a general link. The two scalar closed-form
@@ -1357,10 +1350,6 @@ See also: [`cdf`](@ref)
 "
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
 
-# The identity and numeric paths sample by quantile inversion of a uniform
-# draw; the log link overrides `rand` with its closed form above. The bracketed
-# bisection of the monotone cdf covers the numeric path, whose cdf routes
-# through the quadrature backend (or raises the load-QuadGK fallback).
 function quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
@@ -1441,6 +1430,7 @@ end
 _may_not_occur(::Type) = false
 _may_not_occur(::Type{<:_DefectiveCapable}) = true
 _may_not_occur(::Type{<:_PiecewiseModified}) = true
+_may_not_occur(::Type{<:_LogModified{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Affine{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Weighted{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Transformed{D}}) where {D} = _may_not_occur(D)
@@ -1633,6 +1623,26 @@ logccdf(d::_DiscreteModified, x::Real) = log(ccdf(d, x))
 
 @doc "
 
+Compute the quantile on the discrete per-bin reporting-hazard path: the first
+support point the cdf reaches `q` at.
+
+See also: [`cdf`](@ref)
+"
+function quantile(d::_DiscreteModified, q::Real)
+    zero(q) <= q <= one(q) ||
+        throw(DomainError(q, "quantile requires q in [0, 1]"))
+    p = _modified_pmf(d)
+    grid, _ = _discrete_grid(d)
+    acc = zero(eltype(p))
+    for b in eachindex(p)
+        acc += p[b]
+        acc >= q && return grid[b]
+    end
+    return last(grid)
+end
+
+@doc "
+
 Compute the inverse log complementary cumulative distribution function on the
 discrete per-bin reporting-hazard path.
 
@@ -1779,17 +1789,20 @@ false
 "
 is_defective(d) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
 
-# Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so S*(∞) = 0
-# whenever the base survival vanishes. Never defective.
-occurrence_probability(::_LogModified) = 1.0
+# Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so the share of
+# events that never happen is that of the base to the power θ.
+function occurrence_probability(d::_LogModified)
+    _may_not_occur(typeof(d)) || return 1.0
+    return -expm1(exp(d.effect) * log1p(-occurrence_probability(d.dist)))
+end
 
-# Additive hazards (identity link): a non-negative effect only adds hazard, so
-# S*(∞) = 0 as for the base. Never defective. A negative effect clamps the
-# hazard and can leave mass beyond the support (see
-# `_defective_occurrence_probability`).
+# Additive hazards (identity link): a positive effect keeps the hazard above
+# zero for ever, so every event happens on an unbounded support. Otherwise the
+# base or the clamped hazard can leave mass out.
 function occurrence_probability(d::_IdentityModified)
     β = d.effect
-    return β >= zero(β) ? 1.0 : _defective_occurrence_probability(d)
+    proper = β >= zero(β) && !_may_not_occur(typeof(d.dist))
+    return proper ? 1.0 : _defective_occurrence_probability(d)
 end
 
 # Discrete per-bin reporting hazard: the final-bin hazard is pinned to one,
@@ -1803,11 +1816,14 @@ function occurrence_probability(d::_NumericModified)
 end
 
 # Piecewise-constant multiplier: only a trailing zero multiplier (as `gate`
-# builds) leaves the law defective, and the mass is then exactly the cdf at the
-# last breakpoint.
+# builds) leaves the law over a proper base defective, and the mass is then
+# exactly the cdf at the last breakpoint.
 function occurrence_probability(d::_PiecewiseModified)
     (; breaks, multipliers) = d.effect
-    iszero(last(multipliers)) || return one(float(minimum(d)))
+    if !iszero(last(multipliers))
+        _may_not_occur(typeof(d.dist)) || return one(float(minimum(d)))
+        return _defective_occurrence_probability(d)
+    end
     cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
     return max(zero(cap), cdf(d, cap))
 end
@@ -1821,7 +1837,7 @@ function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     lo = float(minimum(d))
-    width = max(float(quantile(d.dist, 1 - 1.0e-12)) - lo, one(lo))
+    width = max(float(_event_quantile(d.dist, 1 - 1.0e-12)) - lo, one(lo))
     mass = cdf(d, lo + width)
     while isfinite(2 * width)
         width *= 2

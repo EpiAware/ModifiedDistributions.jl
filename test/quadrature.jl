@@ -1,19 +1,8 @@
-# Numeric cumulative-hazard path for `Modified` (ModifiedDistributionsQuadGKExt,
-# #77b). The correctness anchor is that a CONSTANT callable effect, or a general
-# link that is numerically the log/identity link, must reproduce the analytic
-# closed forms through the quadrature path.
+# Numeric integrals. The anchor is that a constant callable effect, or a general
+# link that is numerically the log or identity link, reproduces the closed form.
 
-@testitem "QuadGK extension: loads with QuadGK" begin
-    using QuadGK
-    @test Base.get_extension(
-        ModifiedDistributions,
-        :ModifiedDistributionsQuadGKExt
-    ) !== nothing
-end
-
-@testitem "QuadGK numeric path: constant callable ≡ log-link closed form" begin
+@testitem "numeric hazard: constant callable ≡ log-link closed form" begin
     using Distributions
-    using QuadGK
 
     base = Gamma(2.0, 1.5)
     β = 0.4
@@ -28,9 +17,8 @@ end
     end
 end
 
-@testitem "QuadGK numeric path: constant callable ≡ identity closed form" begin
+@testitem "numeric hazard: constant callable ≡ identity closed form" begin
     using Distributions
-    using QuadGK
 
     base = Gamma(2.0, 1.5)
     for β in (0.3, -0.2)                            # +ve and clamped -ve
@@ -44,9 +32,8 @@ end
     end
 end
 
-@testitem "QuadGK numeric path: scalar general link (numeric branch)" begin
+@testitem "numeric hazard: scalar general link (numeric branch)" begin
     using Distributions
-    using QuadGK
 
     base = LogNormal(0.6, 0.5)
     β = -0.3
@@ -67,9 +54,8 @@ end
     end
 end
 
-@testitem "QuadGK numeric path: clamped callable matches closed form far out" begin
+@testitem "numeric hazard: clamped callable matches closed form far out" begin
     using Distributions
-    using QuadGK
 
     # A negative additive effect clamps the hazard, so the active band is
     # bounded and the law is defective (survival plateaus). Querying far past
@@ -89,9 +75,8 @@ end
     @test 0.0 < cdf(numeric, 1.0e4) < 1.0
 end
 
-@testitem "QuadGK numeric path: defective law quantile throws" begin
+@testitem "numeric hazard: defective law quantile throws" begin
     using Distributions
-    using QuadGK
 
     d = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
     total = cdf(d, 1.0e4)
@@ -104,9 +89,8 @@ end
     @test cdf(d, q) ≈ total / 2 rtol = 1.0e-3
 end
 
-@testitem "QuadGK numeric path: quantile expands the bracket for a wide law" begin
+@testitem "numeric hazard: quantile expands the bracket for a wide law" begin
     using Distributions
-    using QuadGK
 
     # A clamped negative additive effect slows events, so the modified law is
     # wider than its base: the base quantile undershoots and the quantile's
@@ -119,9 +103,8 @@ end
     @test q > quantile(LogNormal(1.5, 0.5), p)   # bracket genuinely expanded
 end
 
-@testitem "QuadGK numeric path: base with nonzero support minimum" begin
+@testitem "numeric hazard: base with nonzero support minimum" begin
     using Distributions
-    using QuadGK
 
     base = Uniform(1.0, 3.0)              # support minimum m = 1
     numeric = modify(base, _ -> 0.5; link = log)
@@ -132,7 +115,7 @@ end
     end
 end
 
-@testitem "QuadGK numeric path: time-varying effect is a proper law" begin
+@testitem "numeric hazard: time-varying effect is a proper law" begin
     using Distributions
     using QuadGK
 
@@ -154,7 +137,7 @@ end
     @test cdf(d, q) ≈ 0.7 rtol = 1.0e-4
 end
 
-@testitem "QuadGK numeric path: :logit on a continuous base errors above one" begin
+@testitem "numeric hazard: :logit on a continuous base errors above one" begin
     using Distributions
     using LogExpFunctions: logit
     using QuadGK
@@ -183,7 +166,7 @@ end
 end
 
 @testitem "Numeric integrals find a narrow delay far from zero" begin
-    using Distributions, QuadGK
+    using Distributions
 
     # A spread of 0.01% to 5% of the mean, so most of the range is empty.
     for s in (0.05, 0.01, 1.0e-4)
@@ -205,4 +188,36 @@ end
     base = LogNormal(log(1000.0), 1.0e-4)
     @test quantile(tilt(base, -0.5), 0.5) ≈ 1000.0 - 0.5 * var(base) rtol =
         1.0e-8
+end
+
+@testitem "moments of laws with no closed form" begin
+    using Distributions
+
+    # Laws that are a standard distribution in disguise.
+    base = Exponential(2.0)
+    for (d, same) in (
+            (modify(base, 0.7; link = log), Exponential(2 / exp(0.7))),
+            (modify(base, 0.3; link = identity), Exponential(1.25)),
+            (modify(base, t -> 0.7; link = log), Exponential(2 / exp(0.7))),
+            (tilt(Gamma(2.0, 1.0), -0.5), Gamma(2.0, 1 / 1.5)),
+            (thin(Gamma(2.0, 1.0), t -> exp(-0.5 * t)), Gamma(2.0, 1 / 1.5)),
+        )
+        @test mean(d) ≈ mean(same) rtol = 1.0e-6
+        @test var(d) ≈ var(same) rtol = 1.0e-6
+        @test std(d) ≈ std(same) rtol = 1.0e-6
+    end
+
+    # A gate cuts the law off at both ends, given that the event happens.
+    gated, cut = gate(base, 1.0, 3.0), truncated(base, 1, 3)
+    @test mean(gated) ≈ mean(cut) rtol = 1.0e-6
+
+    # A per-bin effect of zero leaves a discrete law unchanged.
+    disc = DiscreteNonParametric([0, 1, 2], [0.2, 0.3, 0.5])
+    @test mean(modify(disc, zeros(3))) ≈ mean(disc)
+    @test var(modify(disc, zeros(3))) ≈ var(disc)
+
+    @test_throws "infinite or too large" mean(modify(Pareto(0.9, 1.0), 0.0))
+    @test_throws "estimate it from draws" mean(
+        conditioned_on(Exponential(2.0), t -> t > 1.0)
+    )
 end

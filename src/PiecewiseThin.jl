@@ -65,7 +65,7 @@ breakpoints.
 `thin(d, breaks, probabilities)` gives a defective law with density
 `p(t) * pdf(d, t)`, where `p` is `probabilities[i]` on the `i`-th segment (see
 [`PiecewiseProbability`](@ref)).
-The mass, `cdf` and `ccdf` are exact and need no QuadGK.jl.
+The mass, `cdf` and `ccdf` are exact.
 The breaks and the probabilities are parameters, so a fit can estimate them.
 
 # Arguments
@@ -109,14 +109,14 @@ function _base_cdf(dist, t)
     T = promote_type(typeof(float(t)), _param_type(params(dist)))
     t <= minimum(dist) && return zero(T)
     t >= maximum(dist) && return one(T)
-    return convert(T, cdf(dist, t))
+    return convert(T, cdf_ad_safe(dist, t))
 end
 
 function _base_ccdf(dist, t)
     T = promote_type(typeof(float(t)), _param_type(params(dist)))
     t <= minimum(dist) && return one(T)
     t >= maximum(dist) && return zero(T)
-    return convert(T, ccdf(dist, t))
+    return convert(T, ccdf_ad_safe(dist, t))
 end
 
 # Segment `i` of `n` runs from `_seg_lo` to `_seg_hi`.

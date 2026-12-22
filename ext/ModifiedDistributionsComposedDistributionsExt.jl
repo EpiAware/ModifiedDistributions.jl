@@ -57,10 +57,10 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
     effective_intensity
 import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
-using ModifiedDistributions: get_dist, Affine, Weighted, Transformed, Modified,
-    TimeThinned, Tilted, ThinOp, PiecewiseEffect, PiecewiseProbability,
-    get_prob, get_scale,
-    get_shift, get_weight, get_effect, get_link, get_op, get_factor, get_rate
+using ModifiedDistributions: get_dist, AbstractModifiedDistribution, Affine,
+    Weighted, Transformed, Modified, TimeThinned, Tilted, ThinOp,
+    PiecewiseEffect, PiecewiseProbability, get_prob, get_scale, get_shift,
+    get_weight, get_effect, get_link, get_op, get_factor, get_rate
 import ComposedDistributions: rewrap_leaf, extra_leaf_params,
     branch_logdensity,
     set_extra_leaf_params, node_attributes, from_table,
@@ -249,93 +249,11 @@ end
 
 # --- overall moments: use the modifier's own moment, not the free leaf's -----
 #
-# The per-leaf moment defaults to `mean(free_leaf(leaf))`, which is the free
-# delay's: right for the parameter surface, but wrong for a moment when the
-# modifier itself changes the distribution. `Affine` has correct analytic
-# moments (`scale*mean + shift`, `scale^2*var`) and its `rand` honours the
-# transform, so its overall moment must too. `Weighted` / `Transformed`
-# delegate their moments straight to the inner delay, so their free-leaf
-# moment already agrees and needs no method.
+# The per-leaf moment defaults to that of the free leaf, which is the delay
+# before any modifier changed it.
 
-leaf_mean(d::Affine) = mean(d)
-leaf_var(d::Affine) = var(d)
-
-# `Modified` has no analytic moment (the modified moment needs numeric
-# cumulative-hazard integration), and the peel reaches the inner delay, so the
-# default `mean(free_leaf(d))` would silently return the UNMODIFIED delay's
-# moment, understating the hazard modification. Error informatively instead:
-# a chain containing a hazard-modified step has no overall moment (draw the
-# marginal with `rand` instead).
-function leaf_mean(d::Modified)
-    throw(
-        ArgumentError(
-            "a hazard-modified (`Modified`) leaf has no analytic mean; the " *
-                "modified moment needs numeric cumulative-hazard " *
-                "integration. Draw the marginal with `rand` for a " *
-                "Monte-Carlo moment, or " *
-                "exclude the modified step."
-        )
-    )
-end
-function leaf_var(d::Modified)
-    throw(
-        ArgumentError(
-            "a hazard-modified (`Modified`) leaf has no analytic " *
-                "variance; the modified moment needs numeric " *
-                "cumulative-hazard integration. Draw the marginal with " *
-                "`rand` for a Monte-Carlo moment, or exclude the modified " *
-                "step."
-        )
-    )
-end
-
-# A time-thinned law is defective, and its mass and conditional moments are
-# integrals of the detection probability, so the free leaf's moment would
-# silently describe the unthinned delay. Error informatively, as for `Modified`.
-function leaf_mean(d::TimeThinned)
-    throw(
-        ArgumentError(
-            "a time-thinned (`TimeThinned`) leaf has no analytic mean; its " *
-                "moments are integrals of the detection probability. " *
-                "Draw the marginal with `rand` for a Monte-Carlo moment, " *
-                "or exclude the " *
-                "thinned step."
-        )
-    )
-end
-function leaf_var(d::TimeThinned)
-    throw(
-        ArgumentError(
-            "a time-thinned (`TimeThinned`) leaf has no analytic variance; " *
-                "its moments are integrals of the detection probability. " *
-                "Draw the marginal with `rand` for a Monte-Carlo moment, " *
-                "or exclude the " *
-                "thinned step."
-        )
-    )
-end
-
-# A tilted law has no analytic moment in general, so the free leaf's moment
-# would silently describe the untilted delay. Error informatively, as for
-# `Modified`.
-function leaf_mean(d::Tilted)
-    throw(
-        ArgumentError(
-            "a tilted (`Tilted`) leaf has no analytic mean; draw the " *
-                "marginal with `rand` for a Monte-Carlo moment, or exclude " *
-                "the tilted step."
-        )
-    )
-end
-function leaf_var(d::Tilted)
-    throw(
-        ArgumentError(
-            "a tilted (`Tilted`) leaf has no analytic variance; draw the " *
-                "marginal with `rand` for a Monte-Carlo moment, or exclude " *
-                "the tilted step."
-        )
-    )
-end
+leaf_mean(d::AbstractModifiedDistribution) = mean(d)
+leaf_var(d::AbstractModifiedDistribution) = var(d)
 
 # --- extra_leaf_params / set_extra_leaf_params: modifier parameters ---------
 #

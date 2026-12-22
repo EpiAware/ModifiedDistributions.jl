@@ -49,7 +49,7 @@ using ConvolvedDistributions: get_dist_recursive
 get_dist_recursive(pipeline) == admission
 ```
 
-The rest of this page tours each modifier on its own, and the [Extensions](@ref) section below shows what `thin` does once it meets a real count series.
+The rest of this page tours each modifier on its own.
 
 ## Affine transforms
 
@@ -87,11 +87,10 @@ logpdf(wds, [1.9, 2.1, 2.3])
 
 Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) delegates to the underlying distribution, so a weighted distribution stays a complete generative object in a probabilistic programming model.
 
-## Forward-series transforms
+## Thinning
 
-[`thin`](@ref) and [`cumulative`](@ref) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence.
-The `cumulative` transform is transparent to every distribution method.
-The `thin` transform makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
+[`thin`](@ref) by a probability `p` means the event is observed with probability `p`, as with the ascertainment of cases.
+The thinned law is defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```@example quickstart
 td = thin(Gamma(2.0, 1.0), 0.3)
@@ -100,17 +99,14 @@ td = thin(Gamma(2.0, 1.0), 0.3)
 ```
 
 A draw from a thinned law is `missing` with probability `1 - p`.
-A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals (this needs QuadGK.jl loaded):
+A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals:
 
 ```@example quickstart
-using QuadGK
 tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
 (mass = occurrence_probability(tt), cdf_at_3 = cdf(tt, 3.0))
 ```
 
 Use [`weight`](@ref) to score a record with a weight and leave the law unchanged.
-
-The generic [`series_transform`](@ref) accepts any callable `series -> series` as an escape hatch.
 
 ## Hazard modification
 
@@ -137,10 +133,9 @@ d = tilt(Gamma(2.5, 2.0), -0.15)
 (shape = shape(d), scale = scale(d))
 ```
 
-Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals (this needs QuadGK.jl loaded):
+Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals:
 
 ```@example quickstart
-using QuadGK
 tl = tilt(LogNormal(1.0, 0.5), -0.15)
 (median = quantile(tl, 0.5), cdf_at_median = cdf(tl, quantile(tl, 0.5)))
 ```
@@ -177,7 +172,7 @@ logpdf(wd, 5.0)          # 3 times the log-density of the observed total
 The extension in this package handles applying modifiers to a chain; the reverse direction — rewrapping modifier leaves inside a chain — lives in ComposedDistributions.jl.
 See the [Modifiers across composed chains](@ref composed-chains) tutorial for a worked example.
 
-Loading [ConvolvedDistributions.jl](https://github.com/EpiAware/ConvolvedDistributions.jl) activates a second extension that lets modified distributions serve as components of a distribution-level convolution, including under automatic differentiation:
+Modified distributions can be components of a [ConvolvedDistributions.jl](https://github.com/EpiAware/ConvolvedDistributions.jl) convolution, including under automatic differentiation:
 
 ```julia
 using ModifiedDistributions, ConvolvedDistributions, Distributions

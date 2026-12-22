@@ -30,6 +30,7 @@ module ModifiedDistributions
 
 using Random: AbstractRNG, randexp
 using LogExpFunctions: logit, log1mexp, logaddexp
+using QuadGK: quadgk_segbuf, cachedrule
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
@@ -107,6 +108,7 @@ include("Modified.jl")
 include("Tilted.jl")
 include("TimeThinned.jl")
 include("PiecewiseThin.jl")
+include("quadrature.jl")
 include("ConditionedOn.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.
