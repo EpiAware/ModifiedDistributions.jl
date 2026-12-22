@@ -88,6 +88,16 @@ import{_ as i,o as s,c as a,an as n}from"./chunks/framework.DcNKtJ9_.js";const t
 <span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">scens = filter(</span></span>
 <span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">    s -&gt; s.name in keep &amp;&amp; !(s.name in excluded), ADFixtures.scenarios()</span></span>
 <span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;"># Warm-up: one gradient per scenario before anything is timed. The first call</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;"># compiles the objective, which should not count as benchmark time. It also</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;"># keeps Julia 1.13 from inferring the objective inside the benchmark closure,</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;"># which can run away in the compiler (\`append_edges!\`) on a large objective.</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;"># \`DIT.DI\` is DifferentiationInterface, which the docs environment reaches</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;"># through DifferentiationInterfaceTest.</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">for s in scens</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">    s isa DIT.Scenario{:gradient} || continue</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">    DIT.DI.gradient(s.f, entry.backend, s.x, s.contexts...)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">end</span></span>
 <span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">part = DataFrame(</span></span>
 <span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">    DIT.benchmark_differentiation(</span></span>
 <span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF;">        [entry.backend], scens;</span></span>
