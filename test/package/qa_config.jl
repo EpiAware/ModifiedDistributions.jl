@@ -22,7 +22,7 @@ const QA_CONFIG = (
     aqua = (;),
 
     # ExplicitImports `ignore`: symbols extensions legitimately import
-    # non-publicly. The QuadGK and SurvivalDistributions extensions import
+    # non-publicly. The SurvivalDistributions extension imports
     # this package's internal `Modified` subtypes. The AD-safe hook family and
     # primal helpers the package extends are public exports of
     # EpiAwareADTools, so they need no ignore entry.
@@ -56,11 +56,6 @@ const QA_CONFIG = (
             name = :ModifiedDistributionsComposedDistributionsExt,
             triggers = ("ComposedDistributions",),
             prefixes = ("ModifiedDistributions", "ComposedDistributions"),
-        ),
-        (;
-            name = :ModifiedDistributionsQuadGKExt,
-            triggers = ("QuadGK",),
-            prefixes = ("ModifiedDistributions", "QuadGK"),
         ),
         (;
             name = :ModifiedDistributionsSurvivalDistributionsExt,

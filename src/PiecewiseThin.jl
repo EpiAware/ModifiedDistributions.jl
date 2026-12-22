@@ -65,7 +65,7 @@ breakpoints.
 `thin(d, breaks, probabilities)` gives a defective law with density
 `p(t) * pdf(d, t)`, where `p` is `probabilities[i]` on the `i`-th segment (see
 [`PiecewiseProbability`](@ref)).
-The mass, `cdf` and `ccdf` are exact and need no QuadGK.jl.
+The mass, `cdf` and `ccdf` are exact.
 The breaks and the probabilities are parameters, so a fit can estimate them.
 
 # Arguments

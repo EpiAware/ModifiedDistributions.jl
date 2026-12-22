@@ -28,7 +28,7 @@
 end
 
 @testitem "Tilted: agrees with the closed form it generalises" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
 
     # `Tilted` over a base with an mgf must match the closed-form family.
     t = ModifiedDistributions.Tilted(Gamma(2.5, 2.0), -0.15)
@@ -86,7 +86,7 @@ numerically" begin
 end
 
 @testitem "Tilted: errors" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
 
     # A rate that makes E[exp(rate * T)] infinite.
     @test_throws DomainError tilt(LogNormal(1.0, 0.5), 0.1)
@@ -98,7 +98,7 @@ end
 end
 
 @testitem "Tilted: interface" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
 
     d = tilt(LogNormal(1.0, 0.5), -0.15)
     @test get_dist(d) == LogNormal(1.0, 0.5)

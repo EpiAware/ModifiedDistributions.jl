@@ -27,10 +27,13 @@ end
 
 function primal_distribution(d::Modified)
     return Modified(
-        primal_distribution(get_dist(d)), primal(get_effect(d)),
+        primal_distribution(get_dist(d)), _primal_effect(get_effect(d)),
         get_link(d)
     )
 end
+
+_primal_effect(effect::Function) = u -> primal(effect(u))
+_primal_effect(effect) = primal(effect)
 
 # A tilt moves quantiles, so it rebuilds around the primal inner distribution
 # and rate.

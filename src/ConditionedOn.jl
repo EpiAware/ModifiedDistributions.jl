@@ -200,4 +200,16 @@ logccdf(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :logccdf)
 quantile(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :quantile)
 invlogccdf(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :invlogccdf)
 
+# The moments need an integral over the event, which a general `pred` hides.
+function _no_conditional_moment(name)
+    throw(
+        ArgumentError(
+            "the $(name) of a conditioned law is not available for a general " *
+                "condition; estimate it from draws with `rand`"
+        )
+    )
+end
+mean(::ConditionedOn) = _no_conditional_moment("mean")
+var(::ConditionedOn) = _no_conditional_moment("variance")
+
 occurrence_probability(d::ConditionedOn) = one(eltype(d))

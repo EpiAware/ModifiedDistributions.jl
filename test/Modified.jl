@@ -58,7 +58,7 @@
     @test ModifiedDistributions.get_effect(dcall) === fx
 
     # General links on a CONTINUOUS base now construct too: they take the
-    # numeric cumulative-hazard path (evaluated by the QuadGK extension, #77b).
+    # numeric cumulative-hazard path.
     @test modify(base, 0.5; link = logit) isa ModifiedDistributions.Modified
     @test modify(base, 0.5; link = ModifiedDistributions.LogitLink) isa
         ModifiedDistributions.Modified
@@ -254,7 +254,6 @@ end
 
 @testitem "Modified callable effect evaluates via the numeric path (#77b)" begin
     using Distributions
-    using QuadGK
 
     base = LogNormal(1.5, 0.5)
     effect = t -> 0.1 * t
@@ -285,7 +284,7 @@ end
 
     # A callable effect on a continuous base is a time-varying hazard whose
     # cumulative-hazard integral has no closed form, so it takes the numeric
-    # path (evaluated by the QuadGK extension, #77b). Construction succeeds;
+    # path. Construction succeeds;
     # get_effect returns the callable; params drops it (a callable carries no
     # numeric parameters).
     for (link, g, ginv) in ((log, log, exp), (identity, identity, identity))
@@ -484,7 +483,6 @@ end
 
 @testitem "Modified effect surface: scalar vs callable vs vector" begin
     using Distributions
-    using QuadGK
 
     base = LogNormal(1.5, 0.5)
     disc = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
@@ -606,7 +604,6 @@ end
 @testitem "Modified occurrence_probability and is_defective: numeric \
 cumulative-hazard path" begin
     using Distributions
-    using QuadGK
 
     # A callable effect takes the numeric path (_NumericModified) rather than
     # the identity-link closed form, even for a constant callable, since the
@@ -875,7 +872,6 @@ end
 wrapped forms" begin
     using Distributions
     using LogExpFunctions: logit
-    using QuadGK
 
     bases = (Exponential(2.0), LogNormal(1.0, 0.5), Weibull(2.0, 3.0))
     for b in bases
@@ -945,7 +941,6 @@ end
 @testitem "Modified rand hazard inversion covers numeric and closed-form \
 tails" begin
     using Distributions
-    using QuadGK
     using Random
     using Statistics
 
@@ -1003,7 +998,6 @@ end
 base" begin
     using ModifiedDistributions
     using Distributions
-    using QuadGK
     using Random
 
     # A strongly negative log-link effect and a negative additive effect each
@@ -1199,7 +1193,7 @@ end
 end
 
 @testitem "a hazard modification of a thinned law keeps the thinning" begin
-    using Distributions, QuadGK, Random
+    using Distributions, Random
 
     # Thinning a unit Exponential by 0.5 gives the survival `1 - F / 2`.
     base = thin(Exponential(1.0), 0.5)
