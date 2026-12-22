@@ -415,6 +415,14 @@ struct Modified{
             )
         )
         discrete = S === Discrete
+        # The final bin takes every event not yet reported, so there is no room
+        # for one that never happens.
+        discrete && _may_not_occur(D) && throw(
+            ArgumentError(
+                "a discrete law that may not occur cannot be modified; " *
+                    "modify the law first and thin the result"
+            )
+        )
         if effect isa AbstractVector
             discrete || throw(
                 ArgumentError(
@@ -652,7 +660,7 @@ end
 # quantile inverts F*(t) = p: S(t)^θ = 1 - p, t = quantile(d, 1 - (1-p)^{1/θ});
 # rand inverts S*(t) = U the same way.
 
-const _LogModified = Modified{<:Any, <:Real, typeof(LogLink), Continuous}
+const _LogModified{D} = Modified{D, <:Real, typeof(LogLink), Continuous}
 
 @doc "
 
@@ -711,7 +719,10 @@ Generate a random sample by hazard inversion of the modified survival.
 See also: `invlogccdf`, [`quantile`](@ref)
 "
 function Base.rand(rng::AbstractRNG, d::_LogModified)
-    return invlogccdf(d, -randexp(rng))
+    return _rand_occurrence(rng, d, occurrence_probability(d))
+end
+function Base.rand(rng::AbstractRNG, d::_LogModified, n::Int)
+    return _rand_batch(rng, d, n)
 end
 
 # ============================================================================
@@ -910,6 +921,19 @@ function _primal_dist(d::Distributions.Truncated)
     )
 end
 _primal_dist(d) = primal_distribution(d)
+# `primal_distribution` drops a thinning, which sets the hazard of the law, so
+# it is kept here.
+_primal_dist(d::Weighted) = _primal_dist(get_dist(d))
+_primal_dist(d::Transformed) = _primal_dist(get_dist(d))
+function _primal_dist(d::Transformed{<:Any, <:ThinOp})
+    return Transformed(_primal_dist(get_dist(d)), ThinOp(primal(d.op.factor)))
+end
+function _primal_dist(d::Affine)
+    return Affine(_primal_dist(get_dist(d)), primal(d.scale), primal(d.shift))
+end
+
+# The point below which a share `p` of the events that happen fall.
+_event_quantile(dist, p) = quantile(dist, p * occurrence_probability(dist))
 
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
     dist_p = _primal_dist(dist)
@@ -928,7 +952,7 @@ end
 # deep quantile overflows.
 function _scan_upper(dist)
     dist_p = _primal_dist(dist)
-    q = float(quantile(dist_p, 1 - 1.0e-8))
+    q = float(_event_quantile(dist_p, 1 - 1.0e-8))
     T = float(safe_partype(dist_p))
     return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
 end
@@ -1441,6 +1465,7 @@ end
 _may_not_occur(::Type) = false
 _may_not_occur(::Type{<:_DefectiveCapable}) = true
 _may_not_occur(::Type{<:_PiecewiseModified}) = true
+_may_not_occur(::Type{<:_LogModified{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Affine{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Weighted{D}}) where {D} = _may_not_occur(D)
 _may_not_occur(::Type{<:Transformed{D}}) where {D} = _may_not_occur(D)
@@ -1779,17 +1804,20 @@ false
 "
 is_defective(d) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
 
-# Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so S*(∞) = 0
-# whenever the base survival vanishes. Never defective.
-occurrence_probability(::_LogModified) = 1.0
+# Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, so the share of
+# events that never happen is that of the base to the power θ.
+function occurrence_probability(d::_LogModified)
+    _may_not_occur(typeof(d)) || return 1.0
+    return -expm1(exp(d.effect) * log1p(-occurrence_probability(d.dist)))
+end
 
-# Additive hazards (identity link): a non-negative effect only adds hazard, so
-# S*(∞) = 0 as for the base. Never defective. A negative effect clamps the
-# hazard and can leave mass beyond the support (see
-# `_defective_occurrence_probability`).
+# Additive hazards (identity link): a positive effect keeps the hazard above
+# zero for ever, so every event happens on an unbounded support. Otherwise the
+# base or the clamped hazard can leave mass out.
 function occurrence_probability(d::_IdentityModified)
     β = d.effect
-    return β >= zero(β) ? 1.0 : _defective_occurrence_probability(d)
+    proper = β >= zero(β) && !_may_not_occur(typeof(d.dist))
+    return proper ? 1.0 : _defective_occurrence_probability(d)
 end
 
 # Discrete per-bin reporting hazard: the final-bin hazard is pinned to one,
@@ -1803,11 +1831,14 @@ function occurrence_probability(d::_NumericModified)
 end
 
 # Piecewise-constant multiplier: only a trailing zero multiplier (as `gate`
-# builds) leaves the law defective, and the mass is then exactly the cdf at the
-# last breakpoint.
+# builds) leaves the law over a proper base defective, and the mass is then
+# exactly the cdf at the last breakpoint.
 function occurrence_probability(d::_PiecewiseModified)
     (; breaks, multipliers) = d.effect
-    iszero(last(multipliers)) || return one(float(minimum(d)))
+    if !iszero(last(multipliers))
+        _may_not_occur(typeof(d.dist)) || return one(float(minimum(d)))
+        return _defective_occurrence_probability(d)
+    end
     cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
     return max(zero(cap), cdf(d, cap))
 end
@@ -1821,7 +1852,7 @@ function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     lo = float(minimum(d))
-    width = max(float(quantile(d.dist, 1 - 1.0e-12)) - lo, one(lo))
+    width = max(float(_event_quantile(d.dist, 1 - 1.0e-12)) - lo, one(lo))
     mass = cdf(d, lo + width)
     while isfinite(2 * width)
         width *= 2

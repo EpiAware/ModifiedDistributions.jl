@@ -10,10 +10,11 @@
 module ModifiedDistributionsSurvivalDistributionsExt
 
 using Distributions: Continuous, Discrete, UnivariateDistribution, insupport,
-    logccdf
+    logccdf, logpdf
 using SurvivalDistributions: SurvivalDistributions
 import SurvivalDistributions: cumhazard, hazard, loghazard
-using ModifiedDistributions: Affine, Modified, Transformed, Weighted, get_dist,
+using ModifiedDistributions: Affine, Modified, ThinOp, Transformed, Weighted,
+    get_dist,
     _LogModified, _IdentityModified, _NumericModified, _affine_inv,
     _base_hazard, _base_loghazard, _mod_hazard,
     _PiecewiseModified, _piecewise_segment
@@ -129,8 +130,8 @@ function cumhazard(d::Affine, y::Real)
     return cumhazard(d.dist, _affine_inv(d, y))
 end
 
-# Weighted and Transformed only touch logpdf / downstream series; hazards
-# delegate transparently to the wrapped distribution.
+# A weight or a series op leaves the law alone, so its hazards are the wrapped
+# law's.
 function hazard(d::Union{Weighted, Transformed}, t::Real)
     return hazard(get_dist(d), t)
 end
@@ -142,5 +143,12 @@ end
 function cumhazard(d::Union{Weighted, Transformed}, t::Real)
     return cumhazard(get_dist(d), t)
 end
+
+# A thinned event may never happen, which lowers its hazard as time passes
+# without one.
+const _Thinned = Transformed{<:Any, <:ThinOp}
+loghazard(d::_Thinned, t::Real) = logpdf(d, t) - logccdf(d, t)
+hazard(d::_Thinned, t::Real) = exp(loghazard(d, t))
+cumhazard(d::_Thinned, t::Real) = -logccdf(d, t)
 
 end # module

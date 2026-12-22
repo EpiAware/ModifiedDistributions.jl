@@ -220,6 +220,7 @@ invlogccdf(d::TimeThinned, lp::Real) = quantile(d, -expm1(lp))
 # keep the draw with that probability.
 function Base.rand(rng::AbstractRNG, d::TimeThinned)
     t = rand(rng, d.dist)
+    ismissing(t) && return missing
     return rand(rng) < _detect_prob(d, t) ? t : missing
 end
 

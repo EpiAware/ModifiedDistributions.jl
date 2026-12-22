@@ -73,3 +73,15 @@ end
     @test !insupport(d, -1.0)
     @test logpdf(d, -1.0) == -Inf
 end
+
+@testitem "sampling through a law whose event may not happen" begin
+    using Distributions, QuadGK, Random
+
+    base = thin(Exponential(1.0), 0.5)
+    twice = rand(Xoshiro(1), thin(base, t -> 0.5), 8_000)
+    @test count(!ismissing, twice) / 8_000 ≈ 0.25 atol = 0.02
+
+    # The event cannot be late if it never happens.
+    late = rand(Xoshiro(1), conditioned_on(base, t -> t > 0.1), 100)
+    @test all(>(0.1), late)
+end
