@@ -63,6 +63,8 @@ constant from the base's moment generating function or, where it has none, a
 numeric integral.
 A rate at which the moment generating function is not finite throws a
 `DomainError`.
+For a tail heavier than exponential, such as that of a `LogNormal`, that is
+every positive rate, so truncate such a base before tilting it upwards.
 
 # Arguments
 - `dist`: a continuous distribution.

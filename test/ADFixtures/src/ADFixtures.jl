@@ -1127,6 +1127,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [log(1000.0), 0.01, -0.5], (Constant(950.0),)
     )
     _push!(
+        "Tilted LogNormal logpdf with times in the thousands",
+        (θ, x_eval) -> logpdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [log(1.0e4), 0.5, -0.002], (Constant(3000.0),)
+    )
+    _push!(
+        "Tilted LogNormal ccdf with times in the thousands",
+        (θ, x_eval) -> ccdf(tilt(LogNormal(θ[1], θ[2]), θ[3]), x_eval),
+        [log(1.0e4), 0.5, -0.002], (Constant(3000.0),)
+    )
+    _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
     )

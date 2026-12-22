@@ -221,3 +221,34 @@ end
         conditioned_on(Exponential(2.0), t -> t > 1.0)
     )
 end
+
+@testitem "numeric integrals do not depend on the units of time" begin
+    using ModifiedDistributions, Distributions
+
+    laws = (
+        s -> tilt(LogNormal(log(s), 0.5), -80 / s),
+        s -> tilt(LogNormal(log(s), 0.2), -50 / s),
+        s -> tilt(LogNormal(log(s), 0.5), -2 / s),
+        s -> tilt(Weibull(2.0, s), -3 / s),
+        s -> thin(LogNormal(log(s), 0.5), t -> exp(-t / s)),
+        s -> thin(Weibull(2.0, s), t -> 0.8 / (1 + t / s)),
+        s -> modify(Gamma(2.0, s), t -> exp(-t / s)),
+        s -> modify(Gamma(2.0, s), -0.1 / s; link = identity),
+    )
+    # Every value in units of `s`, at a point near the middle of each law.
+    function summaries(law, s)
+        d = law(s)
+        x = quantile(law(1.0), 0.3) * s
+        return [
+            occurrence_probability(d), logpdf(d, x) + log(s), cdf(d, x),
+            ccdf(d, x), quantile(d, 0.3) / s, mean(d) / s, var(d) / s^2,
+        ]
+    end
+    for law in laws
+        reference = summaries(law, 1.0)
+        @test reference[3] + reference[4] ≈ 1 rtol = 1.0e-12
+        for s in (1.0e-6, 1.0e-3, 100.0, 1.0e4, 1.0e6, 1.0e10)
+            @test summaries(law, s) ≈ reference rtol = 1.0e-10
+        end
+    end
+end

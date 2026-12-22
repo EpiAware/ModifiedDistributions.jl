@@ -120,7 +120,8 @@ end
 # --- Integrals of `w(t) * pdf(dist, t)` for a weight `w` ---------------------
 #
 # An integral to an infinite upper bound maps `u in [0, 1)` to
-# `t = lo + u / (1 - u)`.
+# `t = lo + unit * u / (1 - u)`, where `unit` is how far out the law sits. With
+# a fixed unit the answer would depend on whether time is in seconds or years.
 
 # The weight `exp(rate * t - logscale)` of a tilt; a detection probability is
 # its own function.
@@ -169,14 +170,13 @@ function _boundary_density(dist, w, t)
 end
 
 # The integrand on the half line, as a function of the mapped variable `u`.
-function _density_u(dist, w, lo, u)
-    return _density(dist, w, lo + u / (1 - u)) / (1 - u)^2
+function _density_u(dist, w, lo, unit, u)
+    return _density(dist, w, lo + unit * u / (1 - u)) * unit / (1 - u)^2
 end
 
-# An integrand that does not decay on an infinite range has no finite integral;
-# the log-density at far quantiles catches a divergent tilt before the
-# integrator spends its evaluation budget on it. A detection probability is at
-# most one, so it always decays with the base.
+# An integrand that does not decay on an infinite range has no finite integral.
+# A detection probability is at most one, so it decays with the base, and
+# `_tilt_bulk` finds a tilt that diverges.
 _check_decay(dist_p, w) = nothing
 # A moment is finite only if `t * w(t) * pdf(t)` falls in the tail.
 function _check_decay(dist_p, w::_PowerWeight)
@@ -191,78 +191,94 @@ function _check_decay(dist_p, w::_PowerWeight)
     )
     return nothing
 end
-function _check_decay(dist_p, w::_TiltWeight)
-    far = _event_quantile(dist_p, 1 - 1.0e-9)
-    farther = _event_quantile(dist_p, 1 - 1.0e-12)
-    grows = w.rate * farther + logpdf(dist_p, farther) >
-        w.rate * far + logpdf(dist_p, far)
-    return grows && throw(
+
+# The log of the mass of a tilted law per unit of `y`, where `t = lo + exp(y)`.
+# Unlike the density in `t`, it falls away at both ends of the range, even where
+# the density is infinite at the minimum.
+function _tilt_height(dist_p, rate, lo, y)
+    t = lo + exp(y)
+    return isfinite(t) && insupport(dist_p, t) ?
+        rate * t + logpdf(dist_p, t) + y : oftype(y, -Inf)
+end
+
+# Where the mass of a tilted law peaks in `y`, and the points on each side where
+# it is negligible.
+function _tilt_bulk(dist_p, rate)
+    lo = float(minimum(dist_p))
+    centre = _event_quantile(dist_p, 0.5) - lo
+    step = log1p((_event_quantile(dist_p, 0.84) - lo - centre) / centre)
+    height(y) = _tilt_height(dist_p, rate, lo, y)
+    peak = _climb(height, log(centre), step)
+    negligible = height(peak) - 40
+    # Under a positive rate a tail heavier than exponential, such as that of a
+    # `LogNormal`, can fall before it grows, so look at the end of the range.
+    (negligible == Inf || height(log(1.0e300)) > negligible) &&
+        _throw_divergent_tilt(rate)
+    left, right = _reach.(height, peak, (-step, step), negligible)
+    return peak, (left, right)
+end
+
+# The highest point near `y`, which can be far off: the steps get longer while
+# they help.
+function _climb(height, y, first_step)
+    step = first_step
+    while step > 1.0e-3 * first_step
+        next = argmax(height, (y, y - step, y + step))
+        step = next == y ? step / 4 : 2 * step
+        y = next
+    end
+    return y
+end
+
+function _reach(height, peak, step, negligible)
+    while height(peak + step) > negligible
+        step *= 2
+    end
+    return step
+end
+
+@noinline function _throw_divergent_tilt(rate)
+    throw(
         DomainError(
-            w.rate,
-            "the tilted density does not decay: E[exp(rate * T)] is not finite"
+            rate,
+            "the tilted density does not decay, so E[exp(rate * T)] is not " *
+                "finite; truncate a distribution with a heavy tail before " *
+                "tilting it upwards"
         )
     )
 end
 
-# The log of a tilted density before it is normalised.
-function _tilt_height(dist_p, rate, t)
-    height = float(rate * t)
-    return insupport(dist_p, t) ? height + logpdf(dist_p, t) :
-        oftype(height, -Inf)
+# Points the mesh starts from, and the unit for the map of an infinite range:
+# how far the law sits above its minimum. The points are the bulk of the base
+# or, for a tilt, the peak and how far the mass reaches on each side of it.
+function _mesh_start(dist_p, w, lo, hi)
+    unit = _event_quantile(dist_p, 0.5) - minimum(dist_p)
+    return _bulk_points(dist_p, lo, hi), oftype(lo, unit)
+end
+function _mesh_start(dist_p, w::_TiltWeight, lo, hi)
+    peak, reach = _tilt_bulk(dist_p, w.rate)
+    steps = (0, reach..., (reach ./ 2)..., (reach ./ 4)...)
+    points = [oftype(lo, minimum(dist_p) + exp(peak + dy)) for dy in steps]
+    filter!(t -> lo < t < hi, points)
+    return unique!(sort!(points)), oftype(lo, exp(peak))
 end
 
-# The upper half of the central 68% of the base, as a first step length.
-_spread(dist_p) = float(quantile(dist_p, 0.84) - quantile(dist_p, 0.5))
-
-# Where a tilted density peaks, which can be far outside the bulk of the base:
-# climb from the median, with longer steps while they help.
-function _tilt_peak(dist_p, rate)
-    peak = float(quantile(dist_p, 0.5))
-    scale = _spread(dist_p)
-    step = scale
-    while step > 1.0e-3 * scale
-        next = argmax(
-            t -> _tilt_height(dist_p, rate, t), (peak, peak - step, peak + step)
-        )
-        step = next == peak ? step / 4 : 2 * step
-        peak = next
-    end
-    return peak
-end
-
-# Points the mesh starts from: the bulk of the base and, for a tilt, the peak
-# and how far the density reaches on each side of it.
-_mesh_points(dist_p, w, lo, hi) = _bulk_points(dist_p, lo, hi)
-function _mesh_points(dist_p, w::_TiltWeight, lo, hi)
-    peak = _tilt_peak(dist_p, w.rate)
-    negligible = _tilt_height(dist_p, w.rate, peak) - 40
-    points = push!(_bulk_points(dist_p, lo, hi), peak)
-    for side in (-1, 1)
-        width = 1.0e-3 * _spread(dist_p)
-        while _tilt_height(dist_p, w.rate, peak + side * width) > negligible
-            width *= 2
-        end
-        push!(points, peak + side * width, peak + side * width / 4)
-    end
-    return unique!(sort!(filter!(t -> lo < t < hi, points)))
-end
-
-# The mesh for the integral over `[lo, hi]` on primal values, and the cached
-# Kronrod rule.
+# The mesh for the integral over `[lo, hi]` on primal values, the cached Kronrod
+# rule, and the unit of the map.
 function _quadgk_plan(dist_p, w_p, lo_p, hi_p)
     isfinite(hi_p) || _check_decay(dist_p, w_p)
-    points = _mesh_points(dist_p, w_p, lo_p, hi_p)
+    points, unit = _mesh_start(dist_p, w_p, lo_p, hi_p)
     if isfinite(hi_p)
         _, _, segbuf = quadgk_segbuf(
             t -> _density(dist_p, w_p, t), lo_p, points..., hi_p
         )
     else
-        mapped = [(t - lo_p) / (1 + t - lo_p) for t in points]
+        mapped = [(t - lo_p) / (unit + t - lo_p) for t in points]
         # A divergent integrand surfaces as a non-finite value in the rule.
         segbuf = try
             last(
                 quadgk_segbuf(
-                    u -> _density_u(dist_p, w_p, lo_p, u), zero(lo_p),
+                    u -> _density_u(dist_p, w_p, lo_p, unit, u), zero(lo_p),
                     mapped..., one(lo_p)
                 )
             )
@@ -277,7 +293,7 @@ function _quadgk_plan(dist_p, w_p, lo_p, hi_p)
         end
     end
     xk, wk, _ = cachedrule(typeof(lo_p), 7)
-    return _segments(segbuf, typeof(lo_p)), xk, wk
+    return _segments(segbuf, typeof(lo_p)), xk, wk, unit
 end
 
 function _kronrod_weighted(dist, w, a, b, xk, wk)
@@ -293,35 +309,28 @@ function _kronrod_weighted(dist, w, a, b, xk, wk)
     return seg_sum * s
 end
 
-function _kronrod_halfline(dist, w, lo, a, b, xk, wk)
+function _kronrod_halfline(dist, w, lo, unit, a, b, xk, wk)
     s = convert(eltype(xk), 0.5) * (b - a)
     mid = a + s
-    seg_sum = _density_u(dist, w, lo, mid) * wk[end]
+    seg_sum = _density_u(dist, w, lo, unit, mid) * wk[end]
     for i in 1:(length(wk) - 1)
         dx = xk[i] * s
         seg_sum += (
-            _density_u(dist, w, lo, mid + dx) +
-                _density_u(dist, w, lo, mid - dx)
+            _density_u(dist, w, lo, unit, mid + dx) +
+                _density_u(dist, w, lo, unit, mid - dx)
         ) * wk[i]
     end
     return seg_sum * s
 end
 
 # The integral of `w(t) * pdf(dist, t)` over `[lo, hi]`, with first-order
-# boundary terms for an active `lo` or `hi`. The support minimum must be
-# finite.
+# boundary terms for an active `lo` or `hi`.
 function _weighted_integral(dist, w, lo, hi)
     lo_p = float(primal(lo))
-    isfinite(lo_p) || throw(
-        ArgumentError(
-            "a numeric integral needs a base bounded below; " *
-                "$(nameof(typeof(dist))) has minimum $(lo_p)"
-        )
-    )
     hi_p = float(primal(hi))
     dist_p = _primal_dist(dist)
     w_p = _primal_weight(w)
-    segs, xk, wk = _quadgk_plan(dist_p, w_p, lo_p, hi_p)
+    segs, xk, wk, unit = _quadgk_plan(dist_p, w_p, lo_p, hi_p)
     glo = _boundary_density(dist_p, w_p, lo_p)
     seg1 = segs[1]
     if isfinite(hi_p)
@@ -333,10 +342,10 @@ function _weighted_integral(dist, w, lo, hi)
         ghi = _boundary_density(dist_p, w_p, hi_p)
         return total + (hi - hi_p) * ghi - (lo - lo_p) * glo
     end
-    total = _kronrod_halfline(dist, w, lo_p, seg1[1], seg1[2], xk, wk)
+    total = _kronrod_halfline(dist, w, lo_p, unit, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
         seg = segs[idx]
-        total += _kronrod_halfline(dist, w, lo_p, seg[1], seg[2], xk, wk)
+        total += _kronrod_halfline(dist, w, lo_p, unit, seg[1], seg[2], xk, wk)
     end
     return total - (lo - lo_p) * glo
 end
@@ -344,7 +353,7 @@ end
 # `log(E[exp(rate * T)])` for a base with no closed-form mgf. The density is
 # scaled by its height at the peak, so it neither overflows nor vanishes.
 function _numeric_log_mgf(dist, rate::Real)
-    lo, hi = float(minimum(dist)), float(maximum(dist))
+    lo, hi = _finite_minimum(dist), float(maximum(dist))
     logscale = _log_peak(_primal_dist(dist), primal(rate))
     w = _TiltWeight(rate, logscale)
     return logscale + log(_weighted_integral(dist, w, lo, hi))
@@ -352,13 +361,23 @@ end
 
 # The height of the peak on primal values, marked inactive as the mesh is.
 function _log_peak(dist_p, rate)
-    isfinite(maximum(dist_p)) ||
-        _check_decay(dist_p, _TiltWeight(rate, zero(rate)))
-    return _tilt_height(dist_p, rate, _tilt_peak(dist_p, rate))
+    peak, _ = _tilt_bulk(dist_p, rate)
+    return _tilt_height(dist_p, rate, float(minimum(dist_p)), peak)
+end
+
+function _finite_minimum(dist)
+    lo = float(minimum(dist))
+    isfinite(primal(lo)) || throw(
+        ArgumentError(
+            "a numeric integral needs a base bounded below; " *
+                "$(nameof(typeof(dist))) has minimum $(primal(lo))"
+        )
+    )
+    return lo
 end
 
 function _numeric_tilt_cdf(d::Tilted, x::Real)
-    lo = float(minimum(d.dist))
+    lo = _finite_minimum(d.dist)
     w = _TiltWeight(d.rate, d.logmgf)
     return _weighted_integral(get_dist(d), w, lo, float(x))
 end
@@ -373,7 +392,7 @@ end
 
 # The mass and the cdf of a time-thinned law.
 function _numeric_timethin_mass(dist, prob::Function)
-    lo = float(minimum(dist))
+    lo = _finite_minimum(dist)
     hi = float(maximum(dist))
     return _weighted_integral(dist, prob, lo, hi)
 end
@@ -384,7 +403,7 @@ function _numeric_timethin_ccdf(d::TimeThinned, x::Real)
 end
 
 function _numeric_timethin_cdf(d::TimeThinned, x::Real)
-    lo = float(minimum(d.dist))
+    lo = _finite_minimum(d.dist)
     return _weighted_integral(get_dist(d), d.prob, lo, float(x))
 end
 
@@ -396,7 +415,7 @@ const _NumericMoments = Union{Tilted, TimeThinned, _ContinuousModified}
 
 function _moment(d, center, power)
     total = _weighted_integral(
-        d, _PowerWeight(center, power), float(minimum(d)), float(maximum(d))
+        d, _PowerWeight(center, power), _finite_minimum(d), float(maximum(d))
     )
     return total / occurrence_probability(d)
 end

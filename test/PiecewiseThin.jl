@@ -42,21 +42,23 @@ end
 
 @testitem "the piecewise thin has exact mass, cdf and ccdf" begin
     using ModifiedDistributions, Distributions
-    using ModifiedDistributions: TimeThinned, get_prob
+    using ModifiedDistributions: get_prob
+    using QuadGK: quadgk
 
     breaks = [1.0, 2.5]
     probs = [0.2, 0.9, 0.5]
 
-    # Against the numeric path with the same probability as a plain function.
+    # Against an integral that is split where the probability jumps.
     for base in (Exponential(2.0), LogNormal(0.5, 0.6), Gamma(2.0, 1.5))
         d = thin(base, breaks, probs)
         f = get_prob(d)
-        numeric = TimeThinned(base, t -> f(t))
-        numeric_mass = occurrence_probability(numeric)
-        @test occurrence_probability(d) ≈ numeric_mass atol = 1.0e-6
+        function integral(upper)
+            ends = [0.0; filter(<(upper), breaks); upper]
+            return first(quadgk(t -> f(t) * pdf(base, t), ends...))
+        end
+        @test occurrence_probability(d) ≈ integral(Inf) atol = 1.0e-9
         for x in (0.3, 1.0, 1.7, 2.5, 4.0)
-            @test cdf(d, x) ≈ cdf(numeric, x) atol = 1.0e-6
-            @test ccdf(d, x) ≈ ccdf(numeric, x) atol = 1.0e-6
+            @test cdf(d, x) ≈ integral(x) atol = 1.0e-9
             @test cdf(d, x) + ccdf(d, x) ≈ 1.0
         end
         @test cdf(d, Inf) ≈ occurrence_probability(d)

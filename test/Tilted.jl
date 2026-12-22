@@ -155,3 +155,41 @@ end
         r -> logpdf(tilt(Uniform(0.0, 1.0), r), 0.6), 0.0
     ) ≈ 0.1
 end
+
+@testitem "the normaliser of a strong tilt" begin
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: _numeric_log_mgf
+
+    # The gamma has a closed form to compare the numeric route with.
+    for shape in (0.7, 2.0, 30.0), rate in (-1.0e4, -50.0, -0.1, 0.5, 0.99)
+        base = Gamma(shape, 1.0)
+        exact = -shape * log1p(-rate)
+        @test _numeric_log_mgf(base, rate) ≈ exact rtol = 1.0e-7
+    end
+    # E[exp(r T)] of a Weibull with shape 2 is
+    # 1 + r sqrt(pi) exp(r^2 / 4) cdf(Normal(), r / sqrt(2)).
+    for rate in (-3.0, 0.5, 5.0, 40.0)
+        exact = rate < 30 ?
+            log1p(
+                rate * sqrt(pi) * exp(rate^2 / 4) *
+                cdf(Normal(), rate / sqrt(2))
+            ) : log(rate * sqrt(pi)) + rate^2 / 4
+        @test tilt(Weibull(2.0, 1.0), rate).logmgf ≈ exact rtol = 1.0e-10
+    end
+end
+
+@testitem "a tail heavier than exponential cannot be tilted upwards" begin
+    using ModifiedDistributions, Distributions
+
+    for base in (LogNormal(0.0, 0.02), LogNormal(1.5, 0.3), Pareto(3.0, 1.0))
+        for rate in (1.0e-3, 0.3, 40.0)
+            @test_throws "truncate" tilt(base, rate)
+        end
+    end
+    base = truncated(LogNormal(1.5, 0.3); upper = 60.0)
+    @test cdf(tilt(base, 0.05), 60.0) ≈ 1
+    # The slope of the log normaliser in the rate is the mean of the law.
+    h = 1.0e-4
+    slope = (tilt(base, 0.05 + h).logmgf - tilt(base, 0.05 - h).logmgf) / 2h
+    @test mean(tilt(base, 0.05)) ≈ slope rtol = 1.0e-6
+end
