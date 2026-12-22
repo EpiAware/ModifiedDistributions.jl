@@ -862,38 +862,21 @@ function _logccdf_quantile(d::Modified, lp::Real)
     return x
 end
 
-# Scan `[lo, hi]` for sign changes of `f`, bisecting each bracket down to a
-# knot. Shared by the identity closed form (`f` is the base hazard offset by a
-# clamp level `c = -β`) and the numeric path (`f` is the
-# unclamped modified hazard, clamp level 0): both locate the points where a
-# clamped rate switches between active and clamped. `f` may return a `Dual`
-# (an effect or base parameter differentiated), but the comparisons act on its
-# value component, so the returned knots carry no derivative — correct because
-# at a knot the integrand is exactly zero, so the moving boundary contributes
-# nothing to the derivative (envelope theorem).
-const _HAZARD_SCAN = 256
-
-function _scan_crossings(f, lo::Real, hi::Real; n::Int = _HAZARD_SCAN)
-    lo_p = float(primal(lo))
-    hi_p = float(primal(hi))
-    knots = typeof(lo_p + hi_p)[]
-    step = (hi_p - lo_p) / n
-    step > zero(step) || return knots
-    prev = primal(f(lo_p))
-    for i in 1:n
-        cur_u = i == n ? hi_p : lo_p + i * step
-        cur = primal(f(cur_u))
-        if (prev < 0) != (cur < 0)
-            a = i == 1 ? lo_p : lo_p + (i - 1) * step
-            b = cur_u
-            for _ in 1:60
-                mid = (a + b) / 2
-                same_sign = (primal(f(a)) < 0) == (primal(f(mid)) < 0)
-                same_sign ? (a = mid) : (b = mid)
-            end
-            push!(knots, (a + b) / 2)
+# The points between neighbours in `grid` where `f` changes sign, each bisected
+# down to a knot: where a clamped rate switches between active and clamped. `f`
+# acts on primal values, so a knot carries no derivative. That is correct,
+# because the integrand is zero there and moving the boundary adds nothing.
+function _scan_crossings(f, grid)
+    knots = float(eltype(grid))[]
+    for (left, right) in zip(grid, Iterators.drop(grid, 1))
+        below = f(left) < 0
+        below == (f(right) < 0) && continue
+        a, b = left, right
+        for _ in 1:60
+            mid = (a + b) / 2
+            (f(mid) < 0) == below ? (a = mid) : (b = mid)
         end
-        prev = cur
+        push!(knots, (a + b) / 2)
     end
     return knots
 end
@@ -929,10 +912,22 @@ end
 # The point below which a share `p` of the events that happen fall.
 _event_quantile(dist, p) = quantile(dist, p * occurrence_probability(dist))
 
+# The points in `[lo, hi]` where the hazard of `dist` crosses `c`, on primal
+# values. The scan runs over the nodes of a mesh that finds every peak of the
+# hazard, so a narrow one is not stepped over.
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
     dist_p = _primal_dist(dist)
     c_p = primal(c)
-    return _scan_crossings(u -> _base_hazard(dist_p, u) - c_p, lo, hi)
+    lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
+    lo_p < hi_p || return typeof(lo_p)[]
+    hazard(t) = _base_hazard(dist_p, t)
+    xk, wk, _ = cachedrule(typeof(lo_p), 7)
+    segs = _hazard_mesh(hazard, dist_p, [lo_p, hi_p], xk, wk)
+    grid = [lo_p; hi_p]
+    for (a, b) in segs, x in xk
+        append!(grid, ((a + b) / 2 .+ (x, -x) .* (b - a) ./ 2))
+    end
+    return _scan_crossings(t -> hazard(t) - c_p, sort!(grid))
 end
 
 # An upper limit for a clamp-knot scan, tied to the base's own scale (a deep
