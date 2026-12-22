@@ -71,19 +71,28 @@ _bracket_root(d, p::Real, tail::Symbol) = cdf_bracket_quantile(d, p; tail)
 # the bracketed root is returned unchanged.
 function _bracketed_quantile(d, p::Real)
     q = _bracket_root(d, p, :lower)
-    r = cdf(d, q) - p
-    f = pdf(d, q)
-    usable = isfinite(primal(r)) && isfinite(primal(f)) && primal(f) > 0
-    return q - (usable ? r / f : zero(r / one(f)))
+    residual(x) = cdf(d, x) - p
+    return _newton_step(residual, q, residual(q), pdf(d, q))
 end
 
 # The same step for an inverse log-survival: the slope of `logccdf` is the
 # negative hazard, `-exp(logpdf - logccdf)`.
 function _bracketed_invlogccdf(d, lp::Real)
     x = _bracket_root(d, lp, :logccdf)
-    r = logccdf(d, x) - lp
+    residual(x) = logccdf(d, x) - lp
     slope = -exp(logpdf(d, x) - logccdf(d, x))
-    usable = isfinite(primal(r)) && isfinite(primal(slope)) &&
-        primal(slope) < 0
+    return _newton_step(residual, x, residual(x), slope)
+end
+
+function _newton_step(residual, x, r, slope)
+    r_p, slope_p = primal(r), primal(slope)
+    step_p = r_p / slope_p
+    usable = isfinite(r_p) && isfinite(slope_p) && !iszero(slope_p) &&
+        isfinite(step_p)
+    # Between two separate peaks the slope is nearly zero, and a long step from
+    # rounding error can land far from the root.
+    if usable && abs(step_p) > 0.01 * abs(x)
+        usable = abs(primal(residual(x - step_p))) <= abs(r_p)
+    end
     return x - (usable ? r / slope : zero(r / one(slope)))
 end

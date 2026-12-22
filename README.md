@@ -10,22 +10,14 @@
 | [![cov ForwardDiff](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-reversediff) | [![cov ReverseDiff compiled](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-reversediff-compiled)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-reversediff-compiled) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/ModifiedDistributions.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/ModifiedDistributions.jl?flags%5B0%5D=ad-mooncake-forward) |
 <!-- badges:end -->
 
-Wrappers for [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) univariate distributions that each change one behaviour — rescaling, likelihood weighting, hazard modification, or a forward transform — while everything else keeps working, plus the generic `get_dist` unwrap protocol.
+Change one thing about a delay distribution, such as its scale, its hazard or the share of events that are seen, and keep using it as a distribution.
 
 ## Why ModifiedDistributions?
 
-A delay distribution in an infectious disease model is rarely used exactly as fitted.
-An intervention changes its hazard, a reporting lag shifts it in time, and the counts it is scored against arrive with weights or an ascertainment probability.
-Each of these is a small change to one distribution, but deriving it by hand each time scatters change-of-variables maths and ad hoc `n * logpdf(...)` terms through model code.
-
-ModifiedDistributions wraps each change as one small, composable piece that is still a complete distribution.
-
-- Every wrapper stays a complete distribution (sampling, quantiles, moments), so a modified delay works anywhere the distribution it wraps does.
-- Wrappers nest and unwrap cleanly, so a pipeline built from several small changes stays inspectable and reversible rather than collapsing into one opaque function.
-- Weighting a likelihood is a one-line wrapper instead of an ad hoc `n * logpdf(...)` term.
-- Hazard-scale changes, such as an intervention that shifts risk, have no Distributions.jl counterpart and are given here in closed form.
-- Thinning makes a law defective, so an ascertainment probability is part of the distribution rather than a factor applied afterwards.
-- The same wrappers apply across ComposedDistributions.jl chains and ConvolvedDistributions.jl distribution convolutions, so a delay modified once carries that change through the rest of the pipeline.
+- Shift or rescale a delay, for example to add a reporting lag.
+- Change its hazard, for example when an intervention halves the risk of admission.
+- Weight it by the number of people who share a value, or keep only the share of events that are seen.
+- Stack several changes on one delay, and get the original delay back.
 
 ## Getting started
 
@@ -62,7 +54,7 @@ Unwrapping recovers the baseline delay underneath every layer.
 
 ```julia
 using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline) == admission
+get_dist_recursive(pipeline)
 ```
 
 The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/) carries this same pipeline further: how modifiers work inside convolved delays and how modifiers apply across a composed chain.
@@ -75,12 +67,12 @@ Likewise `weight` replaces ad hoc `n * logpdf(d, x)` terms in model code with a 
 
 ## Related packages
 
-- [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) composes distributions into event-tree chains; a package extension here lets the modifier verbs apply across a chain's observed total, and hosts the leaf protocol that lets a modified leaf compose inside a chain.
-- [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/) sums independent delays, and is a dependency of this package, so modified distributions serve as convolution components directly (for count-series convolutions with ascertainment `gain = p` or cumulative counts `cumsum(Convolution(...)(x))`, use [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)).
-- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) turns a distribution into a backend-agnostic dynamical-systems representation.
-  Its package extension lowers modifiers that carry dynamics (an `affine` rescale or a `modify` hazard change on an `Exponential`) and refuses observation-only ones (a shift, a `weight`, or a forward transform) rather than approximating them.
-- [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/) builds primary-event and interval censoring on distributions, including ones already modified by this package.
-- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) fits these distributions to data.
+- [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/): when you want to join the delays between events, such as symptom onset, admission and death, into one model.
+- [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/): when you want the total of several delays, or the difference between two, without the steps in between.
+- [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/): when event times are only known to the day or to a range.
+- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/stable/): when you want to turn a delay into compartments for an ODE model.
+- [ComposableRecurrences.jl](https://composablerecurrences.epiaware.org/dev/): when you want to turn infections over time into expected admissions or deaths over time.
+- [DistributionsInference.jl](https://distributionsinference.epiaware.org/stable/): when you want to estimate the parameters of a model from data.
 
 ## Where to learn more
 
