@@ -15,10 +15,10 @@ using ModifiedDistributions
 import Distributions
 using Distributions: Binomial, DiscreteNonParametric, Exponential, Gamma,
     LogNormal, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf, logccdf,
-    logcdf, logpdf, pdf,
-    quantile # Loading ComposedDistributions activates the package's # ModifiedDistributionsComposedDistributionsExt extension,
-    whose collapse of a # `Sequential` chain to its observed convolved total is exercised below.,
-    mean, var
+    logcdf, logpdf, mean, pdf, quantile, var
+# Loading ComposedDistributions activates the package's
+# ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
+# `Sequential` chain to its observed convolved total is exercised below.
 using ComposedDistributions: compete, event, resolve, sequential,
     set_extra_leaf_params
 # ConvolvedDistributions is a dependency of ModifiedDistributions; its
