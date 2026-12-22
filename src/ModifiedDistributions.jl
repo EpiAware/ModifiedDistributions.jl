@@ -30,6 +30,7 @@ module ModifiedDistributions
 
 using Random: AbstractRNG, randexp
 using LogExpFunctions: logit, log1mexp, logaddexp
+using PrecompileTools: @compile_workload, @setup_workload
 using QuadGK: cachedrule
 # Docstring-template machinery used by src/docstrings.jl (imports are
 # centralised here per the kit's import-centralisation gate).
@@ -45,9 +46,9 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
-using Distributions: Distributions, Distribution, Gamma, Exponential, Normal,
-    VariateForm, Univariate, Multivariate, Continuous, Discrete,
-    ValueSupport, Product, product_distribution
+using Distributions: Distributions, Distribution, Gamma, Exponential,
+    LogNormal, Normal, VariateForm, Univariate, Multivariate, Continuous,
+    Discrete, ValueSupport, Product, product_distribution
 import EpiAwareADTools: primal, primal_distribution
 # The shared generics (`get_dist`, `occurrence_probability`) are owned by
 # ConvolvedDistributions; this package adds methods for its wrappers and
@@ -127,5 +128,7 @@ include("TestUtils.jl")
 
 # Public API - types that are part of the public interface but not exported.
 include("public.jl")
+
+include("precompile.jl")
 
 end # module ModifiedDistributions
