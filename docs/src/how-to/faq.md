@@ -11,7 +11,6 @@ using ModifiedDistributions, Distributions
 [affine(LogNormal(1.5, 0.5); scale = 2.0, shift = 1.0),
     weight(Normal(2.0, 1.0), 10.0),
     thin(Gamma(2.0, 1.0), 0.3),
-    cumulative(Gamma(2.0, 1.0)),
     modify(Weibull(1.5, 2.0), 0.5)]
 ```
 
@@ -43,7 +42,7 @@ This also keeps the gradient well defined.
 
 `thin(d, p)` makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times those of `d`, and its `logpdf` gains `log(p)`.
 A draw is `missing` with probability `1 - p`.
-The same factor scales a downstream count series, which is how a convolution layer uses it.
+A count series convolved with a thinned delay in ComposableRecurrences.jl is scaled by the same factor.
 If you want to score a record with a weight and leave the law unchanged, use `weight` instead.
 Read the factor with `thin_factors(d)`, or `get_factor(d)` for the outermost layer.
 `cumulative` is transparent to every distribution method.
@@ -67,9 +66,9 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 | Base | Effect | Link | Behaviour |
 |---|---|---|---|
 | Continuous | Scalar | `log` | Closed form: proportional hazards, survival raised to `exp(effect)`. |
-| Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A non-monotone base hazard can go sub-stochastic (defective) under a strong negative effect, and `quantile`/`rand` above the total mass then throw. |
+| Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A non-monotone base hazard can go sub-stochastic (defective) under a strong negative effect; `quantile` above the total mass then throws and `rand` returns `missing` for an event that never happens. |
 | Discrete | Per-bin vector | any (including `logit` or a custom `hazard_link`) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
-| Continuous | Callable `effect(t)` | any | Numeric: a time-varying hazard has no closed-form cumulative hazard, so it is integrated numerically, which needs a quadrature backend loaded (`using QuadGK`); without one, evaluating such a `Modified` throws an `ArgumentError` naming the backend. |
+| Continuous | Callable `effect(t)` | any | Numeric: a time-varying hazard has no closed-form cumulative hazard, so it is integrated numerically. |
 
 The epinowcast reference-by-report expected-count matrix layer stays upstream in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
 
@@ -109,7 +108,8 @@ Without `prob`, `logpdf` refuses rather than guess, and `cdf` and `quantile` are
 ## Does this work with composed distribution chains?
 
 Yes.
-Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) activates a package extension that lets the modifier verbs apply to a `Sequential` chain's one observed scalar (a `Parallel` has no single observed scalar, so the verbs are not defined for it).
+Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) activates a package extension that lets the modifier verbs apply to a chain.
+On a `Sequential` a verb modifies the total the chain observes, and on a `Parallel` it modifies each branch.
 See the [Modifiers across composed chains](@ref composed-chains) tutorial for why a chain has exactly one observed scalar and a worked example.
 
 ## How do I cite ModifiedDistributions?

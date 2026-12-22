@@ -208,7 +208,7 @@ end
 @testitem "Duck continuous leaf: QuadGK numeric Modified path" setup = [
     DuckDistFixtures,
 ] begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
     using LogExpFunctions: logit
 
     duck = _DuckUniform(1.0, 3.0)

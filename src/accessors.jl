@@ -357,7 +357,7 @@ observed.
 
 # Examples
 ```jldoctest
-using ModifiedDistributions, Distributions, QuadGK
+using ModifiedDistributions, Distributions
 
 d = thin(Exponential(2.0), t -> 0.5)
 ModifiedDistributions.get_prob(d)(3.0)

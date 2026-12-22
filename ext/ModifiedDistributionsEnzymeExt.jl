@@ -1,19 +1,15 @@
 # ModifiedDistributions × Enzyme
 #
-# Marks `_quadgk_plan` non-differentiable under Enzyme so adaptive quadrature
-# mesh planning (`_clamp_knots`, `quadgk_segbuf`, `cachedrule`) stays outside
-# AD while the pure-Julia Kronrod summation differentiates cleanly through any
-# active or `MixedDuplicated` integrand.
-#
-# Marks `_bracket_root` inactive too: a bracketed quantile is a constant, and
-# its derivative comes from the implicit-function Newton step that follows it,
-# so Enzyme must not differentiate the bracketing loop.
+# Marks inactive what is computed on primal values: the mesh of a numeric
+# integral, the height a tilted density is scaled by, and the root a quantile is
+# bracketed to. The arithmetic after each of them carries the derivative.
 module ModifiedDistributionsEnzymeExt
 
 using Enzyme: EnzymeRules
-using ModifiedDistributions: _quadgk_plan, _bracket_root
+using ModifiedDistributions: _quadgk_plan, _bracket_root, _log_peak
 
 EnzymeRules.inactive(::typeof(_quadgk_plan), args...) = nothing
 EnzymeRules.inactive(::typeof(_bracket_root), args...) = nothing
+EnzymeRules.inactive(::typeof(_log_peak), args...) = nothing
 
 end # module

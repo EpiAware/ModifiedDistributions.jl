@@ -58,7 +58,7 @@
     @test ModifiedDistributions.get_effect(dcall) === fx
 
     # General links on a CONTINUOUS base now construct too: they take the
-    # numeric cumulative-hazard path (evaluated by the QuadGK extension, #77b).
+    # numeric cumulative-hazard path.
     @test modify(base, 0.5; link = logit) isa ModifiedDistributions.Modified
     @test modify(base, 0.5; link = ModifiedDistributions.LogitLink) isa
         ModifiedDistributions.Modified
@@ -254,7 +254,6 @@ end
 
 @testitem "Modified callable effect evaluates via the numeric path (#77b)" begin
     using Distributions
-    using QuadGK
 
     base = LogNormal(1.5, 0.5)
     effect = t -> 0.1 * t
@@ -285,7 +284,7 @@ end
 
     # A callable effect on a continuous base is a time-varying hazard whose
     # cumulative-hazard integral has no closed form, so it takes the numeric
-    # path (evaluated by the QuadGK extension, #77b). Construction succeeds;
+    # path. Construction succeeds;
     # get_effect returns the callable; params drops it (a callable carries no
     # numeric parameters).
     for (link, g, ginv) in ((log, log, exp), (identity, identity, identity))
@@ -484,7 +483,6 @@ end
 
 @testitem "Modified effect surface: scalar vs callable vs vector" begin
     using Distributions
-    using QuadGK
 
     base = LogNormal(1.5, 0.5)
     disc = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
@@ -606,7 +604,6 @@ end
 @testitem "Modified occurrence_probability and is_defective: numeric \
 cumulative-hazard path" begin
     using Distributions
-    using QuadGK
 
     # A callable effect takes the numeric path (_NumericModified) rather than
     # the identity-link closed form, even for a constant callable, since the
@@ -875,7 +872,6 @@ end
 wrapped forms" begin
     using Distributions
     using LogExpFunctions: logit
-    using QuadGK
 
     bases = (Exponential(2.0), LogNormal(1.0, 0.5), Weibull(2.0, 3.0))
     for b in bases
@@ -945,7 +941,6 @@ end
 @testitem "Modified rand hazard inversion covers numeric and closed-form \
 tails" begin
     using Distributions
-    using QuadGK
     using Random
     using Statistics
 
@@ -1003,7 +998,6 @@ end
 base" begin
     using ModifiedDistributions
     using Distributions
-    using QuadGK
     using Random
 
     # A strongly negative log-link effect and a negative additive effect each
@@ -1196,4 +1190,78 @@ end
     for base in (Normal(0.0, 1.0), Weibull(2.0, 1.0))
         @test logpdf(modify(base, -1.0), 1.0e200) == -Inf
     end
+end
+
+@testitem "a hazard modification of a thinned law keeps the thinning" begin
+    using Distributions, Random
+
+    # Thinning a unit Exponential by 0.5 gives the survival `1 - F / 2`.
+    base = thin(Exponential(1.0), 0.5)
+    laws = (
+        "log link" => (modify(base, 1.0), 1 - 0.5^exp(1.0)),
+        "no additive effect" => (modify(base, 0.0; link = identity), 0.5),
+        "additive effect" => (modify(base, 0.2; link = identity), 1.0),
+        "callable effect" => (modify(base, t -> 0.0; link = log), 0.5),
+        "piecewise" => (
+            modify(
+                base,
+                piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0])
+            ), 1 - 0.5^2 / (1 - (1 - exp(-1.0)) / 2),
+        ),
+    )
+    for (name, (d, mass)) in laws
+        @testset "$name" begin
+            @test occurrence_probability(d) ≈ mass rtol = 1.0e-6
+            @test cdf(d, 200.0) ≈ mass rtol = 1.0e-6
+            xs = rand(Xoshiro(1), d, 4_000)
+            @test count(!ismissing, xs) / 4_000 ≈ mass atol = 0.03
+        end
+    end
+
+    # The clamp of a negative effect follows the thinned hazard, which falls
+    # below 0.2 once `exp(-t) / (1 + exp(-t)) < 0.2`, at `t = log(4)`.
+    clamped = modify(base, -0.2; link = identity)
+    knot = log(4.0)
+    @test cdf(clamped, 10.0) ≈ 1 - ccdf(base, knot) * exp(0.2 * knot) rtol =
+        1.0e-6
+
+    @test_throws "modify the law first and thin the result" modify(
+        thin(DiscreteNonParametric([0, 1], [0.5, 0.5]), 0.5), zeros(2)
+    )
+end
+
+@testitem "a discrete reporting hazard keeps its tail and small masses" begin
+    using Distributions
+
+    # The hazards worked out in high precision, where one bin's survival is the
+    # product of the earlier non-reporting probabilities.
+    n = 40
+    exact = setprecision(BigFloat, 400) do
+        p = [big(3.0)^k * exp(-big(3.0)) / factorial(big(k)) for k in 0:(n - 1)]
+        left = reverse(cumsum(reverse(p)))
+        hazards = exp(big(-2.0)) .* p ./ left
+        hazards[end] = 1
+        surv = cumprod([big(1.0); 1 .- hazards[1:(end - 1)]])
+        Float64.(surv .* hazards)
+    end
+    d = modify(Poisson(3.0), fill(-2.0, n))
+    @test pdf.(d, 0:(n - 1)) ≈ exact rtol = 1.0e-10
+    @test all(isapprox.(pdf.(d, 0:(n - 1)), exact; rtol = 1.0e-8))
+
+    # No effect on the logit scale returns the base, small masses included.
+    masses = [1.0e-20, 1.0e-15, 0.5, 0.5 - 1.0e-15]
+    base = DiscreteNonParametric([0, 1, 2, 3], masses)
+    same = modify(base, zeros(4); link = ModifiedDistributions.LogitLink)
+    @test all(isapprox.(pdf.(same, 0:3), masses; rtol = 1.0e-10))
+end
+
+@testitem "the quantile of a discrete modified law" begin
+    using Distributions
+
+    base = DiscreteNonParametric([0, 1, 4], [0.2, 0.3, 0.5])
+    d = modify(base, zeros(3))
+    for q in (0.0, 0.1, 0.2, 0.3, 0.9, 1.0)
+        @test quantile(d, q) == quantile(base, q)
+    end
+    @test_throws DomainError quantile(d, 1.1)
 end

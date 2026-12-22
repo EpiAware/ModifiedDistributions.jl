@@ -167,7 +167,8 @@ pdf(d::ConditionedOn, x::_Record) = exp(logpdf(d, x))
 function Base.rand(rng::AbstractRNG, d::ConditionedOn)
     for _ in 1:(d.max_tries)
         x = rand(rng, d.dist)
-        d.pred(x) && return x
+        # A comparison with an event that never happened is `missing`.
+        d.pred(x) === true && return x
     end
     throw(
         ErrorException(
@@ -198,5 +199,17 @@ ccdf(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :ccdf)
 logccdf(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :logccdf)
 quantile(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :quantile)
 invlogccdf(d::ConditionedOn, ::Real) = _no_conditional_cdf(d, :invlogccdf)
+
+# The moments need an integral over the event, which a general `pred` hides.
+function _no_conditional_moment(name)
+    throw(
+        ArgumentError(
+            "the $(name) of a conditioned law is not available for a general " *
+                "condition; estimate it from draws with `rand`"
+        )
+    )
+end
+mean(::ConditionedOn) = _no_conditional_moment("mean")
+var(::ConditionedOn) = _no_conditional_moment("variance")
 
 occurrence_probability(d::ConditionedOn) = one(eltype(d))

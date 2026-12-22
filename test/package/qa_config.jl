@@ -21,13 +21,14 @@ const QA_CONFIG = (
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
     aqua = (;),
 
-    # ExplicitImports `ignore`: symbols extensions legitimately import
-    # non-publicly. The QuadGK and SurvivalDistributions extensions import
+    # ExplicitImports `ignore`: internal names imported from another module.
+    # `cachedrule` gives the nodes and weights of a Kronrod rule without
+    # computing them on every call. The SurvivalDistributions extension imports
     # this package's internal `Modified` subtypes. The AD-safe hook family and
     # primal helpers the package extends are public exports of
     # EpiAwareADTools, so they need no ignore entry.
     ei_ignore = (
-        :_IdentityModified, :_LogModified, :_NumericModified,
+        :cachedrule, :_IdentityModified, :_LogModified, :_NumericModified,
     ),
 
     # Docstring `crossref_ignore`: upstream names docstrings link to via
@@ -56,11 +57,6 @@ const QA_CONFIG = (
             name = :ModifiedDistributionsComposedDistributionsExt,
             triggers = ("ComposedDistributions",),
             prefixes = ("ModifiedDistributions", "ComposedDistributions"),
-        ),
-        (;
-            name = :ModifiedDistributionsQuadGKExt,
-            triggers = ("QuadGK",),
-            prefixes = ("ModifiedDistributions", "QuadGK"),
         ),
         (;
             name = :ModifiedDistributionsSurvivalDistributionsExt,

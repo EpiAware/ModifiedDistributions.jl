@@ -96,4 +96,4 @@ compare(
 #
 # - A modifier on a chain changes its total delay.
 # - A modifier on a step changes that step, and the total follows.
-# - `parallel` branches have no single total, so the modifiers are not defined for them.
+# - A modifier on `parallel` branches changes each branch.

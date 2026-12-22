@@ -58,13 +58,15 @@ function delay_hazard(pmf::AbstractVector)
     n = length(pmf)
     T = eltype(pmf)
     h = zeros(T, n)
-    surv = one(T)             # survival: 1 - Σ_{d' < d} p_{d'}
-    @inbounds for d in 1:n
-        denom = surv
-        # A non-positive survival (numerically exhausted PMF) yields a
-        # saturated hazard of one rather than a divide-by-zero NaN.
-        h[d] = denom > 0 ? pmf[d] / denom : one(T)
-        surv -= pmf[d]
+    # The mass not yet reported, summed from the end because subtracting from
+    # one loses the tail to rounding. Mass beyond the grid counts too, unless it
+    # is only the rounding of a PMF that sums to one.
+    beyond = one(T) - sum(pmf)
+    surv = beyond > n * eps(primal(beyond)) ? beyond : zero(T)
+    @inbounds for d in n:-1:1
+        surv += pmf[d]
+        # No mass left gives a saturated hazard rather than `0 / 0`.
+        h[d] = surv > 0 ? pmf[d] / surv : one(T)
     end
     # Enforce the maximum-delay constraint h_D = 1: everything not yet reported
     # is reported in the final bin, so the reconstructed PMF sums to one.
@@ -119,7 +121,7 @@ function hazard_to_pmf(h::AbstractVector)
     surv = one(T)
     @inbounds for d in 1:n
         p[d] = surv * h[d]
-        surv -= p[d]
+        surv *= one(T) - h[d]
     end
     return p
 end
