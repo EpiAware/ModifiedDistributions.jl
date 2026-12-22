@@ -403,8 +403,18 @@ function _kronrod_error(f, a, b, xk, wk, wg)
     return total * s, abs(total - gauss) * s
 end
 
+# The rule for `_density`, written out because Enzyme cannot type a closure over
+# a convolution.
 function _kronrod_weighted(dist, w, a, b, xk, wk)
-    return _kronrod(t -> _density(dist, w, t), a, b, xk, wk)
+    s = convert(eltype(xk), 0.5) * (b - a)
+    mid = a + s
+    total = _density(dist, w, mid) * wk[end]
+    for i in 1:(length(wk) - 1)
+        dx = xk[i] * s
+        pair = _density(dist, w, mid + dx) + _density(dist, w, mid - dx)
+        total += pair * wk[i]
+    end
+    return total * s
 end
 
 # The integral of `w(t) * pdf(dist, t)` over `[lo, hi]`, with first-order
