@@ -1034,6 +1034,7 @@ Compute the log survival function on the additive-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_IdentityModified, x::Real)
+    x == Inf && return _logccdf_at_infinity(d)
     β = d.effect
     # Negative effect: the hazard can dip below zero, so the survival is the
     # exponential of the clamped cumulative hazard (which is zero at or below
@@ -1053,7 +1054,7 @@ Compute the log probability density on the additive-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_IdentityModified, x::Real)
-    insupport(d, x) || return oftype(float(x), -Inf)
+    insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     β = d.effect
     if β < zero(β)
         # Clamped hazard: the density is zero where h(x) + β <= 0, otherwise
@@ -1143,6 +1144,7 @@ Compute the log survival function on the numeric cumulative-hazard path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_NumericModified, x::Real)
+    x == Inf && return _logccdf_at_infinity(d)
     x <= minimum(d.dist) && return zero(float(typeof(x)))
     return _numeric_logccdf(d, x)
 end
@@ -1269,7 +1271,7 @@ proportional-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_PiecewiseModified, x::Real)
-    insupport(d, x) || return oftype(float(x), -Inf)
+    insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     effect = d.effect
     i = _piecewise_segment(effect.breaks, x)
     θ = effect.multipliers[i]
@@ -1893,6 +1895,9 @@ function occurrence_probability(d::_PiecewiseModified)
     cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
     return max(zero(cap), cdf(d, cap))
 end
+
+# The share of events that never happen: a hazard cannot be summed to infinity.
+_logccdf_at_infinity(d) = log(max(1 - occurrence_probability(d), 0))
 
 # The limiting cdf as x grows without bound: the total probability mass a
 # clamped modified law holds. It is exact at a finite upper support bound.

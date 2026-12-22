@@ -1284,3 +1284,23 @@ end
     @test sum(pdf.(logit, 0:4)) ≈ 1
     @test all(p -> 0 <= p <= 1, pdf.(logit, 0:4))
 end
+
+@testitem "a modified law at infinity" begin
+    using Distributions
+
+    g = Gamma(2.0, 1.0)
+    curve(t) = 0.3 * exp(-t)
+    effect = piecewise_effect(; breaks = [1.0], multipliers = [0.5, 2.0])
+    laws = (
+        modify(g, 0.3), modify(g, 0.2; link = identity),
+        modify(g, -0.2; link = identity), modify(g, 0.0; link = identity),
+        modify(LogNormal(1.5, 0.5), -0.4; link = identity),
+        modify(LogNormal(1.5, 0.5), t -> -0.4; link = identity),
+        modify(g, curve), modify(g, effect), gate(g, 0.0, 2.0),
+    )
+    for d in laws
+        @test cdf(d, Inf) ≈ occurrence_probability(d)
+        @test ccdf(d, Inf) ≈ 1 - occurrence_probability(d) atol = 1.0e-12
+        @test pdf(d, Inf) == 0
+    end
+end
