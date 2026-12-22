@@ -394,6 +394,7 @@ struct Modified{
             link::L
         ) where {D, E, L <: HazardLink}
         _check_base_dist(dist)
+        _check_unweighted(dist)
         S = _value_support(D)
         S === Continuous || S === Discrete || throw(
             ArgumentError(

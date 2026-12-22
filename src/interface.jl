@@ -84,6 +84,18 @@ function _check_base_dist(d)
     return nothing
 end
 
+# The verbs keep a weight on the outside (see `outer_weight.jl`), so only a
+# direct call of a constructor gets here.
+function _check_unweighted(d)
+    d isa Weighted && throw(
+        ArgumentError(
+            "a weighted distribution cannot go inside another modifier; " *
+                "modify the distribution first and weight the result"
+        )
+    )
+    return nothing
+end
+
 # The number type of a wrapped law: that of the law inside and of what the
 # wrapper adds. `Distributions.partype` is `Float64` by default, which cannot
 # hold the derivatives of either.

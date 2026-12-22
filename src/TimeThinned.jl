@@ -42,6 +42,7 @@ struct TimeThinned{D, F, M <: Real} <:
 
     function TimeThinned(dist::D, prob::F) where {D, F}
         _check_base_dist(dist)
+        _check_unweighted(dist)
         _value_support(D) === Continuous || throw(
             ArgumentError(
                 "a time-varying thin is defined for a continuous " *

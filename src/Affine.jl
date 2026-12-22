@@ -32,6 +32,7 @@ struct Affine{D, T <: Real, S <: ValueSupport} <:
 
     function Affine(dist::D, scale::T, shift::T) where {D, T <: Real}
         _check_base_dist(dist)
+        _check_unweighted(dist)
         scale > zero(scale) ||
             throw(ArgumentError("scale must be positive"))
         return new{D, T, _value_support(D)}(dist, scale, shift)

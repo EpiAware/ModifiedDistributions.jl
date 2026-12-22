@@ -90,7 +90,7 @@ end
     @test get_dist_recursive(wad) === base
     @test get_dist(wad) isa ModifiedDistributions.Affine
 
-    # thin{Weighted{LogNormal}}
+    # A weight moves to the outside of a thin.
     nested_w = thin(weight(base_ln, 1.5), 0.4)
     @test get_dist_recursive(nested_w) === base_ln
 
