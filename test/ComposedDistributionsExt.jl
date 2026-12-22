@@ -706,6 +706,16 @@ end
     test_leaf_protocol_completeness(cumulative; name = "cumulative")
 end
 
+@testitem "Modified extension: draws agree with the cdf and the moments" begin
+    using Distributions
+    using ComposedDistributions.TestUtils: test_sampling_consistency
+    using ModifiedDistributions: affine, weight
+
+    base = Gamma(2.0, 1.0)
+    test_sampling_consistency(affine(base; scale = 2.0, shift = 1.0))
+    test_sampling_consistency(weight(base, 2.0))
+end
+
 @testitem "Modified extension: a Modified leaf reports its effect parameters" begin
     using Distributions
     using ComposedDistributions
@@ -764,7 +774,7 @@ end
     ComposedParamRows,
 ] begin
     using ComposedDistributions: event
-    using Distributions, Random
+    using Distributions, QuadGK, Random
     using ComposedDistributions
     using ModifiedDistributions: affine
 
@@ -797,9 +807,11 @@ end
         [:alpha, :theta, :scale, :shift, :alpha, :theta, :recover, :die]
 
     # Compete: the racing-hazard marginal honours the affine through its own
-    # cdf; the moment is finite and the affine step peels in composed_to_table.
+    # ccdf, so the mean is the integral of the product of the survivals.
     cmp = compete(:recover => aff, :die => Gamma(3.0, 1.0))
-    @test isfinite(mean(cmp))
+    @test mean(cmp) ≈ quadgk(
+        t -> ccdf(aff, t) * ccdf(Gamma(3.0, 1.0), t), 0, 1, Inf
+    )[1] rtol = 1.0e-3
     @test param_rows(cmp).param ==
         [:alpha, :theta, :scale, :shift, :alpha, :theta]
 
