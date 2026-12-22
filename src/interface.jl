@@ -85,8 +85,8 @@ function _check_base_dist(d)
 end
 
 # The number type of a wrapped law: that of the law inside and of what the
-# wrapper adds. `Distributions.partype` is `Float64` by default, which cannot hold the
-# derivatives of either.
+# wrapper adds. `Distributions.partype` is `Float64` by default, which cannot
+# hold the derivatives of either.
 function Distributions.partype(d::AbstractModifiedDistribution)
     return promote_type(safe_partype(get_dist(d)), _own_partype(d))
 end
