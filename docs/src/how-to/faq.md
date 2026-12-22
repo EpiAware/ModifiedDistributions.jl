@@ -66,16 +66,14 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 | Base | Effect | Link | Behaviour |
 |---|---|---|---|
 | Continuous | Scalar | `log` | Closed form: proportional hazards, survival raised to `exp(effect)`. |
-| Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A non-monotone base hazard can go sub-stochastic (defective) under a strong negative effect; `quantile` above the total mass then throws and `rand` returns `missing` for an event that never happens. |
+| Continuous | Scalar, negative | `identity` | Closed form: hazard clamped to `max(h(t) + β, 0)`, survival reconstructed exactly from the base cumulative hazard between clamp knots (no quadrature). A strong negative effect can leave a chance that the event never happens: `quantile` above the total mass then throws, and `rand` returns `missing`. |
 | Discrete | Per-bin vector | any (including `logit` or a custom `hazard_link`) | Closed form: reshapes each delay bin's reporting hazard on the link scale, reconstructing the PMF exactly — the epinowcast discrete-time reporting hazard. |
 | Continuous | Callable `effect(t)` | any | Numeric: a time-varying hazard has no closed-form cumulative hazard, so it is integrated numerically. |
-
-The epinowcast reference-by-report expected-count matrix layer stays upstream in [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
 
 ## Which parts of a modified distribution can I fit?
 
 Inside a composed tree, a modifier's own parameters are parameters of the leaf.
-`uncertain` takes a prior on each, and `update`, `composed_to_table` and the fitting codec carry them with the delay's own.
+`uncertain` takes a prior on each, and `update`, `composed_to_table` include them with the delay's own.
 An `affine` layer gives `scale` and `shift`, `thin` gives `thin`, `tilt` gives `rate`, and a scalar `modify` effect gives `effect`.
 A per-bin effect gives `effect_1`, `effect_2` and so on, and a piecewise effect gives `breaks_1`, … and each non-zero `multiplier_i`.
 A thin by breaks and probabilities, `thin(d, breaks, probabilities)`, gives `thin_breaks_i` and `thin_prob_i`.
@@ -86,7 +84,7 @@ uncertain(thin(Gamma(2.0, 1.0), 0.6); thin = Beta(2.0, 3.0))
 ```
 
 Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else.
-The zero multipliers of a `gate` are structure, so a gate's parameters are its window and its open multiplier.
+The zero multipliers of a `gate` are fixed, so a gate's parameters are its window and its open multiplier.
 A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it.
 Use a piecewise or scalar effect for a quantity you want to fit.
 
@@ -103,7 +101,8 @@ The predicate `pred` receives exactly what `rand(d)` returns, so a composed law 
 
 The density needs the probability of the event.
 Give `prob` as a number, or as a function of the base law so that it moves with fitted parameters, for example `prob = b -> ccdf(b, 1.0)`.
-Without `prob`, `logpdf` refuses rather than guess, and `cdf` and `quantile` are not available.
+Without `prob`, `logpdf` throws an error.
+`cdf` and `quantile` are not available.
 
 ## Does this work with composed distribution chains?
 
@@ -114,4 +113,4 @@ See the [Modifiers across composed chains](@ref composed-chains) tutorial for wh
 
 ## How do I cite ModifiedDistributions?
 
-See the citation section of the [README](https://github.com/EpiAware/ModifiedDistributions.jl#supporting-and-citing).
+See the citation section of the [README](https://github.com/EpiAware/ModifiedDistributions.jl#how-to-cite).

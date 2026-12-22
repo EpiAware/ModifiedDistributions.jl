@@ -4,8 +4,7 @@
 # Literate.jl tutorial pipeline and the README/index link rewrites, and lists
 # the linkcheck URLs to ignore. The defaults below build a site with no
 # tutorials, so a fresh package needs no edits here; fill these in as the docs
-# grow. CensoredDistributions.jl's `docs/make.jl` is a worked example of the
-# values these consts take.
+# grow.
 
 # Tutorial source `.jl` files (Literate scripts) under `TUTORIALS_SUBDIR`.
 #

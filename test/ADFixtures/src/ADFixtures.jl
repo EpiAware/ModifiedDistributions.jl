@@ -831,9 +831,6 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (Constant(disc_base), Constant(2.0))
     )
 
-    # Gradient checks that previously lived as hand-rolled ForwardDiff
-    # testsets, now checked against the ForwardDiff reference on every backend.
-
     # Negative additive effect: the clamped closed form, at each base's own
     # 90th-percentile point (a fixed `x` can fall in a clamped-to-zero band).
     x90_w = quantile(Weibull(2.0, 3.0), 0.9)

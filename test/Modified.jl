@@ -44,20 +44,19 @@
     # type (here a tuple) is rejected clearly at construction.
     @test_throws "got effect::Tuple{Float64, Float64}" modify(base, (0.1, 0.2))
 
-    # Negative additive (identity link) effects are now accepted: the clamped
-    # closed-form additive-hazard path handles them in core (no quadrature).
+    # Negative additive (identity link) effects take the clamped closed form.
     dneg = modify(base, -0.1; link = identity)
     @test dneg isa ModifiedDistributions.Modified
     @test ModifiedDistributions.get_effect(dneg) == -0.1
 
     # A callable effect on a continuous base constructs (its evaluation is the
-    # numeric quadrature path, #77b); get_effect returns the callable.
+    # numeric quadrature path); get_effect returns the callable.
     fx = t -> 0.1 * t
     dcall = modify(base, fx)
     @test dcall isa ModifiedDistributions.Modified
     @test ModifiedDistributions.get_effect(dcall) === fx
 
-    # General links on a CONTINUOUS base now construct too: they take the
+    # General links on a continuous base take the
     # numeric cumulative-hazard path.
     @test modify(base, 0.5; link = logit) isa ModifiedDistributions.Modified
     @test modify(base, 0.5; link = ModifiedDistributions.LogitLink) isa
@@ -252,7 +251,7 @@ end
     end
 end
 
-@testitem "Modified callable effect evaluates via the numeric path (#77b)" begin
+@testitem "Modified callable effect evaluates via the numeric path" begin
     using Distributions
 
     base = LogNormal(1.5, 0.5)
@@ -354,11 +353,9 @@ end
 active clamp band" begin
     using Distributions
 
-    # The clamp-knot scan used to run over [m, x], so a far-out x coarsened its
-    # step past the (bounded) band where the hazard clears the clamp level,
-    # the scan found no crossings, the cumulative hazard came back as zero and
-    # cdf collapsed. The scan is now capped at a deep base quantile
-    # independent of x, so the active band is always resolved.
+    # The clamp-knot scan stops at a deep base quantile, so a far-out x does not
+    # make its step too coarse to find the band where the hazard clears the
+    # clamp level.
     d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
     c500 = cdf(d, 500.0)
     @test c500 ≈ 0.042346 atol = 1.0e-5
@@ -499,7 +496,7 @@ end
     @test logccdf(did, 2.0) ≈ logccdf(base, 2.0) - 0.3 * 2.0
 
     # A constant callable effect still takes the numeric quadrature path
-    # (#77b), but β(t) = 0.5 for all t is the same proportional-hazards model
+    # but β(t) = 0.5 for all t is the same proportional-hazards model
     # as the scalar effect 0.5, so the two must agree.
     dcall = modify(base, t -> 0.5; link = log)
     @test dcall isa UnivariateDistribution{Continuous}
@@ -1083,20 +1080,6 @@ end
     # A proper law never returns missing and keeps a plain Float64 batch.
     proper = modify(base, 0.4; link = identity)
     @test rand(MersenneTwister(3), proper, 100) isa Vector{Float64}
-end
-
-@testitem "Thin-factor peeling through nested wrappers" begin
-    using ModifiedDistributions, Distributions
-    using ModifiedDistributions: _thin_factor
-
-    g = Gamma(2.0, 1.0)
-    @test _thin_factor(g) == 1.0
-    @test _thin_factor(thin(g, 0.3)) == 0.3
-    @test _thin_factor(affine(thin(g, 0.3); scale = 2.0)) == 0.3
-    @test _thin_factor(modify(thin(g, 0.5), 0.2)) == 0.5
-    @test _thin_factor(weight(modify(thin(g, 0.5), 0.2), 2.0)) == 0.5
-    @test _thin_factor(thin(affine(thin(g, 0.5); scale = 2.0), 0.4)) ≈ 0.2
-    @test (@inferred _thin_factor(thin(g, 0.3))) isa Float64
 end
 
 @testitem "Piecewise hazard: gate sampling returns missing for \

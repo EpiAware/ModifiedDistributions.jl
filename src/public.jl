@@ -2,24 +2,18 @@
 #
 # Policy: the constructor verbs (`affine`, `weight`, `thin`/`cumulative`,
 # `series_transform`, `modify`) are exported; the wrapper types and link
-# machinery below are public but not exported. This follows
-# CensoredDistributions.jl's sparse-surface precedent: the types are needed
-# for dispatch and documentation, not for construction, so they stay off the
-# export list.
+# machinery below are public but not exported: they are needed for dispatch and
+# documentation, not for construction.
 
-# The abstract modifier supertype (public but not exported): the dispatch
-# surface downstream packages subtype and key methods off, matching the
-# CensoredDistributions abstract hierarchy so a later move of its modifier
-# leaves here stays mechanical. CD's `TimeChange` and `Shared` leaves stay
-# upstream.
+# The abstract modifier supertype, which downstream packages subtype and
+# dispatch on.
 public AbstractModifiedDistribution
 
 # The wrapper types, public so downstream code can dispatch on them
 # (e.g. `get_dist(d::ModifiedDistributions.Affine)` extensions).
 public Affine
 public Weighted
-# `combine_weights` merges constructor and observation weights; part of the
-# weighting API CensoredDistributions' tests call.
+# `combine_weights` merges constructor and observation weights.
 public combine_weights
 public Transformed
 # The thin factors of a wrapped distribution, outermost first.

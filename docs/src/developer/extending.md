@@ -1,7 +1,7 @@
 # [Writing a new modifier](@id extending)
 
 A modifier is a wrapper type around exactly one univariate distribution that changes one behaviour and delegates the rest.
-This page describes the pattern the built-in modifiers follow, using them as worked examples.
+The built-in modifiers all follow the pattern below.
 
 ## The shape of a modifier
 
@@ -13,7 +13,7 @@ This page describes the pattern the built-in modifiers follow, using them as wor
 3. **A `get_dist` method** exposing the inner distribution, one line:
 
    ```julia
-   import ModifiedDistributions: get_dist  # the EpiAwareADTools generic, re-exported here
+   import ModifiedDistributions: get_dist  # owned by ConvolvedDistributions, re-exported here
    get_dist(d::MyWrapper) = d.dist
    ```
 

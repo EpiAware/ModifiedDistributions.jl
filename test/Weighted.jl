@@ -663,11 +663,8 @@ end
 @testitem "batch sampling uses the base sampler" begin
     using Distributions, Random
 
-    # Gamma and Poisson have dedicated sampler objects; re-wrapping them in
-    # Weighted crashed batch rand (pre-release review finding). Delegation
-    # means the SAME draws the base distributions would produce from an
-    # identically-seeded rng consuming in the same order, not merely
-    # plausible values from the right family.
+    # Gamma and Poisson have their own sampler objects. Batch draws delegate to
+    # the base, so they are the same draws the base gives from the same rng.
     rng = MersenneTwister(7)
     draws_gamma = rand(rng, weight(Gamma(2.0, 3.0), 3.0), 4)
     draws_pois = rand(rng, weight(Poisson(4.0), 2.0), 4)

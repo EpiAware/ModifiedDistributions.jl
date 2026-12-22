@@ -1,7 +1,5 @@
 # [Developer FAQ](@id developer-faq)
 
-This page answers common questions for developers and contributors to ModifiedDistributions.jl.
-
 ## Development environment
 
 ### Q: My code changes aren't reflecting when developing
@@ -19,12 +17,12 @@ Better yet, add Revise to your `startup.jl` file as described in the [Julia setu
 
 ### Q: I get "Package not found" errors during development
 
-**A:** Ensure you are in the correct environment, and add the local package in dev mode:
+**A:** Ensure you are in the correct environment, and install its dependencies:
 
 ```julia
 using Pkg
 Pkg.activate(".")
-Pkg.develop(PackageSpec(path = "."))  # Add local package in dev mode
+Pkg.instantiate()
 ```
 
 ## Testing
@@ -79,7 +77,7 @@ When you add a modifier, also register a gradient scenario in `test/ADFixtures/s
 **A:** They live in their own environment under `test/ad/` and are excluded from the main suite:
 
 ```bash
-task test-ad                             # all six backends
+task test-ad                             # all backends
 task test-ad-backend TAG=enzyme_reverse  # a single backend
 ```
 
@@ -122,7 +120,7 @@ end
 
 Reach for `@doc """` only when the docstring also carries LaTeX math.
 **Never use `@doc raw"` with DocStringExtensions macros**, as it prevents macro expansion.
-Note that the `DocStringExtensions` import lives in the module file, not in `docstrings.jl`, to satisfy the kit's import-centralisation gate.
+Note that the `DocStringExtensions` import lives in the module file, not in `docstrings.jl`.
 
 ## Code quality
 
@@ -147,7 +145,7 @@ The formatter runs from the isolated `test/formatter` environment, which pins `R
 
 ### Q: How do I check for type stability?
 
-**A:** JET runs from its own isolated environment (its JuliaSyntax pin would otherwise clash with the main test deps), pinned to the `0.11` series:
+**A:** JET runs from its own isolated environment, pinned to the `0.11` series:
 
 ```bash
 task test-jet
@@ -211,7 +209,7 @@ To add a modifier, follow [Writing a new modifier](@ref extending).
 ### Q: I'm getting precompilation errors
 
 **A:**
-- Clear the compiled cache: `julia -e 'using Pkg; Pkg.precompile()'`
+- Precompile again: `julia -e 'using Pkg; Pkg.precompile()'`
 - Reset an environment: remove its `Manifest.toml` and run `] instantiate`
 - Check for version conflicts: `] resolve`
 

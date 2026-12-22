@@ -64,11 +64,8 @@ Create a weighted distribution where the log-probability is scaled by `w`.
 
 A `Weighted` distribution will contribute `w * logpdf(dist, x)` to the
 log-probability when evaluating `logpdf(weighted_dist, x)`.
-Unlike an ad hoc `w * logpdf(dist, x)` term in model code, the result is
-still a real distribution whose sampling delegates to `dist`, so a
-Turing.jl model (or any PPL built on Distributions.jl) that uses it stays a
-complete generative model with working prior and posterior-predictive
-simulation.
+The result is a distribution that samples as `dist` does, so a model that uses
+it can still simulate.
 
 # Examples
 ```jldoctest
@@ -308,22 +305,15 @@ _obs_weight(w::AbstractVector, i) = w[i]
 # The base logpdfs from one vectorised `logpdf(dist, values)` call, or
 # `nothing` to score each component in turn. The batched call is taken only
 # when every component wraps the same distribution and that distribution
-# provides a specialised batched `logpdf` (`_has_batched_logpdf`). Both
+# provides a specialised batched `logpdf` (`_has_batched_method`). Both
 # conditions are on the data (the wrapped distribution's type and object
 # identity), never on a sampled parameter value, so the branch is AD-safe.
 function _batched_base_logpdfs(components, values)
     shared = _shared_weighted_dist(components)
-    (shared === nothing || !_has_batched_logpdf(shared)) && return nothing
+    shared === nothing && return nothing
+    _has_batched_method(logpdf, shared) || return nothing
     return logpdf(shared, collect(values))
 end
-
-# Whether a distribution provides a specialised batched
-# `logpdf(d, ::AbstractVector{<:Real})` worth a single vectorised call. No plain
-# distribution does; a downstream package may add a method for a type that
-# caches shared work across a batch of observations. Also feeds the modifier
-# leaves' batched observation methods through `_has_batched_method` /
-# `_batched_eval` (see interface.jl).
-_has_batched_logpdf(d) = _has_batched_method(logpdf, d)
 
 # The single underlying distribution shared by every `Weighted` component, or
 # `nothing` when they are not all the same object. Identity (`===`) keeps the

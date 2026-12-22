@@ -18,8 +18,6 @@ hazard(d, 1.0), cumhazard(d, 1.0)
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsSurvivalDistributionsExt)]
 ```

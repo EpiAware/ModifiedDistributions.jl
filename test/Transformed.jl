@@ -9,9 +9,8 @@
     @test d.op.factor == 0.3
     @test get_dist(d) === base_dist()
 
-    # thin probability must be in [0, 1]. The message identifies the
-    # branch, so a constructor throwing ArgumentError for an unrelated
-    # reason would no longer pass silently.
+    # thin probability must be in [0, 1]. The message shows
+    # which check threw.
     @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
         Normal(0.0, 1.0), -0.1
     )
@@ -279,8 +278,8 @@ end
     @test value_support(typeof(cumulative(Gamma(2.0, 1.0)))) === Continuous
     @test value_support(typeof(cumulative(Poisson(3.0)))) === Discrete
 
-    # Nesting preserves the inner support: a Modified (continuous-only) now
-    # accepts a thinned continuous base, which support erasure used to reject.
+    # Nesting preserves the inner support: a Modified (continuous-only)
+    # accepts a thinned continuous base.
     nested = modify(thin(base_dist(), 0.3), 0.5)
     @test nested isa ModifiedDistributions.Modified
     @test value_support(typeof(nested)) === Continuous
@@ -335,7 +334,7 @@ end
 
 @testitem "thin_factors lists every thin layer, outermost first" begin
     using ModifiedDistributions, Distributions
-    using ModifiedDistributions: thin_factors, _thin_factor
+    using ModifiedDistributions: thin_factors
 
     g = Gamma(2.0, 1.0)
     @test thin_factors(g) == ()
@@ -347,8 +346,6 @@ end
         weight(thin(modify(thin(g, 0.2), 0.3), 0.5), 2.0); scale = 2.0
     )
     @test thin_factors(wrapped) == (0.5, 0.2)
-    @test _thin_factor(wrapped) ≈ 0.1
-    @test _thin_factor(g) === 1.0
 
     # The empty and single-layer cases infer concretely.
     @test @inferred(thin_factors(thin(thin(g, 0.4), 0.7))) == (0.7, 0.4)
