@@ -913,21 +913,51 @@ end
 _event_quantile(dist, p) = quantile(dist, p * occurrence_probability(dist))
 
 # The points in `[lo, hi]` where the hazard of `dist` crosses `c`, on primal
-# values. The scan runs over the nodes of a mesh that finds every peak of the
-# hazard, so a narrow one is not stepped over.
+# values.
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
     dist_p = _primal_dist(dist)
     c_p = primal(c)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
-    lo_p < hi_p || return typeof(lo_p)[]
-    hazard(t) = _base_hazard(dist_p, t)
-    xk, wk, wg = cachedrule(typeof(lo_p), 7)
-    segs = _hazard_mesh(hazard, dist_p, [lo_p, hi_p], xk, wk, wg)
-    grid = [lo_p; hi_p]
-    for (a, b) in segs, x in xk
+    return _mesh_crossings(
+        t -> _base_hazard(dist_p, t) - c_p, dist_p, lo_p, hi_p
+    )
+end
+
+# The points in `[lo, hi]` where `f`, a function of the hazard of `base`,
+# changes sign. The scan runs over the nodes of a mesh that finds every peak of
+# the hazard, so a narrow one is not stepped over.
+function _mesh_crossings(f, base, lo::T, hi::T) where {T}
+    lo < hi || return T[]
+    xk, wk, wg = cachedrule(T, 7)
+    grid = [lo; hi]
+    for (a, b) in _hazard_mesh(f, base, [lo, hi], xk, wk, wg), x in xk
         append!(grid, ((a + b) / 2 .+ (x, -x) .* (b - a) ./ 2))
     end
-    return _scan_crossings(t -> hazard(t) - c_p, sort!(grid))
+    unique!(sort!(grid))
+    # Two crossings between neighbouring nodes show only as a turn towards zero.
+    values = f.(grid)
+    turns = T[]
+    for i in 2:(length(grid) - 1)
+        before, here, after = values[i - 1], values[i], values[i + 1]
+        (before < 0) == (here < 0) == (after < 0) || continue
+        abs(here) < min(abs(before), abs(after)) || continue
+        push!(turns, _nearest_zero(f, grid[i - 1], grid[i + 1]))
+    end
+    return _scan_crossings(f, sort!(append!(grid, turns)))
+end
+
+# The point where `f` comes closest to zero between `a` and `b`, or the first
+# one found past zero.
+function _nearest_zero(f, a, b)
+    below = f(a) < 0
+    height(t) = below ? -f(t) : f(t)
+    for _ in 1:40
+        left, right = (2a + b) / 3, (a + 2b) / 3
+        height(left) < 0 && return left
+        height(right) < 0 && return right
+        height(left) < height(right) ? (b = right) : (a = left)
+    end
+    return (a + b) / 2
 end
 
 # An upper limit for a clamp-knot scan, tied to the base's own scale (a deep

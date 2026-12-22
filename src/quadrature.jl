@@ -7,27 +7,22 @@
 # rule over that mesh is then summed in plain Julia, which every AD backend
 # differentiates.
 
-# Locate the clamp knots in `(lo, hi)`: the points where the unclamped modified
-# hazard crosses zero, so the clamped integrand switches between active and
-# clamped. A bare adaptive rule can sample only clamped points, estimate the
-# error as zero and return zero for a mostly clamped interval, so the mesh
-# starts from these. An unbounded range has none to find.
-function _clamp_knots(d::Modified, lo::Real, hi::Real)
-    lo_p = float(primal(lo))
-    hi_p = float(primal(hi))
-    (isfinite(lo_p) && isfinite(hi_p)) || return typeof(lo_p + hi_p)[]
-    d_p = _primal_dist(d)
-    lo_p < hi_p || return typeof(lo_p + hi_p)[]
-    return _scan_crossings(
-        u -> primal(_raw_mod_hazard(d_p, u)), range(lo_p, hi_p; length = 257)
+# The clamp knots in `(lo, hi)`: the points where the unclamped modified hazard
+# crosses zero, so the clamped integrand switches between active and clamped.
+# A rule can sample only clamped points and take the integral as zero, so the
+# mesh starts from these. An unbounded range has none to find.
+function _clamp_knots(d_p::Modified, lo::T, hi::T) where {T}
+    isfinite(hi) || return T[]
+    return _mesh_crossings(
+        u -> primal(_raw_mod_hazard(d_p, u)), get_dist(d_p), lo, hi
     )
 end
 
 # The inverse of the log link is never negative, so nothing is clamped.
 function _clamp_knots(
-        ::Modified{<:Any, <:Any, typeof(LogLink)}, lo::Real, hi::Real
-    )
-    return typeof(float(primal(lo)) + float(primal(hi)))[]
+        ::Modified{<:Any, <:Any, typeof(LogLink)}, ::T, ::T
+    ) where {T}
+    return T[]
 end
 
 # The rule for the modified hazard on one segment.
@@ -59,7 +54,7 @@ end
 function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
     d_p = _primal_dist(d)
     base = get_dist(d_p)
-    knots = _clamp_knots(d_p, m_p, min(xf_p, _scan_upper(base)))
+    knots = _clamp_knots(d_p, m_p, T(min(xf_p, _scan_upper(base))))
     ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
     xk, wk, wg = cachedrule(T, 7)
     segs = _hazard_mesh(u -> _mod_hazard(d_p, u), base, ends, xk, wk, wg)

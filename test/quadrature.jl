@@ -410,3 +410,19 @@ end
         @test 8 < invlogccdf(d, log1p(-p)) < 400
     end
 end
+
+@testitem "a clamped hazard finds a dip between the nodes of a rule" begin
+    using Distributions
+
+    # The hazard dips below the clamp for about 1% of the way to `x`.
+    medians = [74.337175, 263.597288, 524.710289]
+    weights = [0.280093817, 0.433322805, 0.286583378]
+    base = MixtureModel(LogNormal.(log.(medians), 0.05), weights)
+    effect, x = -0.0272821824, 574.506022
+    ts = exp.(range(log(50.0), log(x); length = 200_001))
+    rates = max.(pdf.(base, ts) ./ ccdf.(base, ts) .+ effect, 0.0)
+    H = sum((rates[1:(end - 1)] .+ rates[2:end]) .* diff(ts)) / 2
+    @test logccdf(modify(base, effect; link = identity), x) ≈ -H rtol = 1.0e-6
+    @test logccdf(modify(base, t -> effect; link = identity), x) ≈ -H rtol =
+        1.0e-6
+end
