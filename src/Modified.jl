@@ -1,12 +1,9 @@
-# The logit link pair for `LogitLink`. `_logit` clamps its argument away from
-# the open-interval endpoints so a hazard that has saturated to exactly 0 or 1
-# (e.g. a numerically exhausted survival bin on the discrete reporting-hazard
-# path) maps to a large finite logit rather than ±Inf, keeping the downstream
+# The logit link pair for `LogitLink`. A hazard that has saturated to exactly 0
+# or 1 maps to a large finite logit rather than an infinite one, which keeps the
 # `+ effect` and its gradient finite.
 function _logit(p::Real)
-    T = float(typeof(p))
-    e = T(1.0e-12)
-    return logit(clamp(p, e, one(T) - e))
+    T = float(typeof(primal(p)))
+    return logit(clamp(p, floatmin(T), prevfloat(one(T))))
 end
 _logistic(x::Real) = inv(one(x) + exp(-x))
 
@@ -1623,6 +1620,26 @@ path.
 See also: [`ccdf`](@ref)
 "
 logccdf(d::_DiscreteModified, x::Real) = log(ccdf(d, x))
+
+@doc "
+
+Compute the quantile on the discrete per-bin reporting-hazard path: the first
+support point the cdf reaches `q` at.
+
+See also: [`cdf`](@ref)
+"
+function quantile(d::_DiscreteModified, q::Real)
+    zero(q) <= q <= one(q) ||
+        throw(DomainError(q, "quantile requires q in [0, 1]"))
+    p = _modified_pmf(d)
+    grid, _ = _discrete_grid(d)
+    acc = zero(eltype(p))
+    for b in eachindex(p)
+        acc += p[b]
+        acc >= q && return grid[b]
+    end
+    return last(grid)
+end
 
 @doc "
 

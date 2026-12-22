@@ -268,12 +268,26 @@ _weighted_components(d::Distributions.ProductDistribution) = d.dists
 # container with the active component laws.
 function _logpdf_product(d::_WeightedProduct, values, obs_weights)
     components = _weighted_components(d)
+    _check_observed(length(components), values, obs_weights)
     lps = _batched_base_logpdfs(components, values)
     acc = _weighted_term(components, values, lps, obs_weights, 1)
     for i in 2:length(components)
         acc += _weighted_term(components, values, lps, obs_weights, i)
     end
     return acc
+end
+
+# One value per component, and one weight per value unless none is observed.
+function _check_observed(n, values, weights)
+    length(values) == n && (ismissing(weights) || length(weights) == n) ||
+        throw(
+        DimensionMismatch(
+            "expected $n value(s), each with a weight; got " *
+                "$(length(values)) value(s) and " *
+                "$(ismissing(weights) ? "no" : length(weights)) weight(s)"
+        )
+    )
+    return nothing
 end
 
 function _weighted_term(components, values, lps, obs_weights, i)
@@ -379,7 +393,7 @@ observations.
 See also: [`logpdf`](@ref)
 "
 function loglikelihood(d::Weighted, obs::NamedTuple{(:values, :weights)})
-    # For single distribution with multiple observations, sum logpdf results.
+    _check_observed(length(obs.values), obs.values, obs.weights)
     return sum(
         logpdf(d, (value = v, weight = w))
             for (v, w) in zip(obs.values, obs.weights)

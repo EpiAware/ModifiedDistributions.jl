@@ -1229,3 +1229,39 @@ end
         thin(DiscreteNonParametric([0, 1], [0.5, 0.5]), 0.5), zeros(2)
     )
 end
+
+@testitem "a discrete reporting hazard keeps its tail and small masses" begin
+    using Distributions
+
+    # The hazards worked out in high precision, where one bin's survival is the
+    # product of the earlier non-reporting probabilities.
+    n = 40
+    exact = setprecision(BigFloat, 400) do
+        p = [big(3.0)^k * exp(-big(3.0)) / factorial(big(k)) for k in 0:(n - 1)]
+        left = reverse(cumsum(reverse(p)))
+        hazards = exp(big(-2.0)) .* p ./ left
+        hazards[end] = 1
+        surv = cumprod([big(1.0); 1 .- hazards[1:(end - 1)]])
+        Float64.(surv .* hazards)
+    end
+    d = modify(Poisson(3.0), fill(-2.0, n))
+    @test pdf.(d, 0:(n - 1)) ≈ exact rtol = 1.0e-10
+    @test all(isapprox.(pdf.(d, 0:(n - 1)), exact; rtol = 1.0e-8))
+
+    # No effect on the logit scale returns the base, small masses included.
+    masses = [1.0e-20, 1.0e-15, 0.5, 0.5 - 1.0e-15]
+    base = DiscreteNonParametric([0, 1, 2, 3], masses)
+    same = modify(base, zeros(4); link = ModifiedDistributions.LogitLink)
+    @test all(isapprox.(pdf.(same, 0:3), masses; rtol = 1.0e-10))
+end
+
+@testitem "the quantile of a discrete modified law" begin
+    using Distributions
+
+    base = DiscreteNonParametric([0, 1, 4], [0.2, 0.3, 0.5])
+    d = modify(base, zeros(3))
+    for q in (0.0, 0.1, 0.2, 0.3, 0.9, 1.0)
+        @test quantile(d, q) == quantile(base, q)
+    end
+    @test_throws DomainError quantile(d, 1.1)
+end

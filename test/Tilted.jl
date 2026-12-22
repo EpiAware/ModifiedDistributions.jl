@@ -118,3 +118,40 @@ end
     @test a isa ModifiedDistributions.Tilted
     @test a.logmgf ≈ log(mgf(Gamma(2.0, 2.0), -0.1)) rtol = 1.0e-8
 end
+
+@testitem "a tilt that moves the density out of the bulk of its base" begin
+    using ModifiedDistributions, Distributions
+
+    # A narrow LogNormal, moved up to 45 standard deviations from its median.
+    # The exact mean is the ratio of two sums over a fine grid.
+    base = LogNormal(log(1000.0), 0.01)
+    for rate in (-0.01, -0.5, -0.9, -5.0)
+        d = tilt(base, rate)
+        centre = quantile(d, 0.5)
+        xs = range(centre - 100, centre + 100; length = 20_001)
+        heights = logpdf.(base, xs) .+ rate .* xs
+        f = exp.(heights .- maximum(heights))
+        @test mean(d) ≈ sum(xs .* f) / sum(f) rtol = 1.0e-7
+        @test cdf(d, 2000.0) ≈ 1.0
+    end
+    @test_throws DomainError tilt(base, 0.9)
+end
+
+@testitem "a tilted Uniform at any rate and place" begin
+    using ModifiedDistributions, Distributions, ForwardDiff
+
+    # The density on (0, 1) is `r exp(r t) / (exp(r) - 1)`.
+    for r in (-400.0, -1.0, 1.0e-3, 50.0, 800.0), start in (0.0, 1000.0)
+        d = tilt(Uniform(start, start + 1), r)
+        exact = r > 0 ? log(r) + r * (0.6 - 1) - log(-expm1(-r)) :
+            log(-r) + r * 0.6 - log(-expm1(r))
+        @test logpdf(d, start + 0.6) ≈ exact rtol = 1.0e-6
+        @test cdf(d, start + 0.6) ≈ exp(r * (0.6 - 1)) * expm1(-0.6 * r) /
+            expm1(-r) rtol = 1.0e-6
+    end
+    @test logpdf(tilt(Uniform(0.0, 1.0), 0.0), 0.6) == 0.0
+    # The slope in the rate at zero is the distance from the mean.
+    @test ForwardDiff.derivative(
+        r -> logpdf(tilt(Uniform(0.0, 1.0), r), 0.6), 0.0
+    ) ≈ 0.1
+end

@@ -1,22 +1,22 @@
 # ModifiedDistributions × Mooncake
 #
-# Marks `_quadgk_plan` zero-derivative under Mooncake (forward and reverse) so
-# Mooncake skips `QuadGK.cachedrule` (`try/catch`) and adaptive mesh planning
-# while differentiating the pure-Julia Kronrod summation cleanly.
-#
-# Marks `_bracket_root` zero-derivative too: a bracketed quantile is a
-# constant, and its derivative comes from the implicit-function Newton step
-# that follows it.
+# Marks as zero-derivative what is computed on primal values: the mesh of a
+# numeric integral, the height a tilted density is scaled by, and the root a
+# quantile is bracketed to. The arithmetic after each of them carries the
+# derivative.
 module ModifiedDistributionsMooncakeExt
 
 using Mooncake: Mooncake
-using ModifiedDistributions: _quadgk_plan, _bracket_root
+using ModifiedDistributions: _quadgk_plan, _bracket_root, _log_peak
 
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_quadgk_plan), Vararg}
 )
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_bracket_root), Vararg}
+)
+Mooncake.@zero_derivative(
+    Mooncake.DefaultCtx, Tuple{typeof(_log_peak), Vararg}
 )
 
 end # module
