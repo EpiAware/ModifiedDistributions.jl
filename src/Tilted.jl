@@ -65,6 +65,7 @@ A rate at which the moment generating function is not finite throws a
 `DomainError`.
 For a tail heavier than exponential, such as that of a `LogNormal`, that is
 every positive rate, so truncate such a base before tilting it upwards.
+Tilting a tilted distribution adds the two rates.
 
 # Arguments
 - `dist`: a continuous distribution.
@@ -99,6 +100,9 @@ function tilt(d::Exponential, rate::Real)
 end
 
 tilt(d::Normal, rate::Real) = Normal(d.μ + rate * d.σ^2, d.σ)
+
+# Tilts add up, so only their sum has to give a finite normaliser.
+tilt(d::Tilted, rate::Real) = tilt(get_dist(d), get_rate(d) + rate)
 
 function _check_tilt_rate(rate, margin, bound)
     margin > 0 || throw(
