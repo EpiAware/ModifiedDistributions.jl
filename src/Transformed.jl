@@ -340,11 +340,13 @@ Base.eltype(::Type{<:Transformed{D}}) where {D} = _dist_eltype(D)
 
 Base.rand(rng::AbstractRNG, d::Transformed) = rand(rng, d.dist)
 
-# The forward op never touches sampling, so batch sampling can use the inner
+# These ops never touch sampling, so batch sampling can use the inner
 # distribution's specialised sampler directly when available, and fall back to
 # sampling `d` directly for duck-typed bases with no `Distributions.sampler`.
 sampler(d::Transformed{<:Distributions.Sampleable}) = sampler(d.dist)
 sampler(d::Transformed) = d
+# A thinned draw can be `missing`, which the inner sampler never returns.
+sampler(d::Transformed{<:Distributions.Sampleable, <:ThinOp}) = d
 
 Distributions.params(d::Transformed) = (params(d.dist)..., _op_params(d.op)...)
 
