@@ -37,7 +37,7 @@ end
 
 # The mesh for the integral of `hazard`, a function of the hazard of `base`,
 # between the first and last of `ends`.
-function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk) where {T}
+function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk, wg) where {T}
     lo, hi = first(ends), last(ends)
     bulk = map(p -> T(_event_quantile(base, p)), _BULK)
     append!(ends, filter(t -> lo < t < hi, bulk))
@@ -52,7 +52,7 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk) where {T}
         )
         return (isfinite(gap) && gap > allowed ? gap : zero(gap)), exact
     end
-    rule(a, b) = _kronrod(hazard, a, b, xk, wk)
+    rule(a, b) = _kronrod_error(hazard, a, b, xk, wk, wg)
     return _mesh(rule, missed, noise, unique!(sort!(ends)))
 end
 
@@ -61,8 +61,8 @@ function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
     base = get_dist(d_p)
     knots = _clamp_knots(d_p, m_p, min(xf_p, _scan_upper(base)))
     ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
-    xk, wk, _ = cachedrule(T, 7)
-    segs = _hazard_mesh(u -> _mod_hazard(d_p, u), base, ends, xk, wk)
+    xk, wk, wg = cachedrule(T, 7)
+    segs = _hazard_mesh(u -> _mod_hazard(d_p, u), base, ends, xk, wk, wg)
     hm_raw = primal(_mod_hazard(d_p, m_p))
     hx_raw = primal(_mod_hazard(d_p, xf_p))
     hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
@@ -261,7 +261,7 @@ end
 # The mesh for the integral over `[lo, hi]` on primal values, and the cached
 # Kronrod rule. An infinite `hi` stops where what is left is negligible.
 function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
-    xk, wk, _ = cachedrule(T, 7)
+    xk, wk, wg = cachedrule(T, 7)
     starts = collect(T, _start_points(dist_p, w_p))
     filter!(t -> lo_p < t < hi_p, starts)
     ends = [lo_p; unique!(sort!(starts))]
@@ -270,7 +270,9 @@ function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
     else
         _extend!(ends, dist_p, w_p)
     end
-    rule(a, b) = _kronrod_weighted(dist_p, w_p, a, b, xk, wk)
+    rule(a, b) = _kronrod_error(
+        t -> _density(dist_p, w_p, t), a, b, xk, wk, wg
+    )
     function missed(a, b, total)
         mass = _interval_mass(dist_p, a, b)
         gap = abs(mass - _kronrod(t -> pdf(dist_p, t), a, b, xk, wk))
@@ -320,10 +322,11 @@ const _MASS_NOISE = 1.0e-13
 # a law that is very narrow for its distance from zero.
 const _NOISE = 1.0e-8
 
-# Split segments until two tests hold. The rule on a segment must agree with the
-# rule on its two halves, up to a relative rounding error `noise(a, b)`. This
-# alone can miss a narrow peak between the nodes, so `missed(a, b, total)` also
-# gives the mass that the rule does not find, and the mass that is there.
+# Split segments until two tests hold. The rule on a segment must agree with a
+# shorter rule on the same nodes, or else with the rule on its two halves, up to
+# a relative rounding error `noise(a, b)`. This alone can miss a narrow peak
+# between the nodes, so `missed(a, b, total)` also gives the mass that the rule
+# does not find, and the mass that is there.
 #
 # The `cdf` of a base can be approximate and never agree with its density.
 # Splitting then divides the missing mass between the halves, where a missed
@@ -336,16 +339,20 @@ function _mesh(rule, missed, noise, ends::Vector{T}) where {T}
         (a, b, rule(a, b), T(Inf), T(Inf), 0)
             for (a, b) in zip(ends, ends[2:end])
     ]
-    total = sum(seg -> abs(seg[3]), pending)
+    total = sum(seg -> abs(seg[3][1]), pending)
     while !isempty(pending)
-        a, b, whole, last_change, last_gap, shared = pop!(pending)
+        a, b, (whole, change), last_change, last_gap, shared = pop!(pending)
         mid = _split_point(a, b, lo)
-        left, right = rule(a, mid), rule(mid, b)
-        change = abs(left + right - whole)
-        # A small change that splitting no longer reduces is rounding error.
-        rounding = change > last_change / 4 && change <= _NOISE * abs(whole)
-        smooth = rounding ||
-            change <= max(_MESH_TOL * total, noise(a, b) * abs(whole))
+        halves() = (rule(a, mid), rule(mid, b))
+        allowed = max(_MESH_TOL * total, noise(a, b) * abs(whole))
+        smooth = change <= allowed
+        parts = smooth ? nothing : halves()
+        if !isnothing(parts)
+            change = abs(sum(first, parts) - whole)
+            # A small change that splitting no longer reduces is rounding error.
+            smooth = change <= allowed ||
+                last_change / 4 < change <= _NOISE * abs(whole)
+        end
         gap, mass = smooth ? missed(a, b, total) : (last_gap, zero(whole))
         shared += smooth && !isapprox(gap, last_gap; rtol = 0.1)
         settled = smooth &&
@@ -357,11 +364,12 @@ function _mesh(rule, missed, noise, ends::Vector{T}) where {T}
         if settled || !isfinite(whole) || !(a < mid < b)
             push!(segs, (a, b))
         else
+            left, right = @something parts halves()
             push!(
                 pending, (a, mid, left, change, gap, shared),
                 (mid, b, right, change, gap, shared)
             )
-            total += max(abs(left) + abs(right) - abs(whole), 0)
+            total += max(abs(left[1]) + abs(right[1]) - abs(whole), 0)
         end
     end
     return segs
@@ -383,6 +391,21 @@ function _kronrod(f, a, b, xk, wk)
         total += (f(mid + dx) + f(mid - dx)) * wk[i]
     end
     return total * s
+end
+
+# The same sum, and how far it is from the 7-point Gauss rule on every other
+# node, for choosing the mesh.
+function _kronrod_error(f, a, b, xk, wk, wg)
+    s = convert(eltype(xk), 0.5) * (b - a)
+    mid = a + s
+    middle = f(mid)
+    total, gauss = middle * wk[end], middle * wg[end]
+    for i in 1:(length(wk) - 1)
+        pair = f(mid + xk[i] * s) + f(mid - xk[i] * s)
+        total += pair * wk[i]
+        iseven(i) && (gauss += pair * wg[i ÷ 2])
+    end
+    return total * s, abs(total - gauss) * s
 end
 
 function _kronrod_weighted(dist, w, a, b, xk, wk)

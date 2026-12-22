@@ -921,8 +921,8 @@ function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     lo_p < hi_p || return typeof(lo_p)[]
     hazard(t) = _base_hazard(dist_p, t)
-    xk, wk, _ = cachedrule(typeof(lo_p), 7)
-    segs = _hazard_mesh(hazard, dist_p, [lo_p, hi_p], xk, wk)
+    xk, wk, wg = cachedrule(typeof(lo_p), 7)
+    segs = _hazard_mesh(hazard, dist_p, [lo_p, hi_p], xk, wk, wg)
     grid = [lo_p; hi_p]
     for (a, b) in segs, x in xk
         append!(grid, ((a + b) / 2 .+ (x, -x) .* (b - a) ./ 2))
