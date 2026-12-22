@@ -194,11 +194,12 @@ end
     using Distributions
 
     # Laws that are a standard distribution in disguise.
+    base = Exponential(2.0)
     for (d, same) in (
-            (modify(Exponential(2.0), 0.7; link = log), Exponential(2 / exp(0.7))),
-            (modify(Exponential(2.0), 0.3; link = identity), Exponential(1.25)),
-            (modify(Exponential(2.0), t -> 0.7; link = log), Exponential(2 / exp(0.7))),
-            (ModifiedDistributions.Tilted(Gamma(2.0, 1.0), -0.5), Gamma(2.0, 1 / 1.5)),
+            (modify(base, 0.7; link = log), Exponential(2 / exp(0.7))),
+            (modify(base, 0.3; link = identity), Exponential(1.25)),
+            (modify(base, t -> 0.7; link = log), Exponential(2 / exp(0.7))),
+            (tilt(Gamma(2.0, 1.0), -0.5), Gamma(2.0, 1 / 1.5)),
             (thin(Gamma(2.0, 1.0), t -> exp(-0.5 * t)), Gamma(2.0, 1 / 1.5)),
         )
         @test mean(d) ≈ mean(same) rtol = 1.0e-6
@@ -207,7 +208,7 @@ end
     end
 
     # A gate cuts the law off at both ends, given that the event happens.
-    gated, cut = gate(Exponential(2.0), 1.0, 3.0), truncated(Exponential(2.0), 1, 3)
+    gated, cut = gate(base, 1.0, 3.0), truncated(base, 1, 3)
     @test mean(gated) ≈ mean(cut) rtol = 1.0e-6
 
     # A per-bin effect of zero leaves a discrete law unchanged.

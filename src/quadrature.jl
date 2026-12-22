@@ -67,10 +67,10 @@ function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
 end
 
 # The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du, summed over the planned
-# segments with branchless first-order Leibniz boundary terms `(xf_raw - xf_p) * hx_p - (m_raw - m_p) *
-# hm_p` that propagate `∂H*/∂x` and `∂H*/∂m` across forward and reverse AD
-# without evaluating `_mod_hazard` on active parameters at a singular boundary
-# `m_p = 0`.
+# segments with branchless first-order Leibniz boundary terms
+# `(xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p` that propagate `∂H*/∂x` and
+# `∂H*/∂m` across forward and reverse AD without evaluating `_mod_hazard` on
+# active parameters at a singular boundary `m_p = 0`.
 function _cumhazard(d::Modified, x::Real)
     m_raw = float(minimum(get_dist(d)))
     xf_raw = max(float(x), m_raw)
