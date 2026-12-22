@@ -1181,9 +1181,8 @@ end
     # A branch's model density carries the detection probability.
     @test branch_logdensity(td, 2.0) ≈ log(p(2.0)) + logpdf(inner, 2.0)
 
-    # Its moments are integrals of the probability, so a chain with one has
-    # none.
-    @test logpdf(Sequential(td, Gamma(3.0, 1.0)), [1.5, 2.0]) isa Real
+    chain = Sequential(td, Gamma(3.0, 1.0))
+    @test logpdf(chain, [1.5, 2.0]) ≈ logpdf(td, 1.5) + logpdf(Gamma(3.0, 1.0), 2.0)
 end
 
 @testitem "Modified extension: priors on a modifier's own parameters" begin

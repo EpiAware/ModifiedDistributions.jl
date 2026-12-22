@@ -100,17 +100,15 @@ stretched = affine(total; scale = 2.0)
 
 # ## A thinned stage makes the fused total defective
 #
-# A forward op such as [`cumulative`](@ref) carries metadata for downstream
-# count series without altering the delay density.
-# The [`thin`](@ref) modifier does change it: a thinned stage is defective, so when it sits
-# inside `convolved` the fused total is defective too, and its CDF is the
+# A stage thinned with [`thin`](@ref) is defective, so when it sits inside
+# `convolved` the fused total is defective too, and its CDF is the
 # unwrapped delay's CDF times the thinning probability.
 
 fused_plain = convolved(onset, report)
 fused_thinned_stage = convolved(thin(onset, 0.3), report)
 (
     cdf_plain = cdf(fused_plain, 4.0),
-    cdf_with_op_inside = cdf(fused_thinned_stage, 4.0),
+    cdf_with_thinned_stage = cdf(fused_thinned_stage, 4.0),
 )
 
 # ## Modified steps inside a composed chain
@@ -144,8 +142,7 @@ chain_total = observed_distribution(chain)
 # - [`affine`](@ref) rescales or shifts a fused `Convolved` distribution
 #   directly.
 # - [`thin`](@ref) inside `convolved` makes the fused total defective (its CDF
-#   scales by the thinning probability); [`cumulative`](@ref) and
-#   [`series_transform`](@ref) remain transparent.
+#   scales by the thinning probability).
 # - `observed_distribution` preserves modifier wrappers across
 #   `Sequential` chains.
 # - For time-series convolutions (`gain = p`, `cumsum(Convolution(...)(x))`),

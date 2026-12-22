@@ -4,21 +4,19 @@
 #
 # The modifiers in this package each wrap one distribution and change one
 # behaviour, and they stack.
-# This tutorial walks a delay distribution through the four verbs in turn:
-# an affine reparameterisation, the forward-series transforms
-# [`thin`](@ref) and [`cumulative`](@ref), the generic [`series_transform`](@ref)
-# escape hatch, and a hazard [`modify`](@ref) with both supported links.
+# This tutorial walks a delay distribution through three verbs in turn: an
+# [`affine`](@ref) reparameterisation, a [`thin`](@ref) for events that are not
+# all observed, and a hazard [`modify`](@ref) with the `log` and `identity`
+# links.
 # It closes with [`get_dist`](@ref) / `get_dist_recursive` unwrapping a
 # nested stack.
 #
 # ### What are we going to do in this exercise
 #
 # 1. Reparameterise a distribution with [`affine`](@ref).
-# 2. Attach [`thin`](@ref) and [`cumulative`](@ref) to a daily-count series and
-#    check they leave the distribution itself untouched.
-# 3. Use the generic [`series_transform`](@ref) for an arbitrary series map.
-# 4. Modify a hazard through the `log` and `identity` links.
-# 5. Peel a nested stack back to its base distribution.
+# 2. [`thin`](@ref) it, so that only some events are observed.
+# 3. Modify a hazard through the `log` and `identity` links.
+# 4. Peel a nested stack back to its base distribution.
 #
 # ### What might I need to know before starting
 #
@@ -79,15 +77,10 @@ draw(
 x = 6.0
 (affine_ccdf = ccdf(scaled, x), manual = ccdf(base, (x - 1.0) / 2.0))
 
-# ## Forward-series transforms on a daily-count series
+# ## Thinning
 #
-# [`thin`](@ref) and [`cumulative`](@ref) carry a deterministic operation
-# intended for a count series that a downstream convolution layer produces,
-# for example an expected incidence curve.
-# Both [`cumulative`](@ref) and [`series_transform`](@ref) leave the
-# distribution alone.
-# The [`thin`](@ref) transform changes it: thinning by `p` means the event is observed with
-# probability `p`, so the thinned law is defective.
+# [`thin`](@ref) by `p` means the event is observed with probability `p`, so the
+# thinned law is defective.
 # It holds mass `p`, its density and cdf are `p` times the base's, and its
 # `logpdf` gains `log(p)`.
 
@@ -116,38 +109,10 @@ draws = rand(Random.MersenneTwister(1), td, 1_000)
 # To score a record with a weight and leave the law unchanged, use
 # [`weight`](@ref) instead.
 
-# The op materialises only when a series is passed through it.
-# The internal hook a convolution layer calls peels the ops off the wrapper
-# and applies them in order; here we drive it directly on a synthetic daily
-# count to show what the op does.
-# Every day in the printed output is `0.3` times the input series.
-
-daily = [0.0, 5.0, 12.0, 20.0, 15.0, 8.0, 3.0]
-_, thin_ops = ModifiedDistributions._peel_forward(td)
-ModifiedDistributions._apply_forward_ops(daily, thin_ops)
-
-# [`cumulative`](@ref) accumulates the series into a running total, turning a
-# daily count into a cumulative one — the printed series is the running sum
-# of `daily`.
-
-cd = cumulative(delay)
-_, cum_ops = ModifiedDistributions._peel_forward(cd)
-ModifiedDistributions._apply_forward_ops(daily, cum_ops)
-
-# ## The generic series_transform escape hatch
-#
-# [`series_transform`](@ref) accepts any callable `series -> series`, for the cases
-# `thin` and `cumulative` do not cover.
-# Here the op shifts every day up by one, as the printed series shows.
-
-shift_op = series_transform(delay, s -> s .+ 1.0)
-_, shift_ops = ModifiedDistributions._peel_forward(shift_op)
-ModifiedDistributions._apply_forward_ops(daily, shift_ops)
-
-# A generic series op is transparent to the distribution: the two
-# log-densities printed below are identical.
-
-(transformed = logpdf(shift_op, 2.0), base = logpdf(delay, 2.0))
+# An expected count series is thinned by the same factor.
+# [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)
+# builds one from a thinned delay with `Convolution`, and `cumsum` of the result
+# gives cumulative counts.
 
 # ## Hazard modification through a link
 #
@@ -223,10 +188,7 @@ get_dist_recursive(stack)
 #
 # - [`affine`](@ref) reparameterises any univariate distribution by exact change
 #   of variables.
-# - [`thin`](@ref) makes the law defective (mass `p`) and scales a downstream
-#   series by `p`; [`cumulative`](@ref) and [`series_transform`](@ref) stay
-#   transparent to every distribution method and act only on a downstream
-#   series.
+# - [`thin`](@ref) makes the law defective, with mass `p`.
 # - [`modify`](@ref) scales a survival curve (`log` link) or adds a constant
 #   hazard (`identity` link) in closed form.
 # - [`get_dist`](@ref) / `get_dist_recursive` recover the wrapped
