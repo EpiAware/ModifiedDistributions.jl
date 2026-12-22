@@ -24,36 +24,32 @@
 end
 
 @testitem "Convolved extension: modifiers as convolution components" begin
-    using Distributions
+    using Distributions, QuadGK
     using ConvolvedDistributions
     using Random
 
     # An affine-transformed Gamma as a component takes the numeric
-    # quadrature path and returns finite, sensible values.
+    # quadrature path.
     ag = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
     d = convolved(ag, Normal(0.0, 1.0))
     c = cdf(d, 6.0)
-    @test isfinite(c)
-    @test 0 < c < 1
     @test cdf(d, 12.0) > c
-    p = pdf(d, 6.0)
-    @test isfinite(p)
-    @test p > 0
+    # The density is the slope of the CDF.
+    @test pdf(d, 6.0) ≈ (cdf(d, 6.001) - cdf(d, 5.999)) / 0.002 rtol = 1.0e-4
 
-    # Sensible: the CDF tracks a Monte Carlo estimate of P(X <= 6).
+    # The CDF tracks a Monte Carlo estimate of P(X <= 6).
     draws = rand(MersenneTwister(42), d, 20_000)
     @test c ≈ mean(draws .<= 6.0) atol = 0.02
 
     # affine(Normal) as an unbounded last component: the quadrature window
-    # is picked by a quantile of the primal-reconstructed component, so
-    # this returns finite values with no MethodError (the
-    # `primal_distribution` fix).
+    # is picked by a quantile of the primal-reconstructed component.
     an = affine(Normal(0.0, 1.0); scale = 2.0, shift = 1.0)
     d2 = convolved(Gamma(2.0, 1.0), an)
-    c2 = cdf(d2, 4.0)
-    @test isfinite(c2)
-    @test 0 < c2 < 1
-    @test isfinite(pdf(d2, 4.0))
+    g, n = Gamma(2.0, 1.0), Normal(1.0, 2.0)
+    @test cdf(d2, 4.0) ≈
+        quadgk(u -> pdf(g, u) * cdf(n, 4.0 - u), 0, Inf)[1] rtol = 1.0e-6
+    @test pdf(d2, 4.0) ≈
+        quadgk(u -> pdf(g, u) * pdf(n, 4.0 - u), 0, Inf)[1] rtol = 1.0e-6
 end
 
 @testitem "Convolved extension: primal_distribution per modifier" begin

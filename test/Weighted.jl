@@ -14,13 +14,11 @@
     @test wd_exp.weight == 5.5
 
     # Test error on negative weight
-    @test_throws ArgumentError weight(d, -1.0)
+    @test_throws ArgumentError("weight must be non-negative") weight(d, -1.0)
 
     # Test zero weight is allowed
     wd_zero = weight(d, 0.0)
     @test wd_zero.weight == 0.0
-
-    # nothing threads through unchanged
 end
 
 @testitem "Weighted distribution interface" begin

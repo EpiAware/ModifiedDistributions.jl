@@ -22,19 +22,27 @@
         ModifiedDistributions.LogLink
 
     # Anything else is not a link and throws, symbols included.
-    @test_throws ArgumentError modify(base, 0.5; link = :cloglog)
-    @test_throws ArgumentError modify(base, 0.5; link = :log)
+    @test_throws "ArgumentError: unknown link cloglog" modify(
+        base, 0.5; link = :cloglog
+    )
+    @test_throws "ArgumentError: unknown link log" modify(
+        base, 0.5; link = :log
+    )
 
     # A discrete base with a scalar effect is rejected: the discrete path needs
     # a per-bin vector effect.
-    @test_throws ArgumentError modify(Poisson(3.0), 0.5)
+    @test_throws "ArgumentError: a discrete base distribution requires" modify(
+        Poisson(3.0), 0.5
+    )
 
     # A per-bin vector effect on a continuous base is rejected.
-    @test_throws ArgumentError modify(base, [0.1, 0.2, 0.3])
+    @test_throws "ArgumentError: a per-bin vector effect requires" modify(
+        base, [0.1, 0.2, 0.3]
+    )
 
     # A continuous base needs a scalar `Real` or a callable effect; any other
     # type (here a tuple) is rejected clearly at construction.
-    @test_throws ArgumentError modify(base, (0.1, 0.2))
+    @test_throws "got effect::Tuple{Float64, Float64}" modify(base, (0.1, 0.2))
 
     # Negative additive (identity link) effects are now accepted: the clamped
     # closed-form additive-hazard path handles them in core (no quadrature).
@@ -178,7 +186,7 @@ end
     @test isapprox(integral, 1.0; atol = 1.0e-3)
 
     # Bases without a finite lower support bound are rejected.
-    @test_throws ArgumentError modify(
+    @test_throws "finite lower support bound" modify(
         Normal(0.0, 1.0), 0.5; link = identity
     )
 
@@ -625,23 +633,23 @@ end
     using ModifiedDistributions, Distributions
 
     # One more multiplier than breaks is required.
-    @test_throws ArgumentError piecewise_effect(;
+    @test_throws "needs one more multiplier than breakpoints" piecewise_effect(;
         breaks = [1.0], multipliers = [1.0]
     )
-    @test_throws ArgumentError piecewise_effect(;
+    @test_throws "needs one more multiplier than breakpoints" piecewise_effect(;
         breaks = [1.0, 3.0], multipliers = [1.0]
     )
 
     # Breakpoints must be strictly increasing.
-    @test_throws ArgumentError piecewise_effect(;
+    @test_throws "breakpoints must be strictly increasing" piecewise_effect(;
         breaks = [1.0, 1.0], multipliers = [1.0, 2.0, 0.5]
     )
-    @test_throws ArgumentError piecewise_effect(;
+    @test_throws "breakpoints must be strictly increasing" piecewise_effect(;
         breaks = [3.0, 1.0], multipliers = [1.0, 2.0, 0.5]
     )
 
     # Multipliers must be non-negative.
-    @test_throws ArgumentError piecewise_effect(;
+    @test_throws "multipliers must be non-negative" piecewise_effect(;
         breaks = [1.0, 3.0], multipliers = [1.0, -2.0, 0.5]
     )
 
@@ -665,11 +673,15 @@ end
     @test d isa ModifiedDistributions.Modified
     @test d isa UnivariateDistribution{Continuous}
 
-    @test_throws ArgumentError modify(
+    @test_throws "only pairs with the log link" modify(
         base, pe; link = ModifiedDistributions.IdentityLink
     )
-    @test_throws ArgumentError modify(base, pe; link = logit)
-    @test_throws ArgumentError modify(base, pe; link = identity)
+    @test_throws "only pairs with the log link" modify(
+        base, pe; link = logit
+    )
+    @test_throws "only pairs with the log link" modify(
+        base, pe; link = identity
+    )
 end
 
 @testitem "piecewise-modified closed form matches a brute-force cumulative \
@@ -799,8 +811,8 @@ occurrence_probability/is_defective" begin
     plo = occurrence_probability(g) / 2
     @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
 
-    @test_throws ArgumentError gate(base, 3.0, 1.0)
-    @test_throws ArgumentError gate(base, 1.0, 1.0)
+    @test_throws "gate needs opens < closes" gate(base, 3.0, 1.0)
+    @test_throws "gate needs opens < closes" gate(base, 1.0, 1.0)
 end
 
 @testitem "piecewise-modified boundary, support, params, and degenerate \
@@ -968,7 +980,7 @@ rejection" begin
         piecewise_effect(; breaks = [0.0], multipliers = [1.0, 2.0]);
         link = ModifiedDistributions.LogLink
     )
-    @test isfinite(logccdf(d_min, 1.0))
+    @test logccdf(d_min, 1.0) ≈ 2 * logccdf(Exponential(2.0), 1.0)
 
     # `primal` strips AD wrappers from a piecewise effect.
     eff = piecewise_effect(;
@@ -980,7 +992,7 @@ rejection" begin
     @test eltype(ep.multipliers) === Float64
 
     # A discrete base is rejected.
-    @test_throws ArgumentError modify(
+    @test_throws "a discrete base distribution requires" modify(
         Poisson(3.0),
         piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0]);
         link = ModifiedDistributions.LogLink
