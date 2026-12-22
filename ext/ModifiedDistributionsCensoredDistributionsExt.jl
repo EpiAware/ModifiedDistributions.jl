@@ -18,7 +18,7 @@ import CensoredDistributions: primary_censored, interval_censored,
     double_interval_censored
 using CensoredDistributions: IntervalCensored, interval_width,
     is_regular_intervals
-import ModifiedDistributions: _lattice_step
+import ModifiedDistributions: _is_lattice, _lattice_step
 using ModifiedDistributions: Weighted, get_dist, get_weight
 
 # The support points of a regularly interval-censored law step by its interval
@@ -27,6 +27,7 @@ using ModifiedDistributions: Weighted, get_dist, get_weight
 function _lattice_step(d::IntervalCensored)
     return is_regular_intervals(d) ? interval_width(d) : 1
 end
+_is_lattice(::IntervalCensored) = true
 
 # Rebuild the weight, with its (possibly missing) value, around a new inner law.
 _reweight(d::Weighted, inner) = Weighted(inner, get_weight(d))

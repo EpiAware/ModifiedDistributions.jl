@@ -169,6 +169,6 @@ end
     @test ModifiedDistributions.occurrence_probability ===
         ConvolvedDistributions.occurrence_probability
     @test ConvolvedDistributions.occurrence_probability(
-        modify(Exponential(2.0), -0.4; link = identity)
+        modify(LogNormal(1.5, 0.5), -0.2; link = identity)
     ) < 1
 end

@@ -378,3 +378,17 @@ defective" begin
     @test !is_defective(affine(thin(base, 1.0); scale = 2.0))
     @test !is_defective(base)
 end
+
+@testitem "every way of sampling a thinned law respects the thinning" begin
+    using Distributions, Random
+
+    d = thin(Exponential(1.0), 0.5)
+    n = 4_000
+    observed(xs) = count(!ismissing, xs) / n
+    @test observed(rand(Xoshiro(1), d, n)) ≈ 0.5 atol = 0.03
+    @test observed(rand(Xoshiro(1), sampler(d), n)) ≈ 0.5 atol = 0.03
+    # A `Float64` array cannot hold a draw that never happened.
+    @test_throws MethodError rand!(Xoshiro(1), d, zeros(100))
+    @test rand!(Xoshiro(1), thin(Exponential(1.0), 1.0), zeros(100)) isa
+        Vector{Float64}
+end

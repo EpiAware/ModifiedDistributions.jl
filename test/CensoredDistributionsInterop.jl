@@ -41,6 +41,14 @@
         @test rand(MersenneTwister(1), a) ≈
             2.0 * rand(MersenneTwister(1), c) + 1.0
     end
+    # An interval-censored law has masses, which move without a Jacobian, and
+    # none of them lands off the rescaled lattice.
+    ic = censored[2].second
+    for a in (affine(ic; scale = 2.0), affine(weight(ic, 1.0); scale = 2.0))
+        ys = [2.0, 3.0, 4.0]
+        @test logpdf.(Ref(a), ys) == [logpdf(ic, 1.0), -Inf, logpdf(ic, 2.0)]
+        @test logpdf(a, ys) == logpdf.(Ref(a), ys)
+    end
     # The continuous primary-censored density gets the log-Jacobian.
     pc = censored[1].second
     @test logpdf(affine(pc; scale = 2.0, shift = 1.0), 5.0) ≈

@@ -675,7 +675,10 @@ function logpdf(d::_LogModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     β = d.effect
     θ = exp(β)
-    return β + logpdf(d.dist, x) + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
+    lp = β + logpdf(d.dist, x)
+    # Far out both terms are infinite, with opposite signs when θ < 1.
+    lp == -Inf && return lp
+    return lp + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
 end
 
 @doc "
@@ -684,10 +687,7 @@ Compute the quantile by closed-form inversion of the modified survival.
 
 See also: [`cdf`](@ref), `invlogccdf`
 "
-function quantile(d::_LogModified, p::Real)
-    θ = exp(d.effect)
-    return quantile(d.dist, 1 - (1 - p)^(1 / θ))
-end
+quantile(d::_LogModified, p::Real) = invlogccdf(d, log1p(-p))
 
 @doc "
 
@@ -1003,11 +1003,16 @@ function logpdf(d::_IdentityModified, x::Real)
         return log(hstar) - _identity_cumhazard_clamped(d, x)
     end
     m = minimum(d.dist)
+    logf = logpdf(d.dist, x)
     logS = logccdf_ad_safe(d.dist, x)
     # f*(x) = (f(x) + β S(x)) e^{-β (x - m)}, evaluated in log space so an upper
     # support edge (S -> 0, base hazard -> Inf) stays finite instead of Inf-Inf.
-    # β >= 0 here, so log(β) is well defined (-Inf at β = 0, dropping the term).
-    return logaddexp(logpdf(d.dist, x), log(β) + logS) - β * (x - m)
+    # `log(β)` has no derivative at β = 0, so β stays linear unless S/f would
+    # overflow.
+    logratio = logS - logf
+    logsum = logratio < 700 ? logf + log1p(β * exp(logratio)) :
+        logaddexp(logf, log(β) + logS)
+    return logsum - β * (x - m)
 end
 
 @doc "
@@ -1255,8 +1260,7 @@ cumulative hazard (see `invlogccdf`).
 
 A trailing zero multiplier (as [`gate`](@ref) builds) can leave the law
 defective (sub-stochastic); when the requested `p` exceeds the total mass
-the quantile is undefined and this throws an `ArgumentError` rather than
-returning a garbage bracket.
+the quantile is undefined and this throws a `DomainError`.
 
 See also: [`cdf`](@ref)
 "
@@ -1497,6 +1501,12 @@ function _support_points(dist, n::Int)
     return [float(m + (i - 1) * step) for i in 1:n]
 end
 
+# Whether a law puts its mass on a lattice of points. An interval-censored law
+# does, although its value support is the generic one, so its package extension
+# says so.
+_is_lattice(dist) = _value_support(typeof(dist)) === Discrete
+_is_lattice(d::_OccurrenceWrapper) = _is_lattice(get_dist(d))
+
 # `Distributions.support` for a finite listing, `nothing` otherwise (an
 # unbounded law has no finite listing and a duck-typed one may not define it).
 function _listed_support(dist)
@@ -1509,10 +1519,18 @@ function _listed_support(dist)
         all(isfinite, (first(s), last(s))) ? s : nothing
 end
 
+_listed_support(d::Union{Weighted, Transformed}) = _listed_support(get_dist(d))
+function _listed_support(d::Affine)
+    points = _listed_support(get_dist(d))
+    return points === nothing ? nothing : d.scale .* points .+ d.shift
+end
+
 # The spacing of a regular lattice: 1 for the integers. A law with a wider
 # regular lattice (CensoredDistributions' interval censoring) extends this in
 # its package extension.
 _lattice_step(dist) = 1
+_lattice_step(d::Union{Weighted, Transformed}) = _lattice_step(get_dist(d))
+_lattice_step(d::Affine) = d.scale * _lattice_step(get_dist(d))
 
 # Whether `x` is one of the law's support points: a member of its listed
 # support, or a whole number of lattice steps from its minimum.
@@ -1718,12 +1736,13 @@ The in-place `rand!` and the `dims` forms of `rand` keep Distributions'
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
-occurrence_probability(d) < 1
+# Late events lose all their hazard, so some never happen.
+d = modify(LogNormal(1.5, 0.5), -0.2; link = identity)
+round(occurrence_probability(d); digits = 4)
 
 # output
 
-true
+0.9893
 ```
 
 # See also
@@ -1746,7 +1765,8 @@ Report whether a law is sub-stochastic (defective).
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
+# An Exponential keeps a constant hazard, so every event still happens.
+d = modify(Exponential(1.0), -0.5; link = identity)
 is_defective(d)
 
 # output
@@ -1782,37 +1802,33 @@ function occurrence_probability(d::_NumericModified)
     return _defective_occurrence_probability(d)
 end
 
-# Piecewise-constant multiplier: a TRAILING zero multiplier (as
-# `gate` builds) leaves the law defective from the last breakpoint onward,
-# so the total mass is exactly the cdf there -- no search needed, unlike the
-# general numeric path. A nonzero trailing multiplier still integrates the
-# base's own hazard indefinitely (proper in the ordinary case), so it falls
-# back to the same numeric search as any other closed-form-but-possibly-
-# defective path.
+# Piecewise-constant multiplier: only a trailing zero multiplier (as `gate`
+# builds) leaves the law defective, and the mass is then exactly the cdf at the
+# last breakpoint.
 function occurrence_probability(d::_PiecewiseModified)
     (; breaks, multipliers) = d.effect
-    # A nonzero trailing multiplier keeps the base hazard running to the end of
-    # the support, so the law is proper; a zero one (as `gate` builds) stops the
-    # hazard after the last breakpoint, leaving the mass the cdf holds there.
     iszero(last(multipliers)) || return one(float(minimum(d)))
     cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
     return max(zero(cap), cdf(d, cap))
 end
 
 # The limiting cdf as x grows without bound: the total probability mass a
-# clamped modified law holds. Evaluated exactly at the base's own finite
-# maximum when the support is bounded; otherwise doubled once past a deep
-# base quantile, mirroring the bracket the `quantile` methods already expand
-# to detect a defective law (see their `DomainError`s above). A single
-# doubling past `quantile(d.dist, 1 - 1e-12)` is always enough: the deficit
-# left there is already below Float64's resolution near one, so a further
-# doubling cannot change the returned cdf by more than `_DEFECTIVE_TOL`.
+# clamped modified law holds. It is exact at a finite upper support bound.
+# Otherwise the range doubles until the cdf stops rising, because a modified law
+# can be far wider than its base: removing most of an Exponential's hazard
+# leaves a proper law with a much longer tail.
 function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     lo = float(minimum(d))
-    hi = max(float(quantile(d.dist, 1 - 1.0e-12)), lo + one(lo))
-    return cdf(d, lo + 2 * (hi - lo))
+    width = max(float(quantile(d.dist, 1 - 1.0e-12)) - lo, one(lo))
+    mass = cdf(d, lo + width)
+    while isfinite(2 * width)
+        width *= 2
+        previous, mass = mass, cdf(d, lo + width)
+        mass - previous <= _DEFECTIVE_TOL && break
+    end
+    return mass
 end
 
 # `Modified` wraps its base, so a `thin` beneath it is peeled too (see

@@ -1003,6 +1003,7 @@ end
 base" begin
     using ModifiedDistributions
     using Distributions
+    using QuadGK
     using Random
 
     # A strongly negative log-link effect and a negative additive effect each
@@ -1014,6 +1015,7 @@ base" begin
         @test logccdf(d_log, t) ≈ lp rtol = 1.0e-6
     end
     @test isfinite(quantile(d_log, 1 - 1.0e-6))
+    @test !is_defective(d_log)
 
     d_id = modify(Exponential(2.0), -0.4; link = identity)
     for lp in (-1.0, -7.0, -20.0)
@@ -1023,6 +1025,15 @@ base" begin
     end
     xs = rand(MersenneTwister(1), d_id, 5_000)
     @test all(isfinite, xs)
+
+    # However wide the law, every event happens: removing 99% of the hazard of
+    # a unit Exponential leaves an Exponential with mean 100.
+    d_wide = modify(Exponential(1.0), -0.99; link = identity)
+    @test occurrence_probability(d_wide) ≈ 1.0 atol = 1.0e-8
+    @test !is_defective(d_wide)
+    ys = rand(MersenneTwister(2), d_wide, 20_000)
+    @test ys isa Vector{Float64}
+    @test mean(ys) ≈ 100.0 rtol = 0.03
 end
 
 @testitem "Piecewise hazard: exact invlogccdf, quantile and hazard-inversion \
@@ -1161,4 +1172,28 @@ else" begin
         @test occursin("hazard_link", err.msg)
     end
     @test_throws ArgumentError modify(Exponential(1.0), 0.5; link = :nope)
+end
+
+@testitem "additive hazards: the density and its slope at a zero effect" begin
+    using Distributions, ForwardDiff
+
+    base = Gamma(2.0, 1.0)
+    score(β) = logpdf(modify(base, β; link = identity), 3.0)
+    @test score(0.0) ≈ logpdf(base, 3.0)
+    # d/dβ of log(h + β) - βt, with h the base hazard.
+    hazard = pdf(base, 3.0) / ccdf(base, 3.0)
+    @test ForwardDiff.derivative(score, 0.0) ≈ 1 / hazard - 3.0
+    @test ForwardDiff.derivative(score, 0.4) ≈ 1 / (hazard + 0.4) - 3.0
+end
+
+@testitem "proportional hazards: extreme quantiles and far-tail densities" begin
+    using Distributions
+
+    # An Exponential stays an Exponential with rate `exp(β)`.
+    for (p, β) in ((1.0e-20, 0.0), (0.5, 40.0), (0.5, -40.0))
+        @test quantile(modify(Exponential(1.0), β), p) ≈ -log1p(-p) / exp(β)
+    end
+    for base in (Normal(0.0, 1.0), Weibull(2.0, 1.0))
+        @test logpdf(modify(base, -1.0), 1.0e200) == -Inf
+    end
 end

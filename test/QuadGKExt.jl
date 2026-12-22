@@ -181,3 +181,28 @@ end
     expected, _ = quadgk(modhazard, minimum(base), x)
     @test logccdf(d2, x) ≈ -expected rtol = 1.0e-6
 end
+
+@testitem "Numeric integrals find a narrow delay far from zero" begin
+    using Distributions, QuadGK
+
+    # A spread of 0.01% to 5% of the mean, so most of the range is empty.
+    for s in (0.05, 0.01, 1.0e-4)
+        base = LogNormal(log(1000.0), s)
+        d = thin(base, t -> 0.5)
+        @test occurrence_probability(d) ≈ 0.5 rtol = 1.0e-7
+        @test cdf(d, 1000.0) ≈ 0.25 rtol = 1.0e-7
+        @test ccdf(d, 1000.0) ≈ 0.75 rtol = 1.0e-7
+
+        # No effect on the hazard leaves the base unchanged.
+        same = modify(base, t -> 0.0; link = log)
+        for x in quantile.(base, (0.1, 0.5, 0.9))
+            @test cdf(same, x) ≈ cdf(base, x) rtol = 1.0e-7
+        end
+    end
+
+    # A tilt of a LogNormal this narrow is close to one of a Normal, which
+    # moves the mean by `rate * variance`.
+    base = LogNormal(log(1000.0), 1.0e-4)
+    @test quantile(tilt(base, -0.5), 0.5) ≈ 1000.0 - 0.5 * var(base) rtol =
+        1.0e-8
+end

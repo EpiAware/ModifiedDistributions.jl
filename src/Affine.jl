@@ -12,8 +12,8 @@ f_Y(y) = f_X\\!\\left(\\frac{y - \\text{shift}}{\\text{scale}}\\right)
 F_Y(y) = F_X\\!\\left(\\frac{y - \\text{shift}}{\\text{scale}}\\right).
 ```
 
-For a discrete inner distribution, the probability mass moves to the rescaled
-lattice without the Jacobian term: `P(Y = y) = P(X = (y - shift) / scale)`.
+For an inner distribution on a lattice (a discrete or interval-censored one),
+the probability mass moves to the rescaled lattice without the Jacobian term: `P(Y = y) = P(X = (y - shift) / scale)`.
 
 `Affine` is a `UnivariateDistribution` with the value support of the inner
 distribution, so it works anywhere a distribution is expected.
@@ -105,20 +105,22 @@ pdf(d::Affine, y::Real) = exp(logpdf(d, y))
 @doc "
 
 Compute the log probability density function via change of variables. For a
-continuous inner distribution this includes the log-Jacobian `-log(scale)`; for
-a discrete inner distribution the mass transforms without it.
+continuous inner distribution this includes the log-Jacobian `-log(scale)`. For
+an inner law on a lattice the mass moves without it, and a point off the
+rescaled lattice has no mass.
 
 See also: [`pdf`](@ref), [`cdf`](@ref)
 "
-logpdf(d::Affine, y::Real) = logpdf(d.dist, _affine_inv(d, y)) - log(d.scale)
-
-# Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. A point
-# that maps off the inner law's support points carries no mass. Most laws send
-# such a point to `-Inf` themselves, but an interval-censored law reads a value
-# inside a bin as that bin, so the lattice is checked here.
-function logpdf(d::Affine{<:Any, <:Real, Discrete}, y::Real)
+function logpdf(d::Affine, y::Real)
     x = _affine_inv(d, y)
-    lp = logpdf(d.dist, x)
+    return _affine_logpdf(d, x, logpdf(d.dist, x))
+end
+
+# The log density at the inner point `x`, given the inner log density there. An
+# interval-censored law reads a value inside a bin as that bin, so the lattice
+# is checked here rather than left to the inner law.
+function _affine_logpdf(d::Affine, x, lp)
+    _is_lattice(d.dist) || return lp - log(d.scale)
     return _on_support_points(d.dist, x) ? lp : oftype(lp, -Inf)
 end
 
@@ -167,25 +169,14 @@ logccdf(d::Affine, y::Real) = logccdf_ad_safe(d.dist, _affine_inv(d, y))
 Compute the log probability density for a vector of observations, per point.
 
 The whole transformed batch reaches the inner distribution in one call when
-it provides a batched `logpdf`, then the log-Jacobian `-log(scale)` applies
-elementwise (continuous inner distributions only). A vector observation on
-a modifier is per-point (a vector result), unlike the `Product{<:Weighted}`
-joint-scalar convention.
+it provides a batched `logpdf`. A vector observation on a modifier is per-point
+(a vector result), unlike the `Product{<:Weighted}` joint-scalar convention.
 
 See also: [`pdf`](@ref)
 "
 function logpdf(d::Affine, y::AbstractVector{<:Real})
-    return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y)) .-
-        log(d.scale)
-end
-
-# Discrete pmf batch: mass moves without the Jacobian, mirroring the scalar
-# discrete specialisation.
-function logpdf(
-        d::Affine{<:Any, <:Real, Discrete},
-        y::AbstractVector{<:Real}
-    )
-    return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y))
+    x = _affine_inv.(Ref(d), y)
+    return _affine_logpdf.(Ref(d), x, _batched_eval(logpdf, d.dist, x))
 end
 
 @doc "
@@ -295,7 +286,7 @@ Distributions.skewness(d::Affine) = Distributions.skewness(d.dist)
 Distributions.kurtosis(d::Affine) = Distributions.kurtosis(d.dist)
 # Differential entropy picks up the log-Jacobian of the map; discrete entropy
 # is invariant under a bijection.
-Distributions.entropy(d::Affine) = Distributions.entropy(d.dist) + log(d.scale)
-function Distributions.entropy(d::Affine{<:Any, <:Real, Discrete})
-    return Distributions.entropy(d.dist)
+function Distributions.entropy(d::Affine)
+    inner = Distributions.entropy(d.dist)
+    return _is_lattice(d.dist) ? inner : inner + log(d.scale)
 end

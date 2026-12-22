@@ -123,7 +123,7 @@ end
 
 @testitem "ComposableRecurrences: thin leaf inside ComposedDistributions \
 trees" begin
-    using ModifiedDistributions, Distributions
+    using ModifiedDistributions, Distributions, QuadGK
     using ComposableRecurrences, CensoredDistributions, ComposedDistributions
     using ComposableRecurrences: delay_masses
     using LoweredDistributions: lower, Expectation
@@ -167,34 +167,24 @@ trees" begin
             UnivariateDistribution
     end
 
-    # A defective cause in a race (a gated or thinned law, both defective): the
-    # death kernel matches a Monte Carlo race on the same laws. `rand` of the
-    # defective cause is `missing` when the event never occurs, so it never wins
-    # the race.
-    using Random
+    # A defective cause in a race never wins when its event does not occur. The
+    # primary event is uniform within its day, so a delay `t` lands on lag
+    # `k - 1` with probability `1 - |t - (k - 1)|`.
     rec = Gamma(3.0, 2.0)
     for dead in (
-            modify(LogNormal(1.5, 0.5), -0.2; link = identity),
-            thin(Gamma(2.0, 3.0), 0.5),
+            gate(Gamma(2.0, 3.0), 1.0, 8.0), thin(Gamma(2.0, 3.0), 0.5),
         )
         @test is_defective(dead)
         race_d = compete(:death => dead, :recover => rec)
         kernel = expectation(race_d).death(vcat(1.0, zeros(39)))
-        rng = Xoshiro(20261213)
-        n = 200_000
-        counts = zeros(40)
-        for _ in 1:n
-            td = rand(rng, dead)
-            tr = rand(rng, rec)
-            # The kernel censors the primary event as uniform within its day, so
-            # the observed lag is the delay plus that offset, floored.
-            k = ismissing(td) ? 0 : floor(Int, td + rand(rng)) + 1
-            if !ismissing(td) && td < tr && k <= 40
-                counts[k] += 1
-            end
+        won(t, lag) = pdf(dead, t) * ccdf(rec, t) * (1 - abs(t - lag))
+        exact = map(0:39) do lag
+            quadgk(
+                t -> won(t, lag), max(lag - 1, 0), lag, lag + 1; rtol = 1.0e-6
+            )[1]
         end
-        @test kernel ≈ counts ./ n atol = 0.003
-        @test sum(kernel) ≈ sum(counts) / n atol = 0.003
+        # The kernel's fixed grid smooths the jump where the gate opens.
+        @test kernel ≈ exact atol = 1.0e-3
     end
 end
 

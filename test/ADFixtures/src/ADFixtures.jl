@@ -248,6 +248,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [1.0, 0.5, -0.9], (Constant(obs_mod),)
     )
+    # An effect of zero, where a fit often starts. The base hazard is constant,
+    # so the gradient is the same from either side of zero.
+    _push!(
+        "Modified Exponential identity-link logpdf at zero effect",
+        (θ, obs) -> sum(
+            x -> logpdf(modify(Exponential(θ[1]), θ[2]; link = identity), x),
+            obs
+        ),
+        [2.0, 0.0], (Constant(obs_mod),)
+    )
 
     # Modified discrete per-bin reporting-hazard logpdf (logit link): the
     # whole PMF -> hazard -> logit-effect -> PMF map (`reporting_hazard.jl`)
@@ -1118,6 +1128,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.1 * t))
         ),
         [1.0, 0.5, 0.9], ()
+    )
+    _push!(
+        "TimeThinned narrow LogNormal occurrence_probability",
+        θ -> occurrence_probability(
+            thin(LogNormal(θ[1], θ[2]), t -> θ[3] * exp(-0.001 * t))
+        ),
+        [log(1000.0), 0.01, 0.9], ()
     )
     _push!(
         "TimeThinned LogNormal logpdf",

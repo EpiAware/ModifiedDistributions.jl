@@ -84,10 +84,23 @@ end
 # every integral summed over it.
 _segments(segbuf, ::Type{T}) where {T} = Tuple{T, T}[(s.a, s.b) for s in segbuf]
 
+# Points that bracket the bulk of `dist` inside `(lo, hi)`. A first pass over
+# the whole range can put no node inside a narrow peak, read zero everywhere and
+# stop, so the mesh always starts from these.
+function _bulk_points(dist_p, lo::T, hi::T) where {T}
+    points = T[
+        Distributions.quantile(dist_p, p)
+            for p in (1.0e-8, 0.01, 0.5, 0.99, 1 - 1.0e-8)
+    ]
+    return unique!(sort!(filter!(t -> lo < t < hi, points)))
+end
+
 function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
     d_p = _primal_numeric(d)
     scan_hi = min(xf_p, _scan_upper(get_dist(d_p)))
     knots = _clamp_knots(d_p, m_p, scan_hi)
+    append!(knots, _bulk_points(get_dist(d_p), m_p, xf_p))
+    unique!(sort!(knots))
     _, _, segbuf = quadgk_segbuf(
         u -> primal(_mod_hazard(d_p, u)), m_p, knots..., xf_p
     )
@@ -228,15 +241,20 @@ end
 # The mesh for the integral over `[lo, hi]` on primal values, and the cached
 # Kronrod rule.
 function _quadgk_plan(dist_p, w_p, lo_p, hi_p)
+    bulk = _bulk_points(dist_p, lo_p, hi_p)
     if isfinite(hi_p)
-        _, _, segbuf = quadgk_segbuf(t -> _density(dist_p, w_p, t), lo_p, hi_p)
+        _, _, segbuf = quadgk_segbuf(
+            t -> _density(dist_p, w_p, t), lo_p, bulk..., hi_p
+        )
     else
         _check_decay(dist_p, w_p)
+        mapped = [(t - lo_p) / (1 + t - lo_p) for t in bulk]
         # A divergent integrand surfaces as a non-finite value in the rule.
         segbuf = try
             last(
                 quadgk_segbuf(
-                    u -> _density_u(dist_p, w_p, lo_p, u), zero(lo_p), one(lo_p)
+                    u -> _density_u(dist_p, w_p, lo_p, u), zero(lo_p),
+                    mapped..., one(lo_p)
                 )
             )
         catch err
