@@ -940,9 +940,9 @@ end
 # coarsen the scan grid past the (bounded) active band. Beyond the base's
 # bulk the hazard is either exhausted or (for an additive clamp) clamped to
 # zero, so there are no knots to find there. Shared by the identity closed
-# form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on `_primal_dist` so AD parameters neither enter
-# `quantile` nor taint the scan endpoint, falling back to +Inf if the
-# deep quantile overflows.
+# form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on
+# `_primal_dist` so AD parameters neither enter `quantile` nor taint the scan
+# endpoint, falling back to +Inf if the deep quantile overflows.
 function _scan_upper(dist)
     dist_p = _primal_dist(dist)
     q = float(_event_quantile(dist_p, 1 - 1.0e-8))

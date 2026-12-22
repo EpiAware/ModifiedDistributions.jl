@@ -58,9 +58,9 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
 import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, AbstractModifiedDistribution, Affine,
-    Weighted, Transformed, Modified, TimeThinned, Tilted, ThinOp, PiecewiseEffect, PiecewiseProbability,
-    get_prob, get_scale,
-    get_shift, get_weight, get_effect, get_link, get_op, get_factor, get_rate
+    Weighted, Transformed, Modified, TimeThinned, Tilted, ThinOp,
+    PiecewiseEffect, PiecewiseProbability, get_prob, get_scale, get_shift,
+    get_weight, get_effect, get_link, get_op, get_factor, get_rate
 import ComposedDistributions: rewrap_leaf, extra_leaf_params,
     branch_logdensity,
     set_extra_leaf_params, node_attributes, from_table,
