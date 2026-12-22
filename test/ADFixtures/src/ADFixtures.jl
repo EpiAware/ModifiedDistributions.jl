@@ -26,10 +26,6 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # below.
 using ConvolvedDistributions: convolved
 using CensoredDistributions: primary_censored, interval_censored
-# Loading QuadGK activates ModifiedDistributionsQuadGKExt, whose numeric
-# cumulative-hazard quadrature (the callable/general-link `modify` path) is
-# exercised below.
-using QuadGK: QuadGK
 using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
@@ -1118,6 +1114,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "Tilted Weibull numeric quantile",
         (θ, p) -> quantile(tilt(Weibull(θ[1], θ[2]), θ[3]), p),
         [2.0, 3.0, 0.1], (Constant(0.6),)
+    )
+
+    _push!(
+        "Tilted LogNormal numeric mean",
+        θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
+    )
+    _push!(
+        "Modified Weibull numeric variance",
+        θ -> var(modify(Weibull(θ[1], θ[2]), θ[3])), [1.5, 2.0, 0.3], ()
     )
 
     # Thinning by a detection probability that depends on the event time: the

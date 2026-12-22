@@ -41,7 +41,7 @@ end
 end
 
 @testitem "the piecewise thin has exact mass, cdf and ccdf" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
     using ModifiedDistributions: TimeThinned, get_prob
 
     breaks = [1.0, 2.5]

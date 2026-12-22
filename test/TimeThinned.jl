@@ -43,7 +43,7 @@
 end
 
 @testitem "thin: a constant function matches a fixed probability" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
 
     base = Gamma(2.0, 1.5)
     d = thin(base, t -> 0.4)
@@ -57,7 +57,7 @@ end
 end
 
 @testitem "thin: time-varying errors" begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
 
     # A probability outside [0, 1] is rejected where it is evaluated.
     @test_throws DomainError thin(Exponential(1.0), t -> 2.0)
@@ -75,7 +75,7 @@ end
 end
 
 @testitem "sampling through a law whose event may not happen" begin
-    using Distributions, QuadGK, Random
+    using Distributions, Random
 
     base = thin(Exponential(1.0), 0.5)
     twice = rand(Xoshiro(1), thin(base, t -> 0.5), 8_000)

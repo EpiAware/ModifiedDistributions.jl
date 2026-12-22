@@ -19,7 +19,7 @@ The law is defective, with the convention of a fixed [`thin`](@ref):
 - `quantile` and `invlogccdf` are undefined above the mass and throw a
   `DomainError`.
 
-The mass and the `cdf` are numeric integrals (QuadGK.jl).
+The mass and the `cdf` are numeric integrals.
 `p` must return a value in ``[0, 1]``; a value outside it throws a
 `DomainError` where it is evaluated.
 A function carries no parameters, so only the base parameters join `params()`.
@@ -68,7 +68,7 @@ The probability must stay in ``[0, 1]``.
 
 # Examples
 ```jldoctest
-using ModifiedDistributions, Distributions, QuadGK
+using ModifiedDistributions, Distributions
 
 d = thin(Exponential(2.0), t -> 0.5)
 round(occurrence_probability(d); digits = 6)
@@ -80,9 +80,9 @@ round(occurrence_probability(d); digits = 6)
 "
 thin(dist, p::Function) = TimeThinned(dist, p)
 
-# The probability at `t`, checked to be a probability.
-function _detect_prob(d::TimeThinned, t::Real)
-    p = d.prob(t)
+# The detection probability at `t`, checked to be a probability.
+function _checked_prob(prob, t)
+    p = prob(t)
     (zero(p) <= p <= one(p)) || throw(
         DomainError(
             t,
@@ -90,34 +90,6 @@ function _detect_prob(d::TimeThinned, t::Real)
         )
     )
     return p
-end
-
-# Numeric seams, specialised by the QuadGK extension.
-function _numeric_timethin_mass(dist, prob)
-    throw(
-        ArgumentError(
-            "the mass of a time-thinned $(nameof(typeof(dist))) is a numeric " *
-                "integral; load QuadGK.jl"
-        )
-    )
-end
-
-function _numeric_timethin_ccdf(d, x)
-    throw(
-        ArgumentError(
-            "the ccdf of a time-thinned $(nameof(typeof(d.dist))) is a " *
-                "numeric integral; load QuadGK.jl"
-        )
-    )
-end
-
-function _numeric_timethin_cdf(d, x)
-    throw(
-        ArgumentError(
-            "the cdf of a time-thinned $(nameof(typeof(d.dist))) is a " *
-                "numeric integral; load QuadGK.jl"
-        )
-    )
 end
 
 Base.eltype(::Type{<:TimeThinned{D, F, M}}) where {D, F, M} = float(
@@ -136,7 +108,7 @@ See also: [`pdf`](@ref)
 "
 function logpdf(d::TimeThinned, x::Real)
     insupport(d, x) || return oftype(float(logpdf(d.dist, x)), -Inf)
-    return log(_detect_prob(d, x)) + logpdf(d.dist, x)
+    return log(_checked_prob(d.prob, x)) + logpdf(d.dist, x)
 end
 
 @doc "
@@ -149,8 +121,7 @@ pdf(d::TimeThinned, x::Real) = exp(logpdf(d, x))
 
 @doc "
 
-Compute the cumulative distribution function by numeric integration (needs
-QuadGK.jl). It reaches the mass, not one, as `x` grows.
+Compute the cumulative distribution function by numeric integration. It reaches the mass, not one, as `x` grows.
 
 See also: [`quantile`](@ref)
 "
@@ -172,7 +143,7 @@ logcdf(d::TimeThinned, x::Real) = log(cdf(d, x))
 
 Compute the complementary cumulative distribution function: the mass of the
 event not being observed plus the observed mass after `x`, the latter
-integrated over the upper tail (needs QuadGK.jl).
+integrated over the upper tail.
 
 See also: [`cdf`](@ref)
 "
@@ -221,7 +192,7 @@ invlogccdf(d::TimeThinned, lp::Real) = quantile(d, -expm1(lp))
 function Base.rand(rng::AbstractRNG, d::TimeThinned)
     t = rand(rng, d.dist)
     ismissing(t) && return missing
-    return rand(rng) < _detect_prob(d, t) ? t : missing
+    return rand(rng) < _checked_prob(d.prob, t) ? t : missing
 end
 
 function Base.rand(rng::AbstractRNG, d::TimeThinned, n::Int)

@@ -1,73 +1,26 @@
-# ModifiedDistributions × QuadGK
+# Numeric integrals for the laws with no closed form: the cumulative hazard of a
+# `Modified` with a callable effect or a general link, the normaliser and cdf of
+# a `Tilted`, the mass and cdf of a `TimeThinned`, and the moments of all three.
 #
-# The numeric cumulative-hazard path for `Modified` on a continuous base. When
-# the modification has no closed form — a callable time-varying `effect(t)`
-# (any link), or a scalar effect under a general link (neither log nor
-# identity) — the modified survival needs the integral
-#
-#   H*(t) = ∫ₘᵗ max(g⁻¹(g(h(u)) + effect(u)), 0) du,
-#
-# with h(u) = f(u)/S(u) the base hazard, g the link and m the support minimum.
-# Core routes those cases through the `_numeric_logccdf` / `_numeric_logpdf`
-# seams (with a fallback that asks for a backend); this extension specialises
-# them on the numeric-path type set using QuadGK's adaptive quadrature. The
-# hazard is clamped at zero because a rate is non-negative (matching the
-# identity closed form's clamp).
-#
-# Function owner: ModifiedDistributions (the `_numeric_*` seams). Type owner:
-# ModifiedDistributions (`Modified`). QuadGK owns `quadgk`. No piracy.
-#
-# AD: `quadgk` is pure Julia, so a ForwardDiff `Dual` flows through the
-# integrand — differentiating a numeric-path `Modified` with respect to a
-# parameter of `effect` or the base works. Enzyme/Mooncake through the
-# quadrature, and routing the base hazard through EpiAwareADTools' AD-safe
-# survival for multi-backend safety when a numeric-path `Modified` is a
-# convolution component, are follow-ups.
-module ModifiedDistributionsQuadGKExt
-
-using QuadGK: quadgk_segbuf, cachedrule
-using Distributions: minimum, maximum
-using EpiAwareADTools: primal
-import ModifiedDistributions: _numeric_logccdf, _numeric_logpdf, _quadgk_plan,
-    _numeric_tilt_mgf, _numeric_tilt_cdf, _numeric_tilt_ccdf,
-    _numeric_timethin_mass, _numeric_timethin_cdf, _numeric_timethin_ccdf
-using ModifiedDistributions: Modified, Tilted, TimeThinned, _NumericModified,
-    get_dist, get_effect, get_link, _raw_mod_hazard, _mod_hazard,
-    _scan_crossings, _scan_upper, _primal_dist, _event_quantile
-using Distributions: Distributions, UnivariateDistribution
+# Each integral is planned on primal values: `_quadgk_plan` picks an adaptive
+# mesh, and the Enzyme and Mooncake extensions mark it inactive. A fixed Kronrod
+# rule over that mesh is then summed in plain Julia, which every AD backend
+# differentiates.
 
 # Locate the clamp knots in `(lo, hi)`: the points where the unclamped modified
 # hazard crosses zero, so the clamped integrand switches between active and
-# clamped. Handing these to `quadgk` as subdivision points is essential — a
-# bare adaptive rule can sample only clamped points, estimate the error as zero
-# and never subdivide, silently returning an integral of zero over a mostly
-# clamped interval. Delegates the scan-and-bisect to `_scan_crossings` (shared
-# with the `_IdentityModified` closed form's clamp knots). Skipped for an
-# unbounded-below base (an additive clamp there is ill-posed anyway; a
-# proportional effect never clamps, so there are no interior knots to find).
-_primal_effect(eff::Function) = u -> primal(eff(u))
-_primal_effect(eff) = primal(eff)
-
-function _primal_numeric(d::Modified)
-    return Modified(
-        _primal_dist(get_dist(d)),
-        _primal_effect(get_effect(d)),
-        get_link(d)
-    )
-end
-
+# clamped. A bare adaptive rule can sample only clamped points, estimate the
+# error as zero and return zero for a mostly clamped interval, so the mesh
+# starts from these. An unbounded range has none to find.
 function _clamp_knots(d::Modified, lo::Real, hi::Real)
     lo_p = float(primal(lo))
     hi_p = float(primal(hi))
     (isfinite(lo_p) && isfinite(hi_p)) || return typeof(lo_p + hi_p)[]
-    d_p = _primal_numeric(d)
+    d_p = _primal_dist(d)
     return _scan_crossings(u -> primal(_raw_mod_hazard(d_p, u)), lo_p, hi_p)
 end
 
-# Evaluate the 15-point symmetric Gauss-Kronrod rule on one primal subinterval
-# `[a, b]` using pure arithmetic over `_mod_hazard(d, u)`, keeping Mooncake
-# and Enzyme reverse mode clear of `QuadGK.cachedrule` (`try/catch`) and
-# `QuadGKEnzymeExt`.
+# The 15-point symmetric Gauss-Kronrod rule on one segment `[a, b]`.
 function _kronrod_segment(d::Modified, a::Real, b::Real, xk, wk)
     s = convert(eltype(xk), 0.5) * (b - a)
     mid = a + s
@@ -96,7 +49,7 @@ function _bulk_points(dist_p, lo::T, hi::T) where {T}
 end
 
 function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
-    d_p = _primal_numeric(d)
+    d_p = _primal_dist(d)
     scan_hi = min(xf_p, _scan_upper(get_dist(d_p)))
     knots = _clamp_knots(d_p, m_p, scan_hi)
     append!(knots, _bulk_points(get_dist(d_p), m_p, xf_p))
@@ -113,12 +66,8 @@ function _quadgk_plan(d::Modified, m_p::Real, xf_p::Real)
     return (segs_p, xk, wk, hm_p, hx_p)
 end
 
-# The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du. Clamp knots, adaptive
-# QuadGK subdivision, cached Kronrod nodes/weights, and primal boundary
-# hazards `(hm_p, hx_p)` are structural mesh data planned in `_quadgk_plan`
-# (held non-differentiable by the AD extensions). Summation over the resolved
-# segments runs in pure Julia outside `_quadgk_plan`, with branchless
-# first-order Leibniz boundary terms `(xf_raw - xf_p) * hx_p - (m_raw - m_p) *
+# The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du, summed over the planned
+# segments with branchless first-order Leibniz boundary terms `(xf_raw - xf_p) * hx_p - (m_raw - m_p) *
 # hm_p` that propagate `∂H*/∂x` and `∂H*/∂m` across forward and reverse AD
 # without evaluating `_mod_hazard` on active parameters at a singular boundary
 # `m_p = 0`.
@@ -161,15 +110,9 @@ function _numeric_logpdf(d::_NumericModified, x::Real)
     return log(hstar) - cumhaz
 end
 
-# --- Weighted integrals: exponential tilting and time-varying thinning -------
+# --- Integrals of `w(t) * pdf(dist, t)` for a weight `w` ---------------------
 #
-# The tilted law's normalising constant `E[exp(rate * T)]` (for a base with no
-# closed-form mgf) and its cdf, and the mass and cdf of a law thinned by a
-# detection probability `p(t)`, are integrals of `w(t) * pdf(dist, t)` for a
-# weight `w`. They follow the same plan as the cumulative hazard above: the
-# adaptive mesh is planned on primal values (`_quadgk_plan`, held outside AD),
-# and a fixed Kronrod rule over the mesh differentiates in pure Julia. An
-# integral to an infinite upper bound maps `u in [0, 1)` to
+# An integral to an infinite upper bound maps `u in [0, 1)` to
 # `t = lo + u / (1 - u)`.
 
 # The weight `exp(rate * t)` of a tilt; a detection probability is its own
@@ -183,26 +126,26 @@ _primal_weight(w::Function) = t -> primal(w(t))
 
 # The weight at `t`.
 _weight(w::_TiltWeight, t) = exp(w.rate * t)
-function _weight(w::Function, t)
-    p = w(t)
-    (zero(p) <= p <= one(p)) || throw(
-        DomainError(
-            t,
-            "the detection probability must lie in [0, 1], but p($(t)) = $(p)",
-        )
-    )
-    return p
+_weight(w::Function, t) = _checked_prob(w, t)
+
+# The weight `(t - center)^power` of a moment.
+struct _PowerWeight{T}
+    center::T
+    power::Int
 end
+
+_primal_weight(w::_PowerWeight) = _PowerWeight(primal(w.center), w.power)
+_weight(w::_PowerWeight, t) = (t - w.center)^w.power
 
 # `w(t) * pdf(dist, t)`, or zero where it is not finite (a singular boundary
 # density). A tilt multiplies on the log scale to keep a large `rate * t`
 # finite.
 function _density(dist, w::_TiltWeight, t)
-    g = exp(w.rate * t + Distributions.logpdf(dist, t))
+    g = exp(w.rate * t + logpdf(dist, t))
     return isfinite(g) ? g : zero(g)
 end
-function _density(dist, w::Function, t)
-    g = _weight(w, t) * Distributions.pdf(dist, t)
+function _density(dist, w, t)
+    g = _weight(w, t) * pdf(dist, t)
     return isfinite(g) ? g : zero(g)
 end
 
@@ -211,7 +154,7 @@ end
 # contributes nothing; it is not evaluated through `logpdf`, whose forward-mode
 # derivative at the edge is `0 * Inf = NaN`.
 function _boundary_density(dist, w, t)
-    p = Distributions.pdf(dist, t)
+    p = pdf(dist, t)
     return p > 0 && isfinite(p) ? _weight(w, t) * p : zero(p * _weight(w, t))
 end
 
@@ -225,11 +168,24 @@ end
 # integrator spends its evaluation budget on it. A detection probability is at
 # most one, so it always decays with the base.
 _check_decay(dist_p, w) = nothing
+# A moment is finite only if `t * w(t) * pdf(t)` falls in the tail.
+function _check_decay(dist_p, w::_PowerWeight)
+    lo = minimum(dist_p)
+    far = _event_quantile(dist_p, 1 - 1.0e-12) - lo
+    size(t) = t * _density(dist_p, w, lo + t)
+    size(10 * far) > size(far) && throw(
+        DomainError(
+            w.power,
+            "the moment of this order is infinite or too large to integrate"
+        )
+    )
+    return nothing
+end
 function _check_decay(dist_p, w::_TiltWeight)
     far = _event_quantile(dist_p, 1 - 1.0e-9)
     farther = _event_quantile(dist_p, 1 - 1.0e-12)
-    grows = w.rate * farther + Distributions.logpdf(dist_p, farther) >
-        w.rate * far + Distributions.logpdf(dist_p, far)
+    grows = w.rate * farther + logpdf(dist_p, farther) >
+        w.rate * far + logpdf(dist_p, far)
     return grows && throw(
         DomainError(
             w.rate,
@@ -333,14 +289,14 @@ function _weighted_integral(dist, w, lo, hi)
 end
 
 # `E[exp(rate * T)]` for a base with no closed-form mgf.
-function _numeric_tilt_mgf(dist::UnivariateDistribution, rate::Real)
-    lo = float(Distributions.minimum(dist))
-    hi = float(Distributions.maximum(dist))
+function _numeric_tilt_mgf(dist, rate::Real)
+    lo = float(minimum(dist))
+    hi = float(maximum(dist))
     return _weighted_integral(dist, _TiltWeight(rate), lo, hi)
 end
 
 function _numeric_tilt_cdf(d::Tilted, x::Real)
-    lo = float(Distributions.minimum(d.dist))
+    lo = float(minimum(d.dist))
     w = _TiltWeight(d.rate)
     return _weighted_integral(get_dist(d), w, lo, float(x)) * exp(-d.logmgf)
 end
@@ -348,26 +304,71 @@ end
 # The upper tail of a tilt, integrated directly from `x` so a far-tail
 # probability keeps its relative precision.
 function _numeric_tilt_ccdf(d::Tilted, x::Real)
-    hi = float(Distributions.maximum(d.dist))
+    hi = float(maximum(d.dist))
     w = _TiltWeight(d.rate)
     return _weighted_integral(get_dist(d), w, float(x), hi) * exp(-d.logmgf)
 end
 
 # The mass and the cdf of a time-thinned law.
-function _numeric_timethin_mass(dist::UnivariateDistribution, prob::Function)
-    lo = float(Distributions.minimum(dist))
-    hi = float(Distributions.maximum(dist))
+function _numeric_timethin_mass(dist, prob::Function)
+    lo = float(minimum(dist))
+    hi = float(maximum(dist))
     return _weighted_integral(dist, prob, lo, hi)
 end
 
 function _numeric_timethin_ccdf(d::TimeThinned, x::Real)
-    hi = float(Distributions.maximum(d.dist))
+    hi = float(maximum(d.dist))
     return 1 - d.mass + _weighted_integral(get_dist(d), d.prob, float(x), hi)
 end
 
 function _numeric_timethin_cdf(d::TimeThinned, x::Real)
-    lo = float(Distributions.minimum(d.dist))
+    lo = float(minimum(d.dist))
     return _weighted_integral(get_dist(d), d.prob, lo, float(x))
 end
 
-end # module
+# --- Moments -----------------------------------------------------------------
+#
+# The mean and variance of the event time, given that the event happens.
+
+const _NumericMoments = Union{Tilted, TimeThinned, _ContinuousModified}
+
+function _moment(d, center, power)
+    total = _weighted_integral(
+        d, _PowerWeight(center, power), float(minimum(d)), float(maximum(d))
+    )
+    return total / occurrence_probability(d)
+end
+
+@doc "
+
+Compute the mean by numeric integration, given that the event happens.
+
+See also: [`var`](@ref)
+"
+mean(d::_NumericMoments) = _moment(d, zero(float(minimum(d))), 1)
+
+@doc "
+
+Compute the variance by numeric integration, given that the event happens.
+
+See also: [`mean`](@ref)
+"
+var(d::_NumericMoments) = _moment(d, mean(d), 2)
+
+@doc "
+
+Compute the mean from the reconstructed PMF.
+
+See also: [`var`](@ref)
+"
+mean(d::_DiscreteModified) = sum(first(_discrete_grid(d)) .* _modified_pmf(d))
+
+@doc "
+
+Compute the variance from the reconstructed PMF.
+
+See also: [`mean`](@ref)
+"
+function var(d::_DiscreteModified)
+    return sum((first(_discrete_grid(d)) .- mean(d)) .^ 2 .* _modified_pmf(d))
+end

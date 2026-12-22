@@ -10,6 +10,7 @@ Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 LogExpFunctions = "2ab3a3ac-af41-5b50-aa03-7779005ae688"
+QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
@@ -19,7 +20,6 @@ ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
-QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
 SurvivalDistributions = "7121986e-ae89-4673-ae4e-1cb822919a18"
 
 [extensions]
@@ -28,7 +28,6 @@ ModifiedDistributionsComposableRecurrencesExt = "ComposableRecurrences"
 ModifiedDistributionsComposedDistributionsExt = "ComposedDistributions"
 ModifiedDistributionsEnzymeExt = "Enzyme"
 ModifiedDistributionsMooncakeExt = "Mooncake"
-ModifiedDistributionsQuadGKExt = "QuadGK"
 ModifiedDistributionsSurvivalDistributionsExt = "SurvivalDistributions"
 
 [compat]

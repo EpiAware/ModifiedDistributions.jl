@@ -34,8 +34,7 @@ so `log` gives proportional hazards and `identity` gives additive hazards. A
 named links ([`LogLink`](@ref), [`IdentityLink`](@ref), [`LogitLink`](@ref))
 are built-in, and any invertible callable can be wrapped with
 [`hazard_link`](@ref). The log and identity links have analytic forms; a
-general link takes the numeric cumulative-hazard path, enabled by loading a
-quadrature backend (`using QuadGK`).
+general link is integrated numerically.
 
 # See also
 - [`modify`](@ref): the verb that builds a [`Modified`](@ref) distribution.
@@ -167,9 +166,8 @@ Wrap a link and its inverse as a [`HazardLink`](@ref).
 The link `g` maps a hazard onto the scale the additive `effect` acts on, and
 `invlink` maps back. Use the built-in [`LogLink`](@ref) or
 [`IdentityLink`](@ref) for the analytic choices; this constructor is for a
-user-supplied invertible callable. A general link takes the numeric
-cumulative-hazard path, so [`modify`](@ref) with one needs a quadrature backend
-(`using QuadGK`) to evaluate.
+user-supplied invertible callable, whose cumulative hazard is integrated
+numerically.
 
 On a continuous base the hazard is a rate in `[0, ∞)`, so `g` must accept that
 whole range: a rate link (like `log`) works, but a probability link whose
@@ -228,8 +226,7 @@ belongs to the segment it OPENS, matching a right-continuous step function
 (the segment strictly below a breakpoint uses the earlier multiplier, the
 segment starting AT the breakpoint uses the next one). Segment `i`'s hazard
 is `multipliers[i]` times the base hazard, giving a closed-form cumulative
-hazard (a sum of base log-survival differences) and needing no
-quadrature backend. A zero multiplier switches a segment's hazard off
+hazard (a sum of base log-survival differences). A zero multiplier switches a segment's hazard off
 entirely; a trailing zero multiplier (as [`gate`](@ref) builds) leaves a
 sub-stochastic (defective) law, queryable through [`occurrence_probability`](@ref)/
 [`is_defective`](@ref).
@@ -370,10 +367,7 @@ the link:
 - continuous base, callable `effect(t)` (any link) or a scalar effect under a
   general link: the modified cumulative hazard
   ``H^{*}(t) = \\int_m^t \\max(g^{-1}(g(h(u)) + \\text{effect}(u)), 0)\\,du``
-  has no closed form and takes the numeric path, evaluated by quadrature. The
-  `Modified` constructs freely, but evaluating it needs a quadrature backend
-  loaded (`using QuadGK`, supplied by `ModifiedDistributionsQuadGKExt`);
-  without one it throws an `ArgumentError` pointing at the backend.
+  has no closed form and is integrated numerically.
 
 Every link works on a *discrete* base through the per-bin reconstruction.
 
@@ -476,8 +470,7 @@ struct Modified{
         end
         # Anything else on a continuous base — a callable time-varying effect
         # (any link), or a scalar effect under a general link (neither log nor
-        # identity) — takes the numeric cumulative-hazard path, which needs a
-        # quadrature backend (`using QuadGK`) to evaluate but constructs freely.
+        # identity) — takes the numeric cumulative-hazard path.
         return new{D, E, L, S}(_own_base(dist), effect, link)
     end
 end
@@ -516,10 +509,8 @@ chosen by dispatch:
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
   any link (including `logit` or a custom `hazard_link`);
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
-  under a general link, is time-varying and takes the numeric cumulative-hazard
-  path. It constructs freely, but evaluating it needs a quadrature backend
-  loaded (`using QuadGK`); without one it throws an `ArgumentError` naming the
-  backend.
+  under a general link, has no closed form, so its cumulative hazard is
+  integrated numerically.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
 same numeric path. The `logit` link is a probability link for a discrete base;
@@ -876,7 +867,7 @@ end
 
 # Scan `[lo, hi]` for sign changes of `f`, bisecting each bracket down to a
 # knot. Shared by the identity closed form (`f` is the base hazard offset by a
-# clamp level `c = -β`) and the QuadGK extension's numeric path (`f` is the
+# clamp level `c = -β`) and the numeric path (`f` is the
 # unclamped modified hazard, clamp level 0): both locate the points where a
 # clamped rate switches between active and clamped. `f` may return a `Dual`
 # (an effect or base parameter differentiated), but the comparisons act on its
@@ -932,6 +923,12 @@ function _primal_dist(d::Affine)
     return Affine(_primal_dist(get_dist(d)), primal(d.scale), primal(d.shift))
 end
 
+function _primal_dist(d::Modified)
+    return Modified(
+        _primal_dist(get_dist(d)), _primal_effect(get_effect(d)), get_link(d)
+    )
+end
+
 # The point below which a share `p` of the events that happen fall.
 _event_quantile(dist, p) = quantile(dist, p * occurrence_probability(dist))
 
@@ -946,8 +943,7 @@ end
 # coarsen the scan grid past the (bounded) active band. Beyond the base's
 # bulk the hazard is either exhausted or (for an additive clamp) clamped to
 # zero, so there are no knots to find there. Shared by the identity closed
-# form (`_identity_cumhazard_clamped`) and the QuadGK extension's numeric
-# path. Evaluated on `_primal_dist` so AD parameters neither enter
+# form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on `_primal_dist` so AD parameters neither enter
 # `quantile` nor taint the scan endpoint, falling back to +Inf if the
 # deep quantile overflows.
 function _scan_upper(dist)
@@ -1088,32 +1084,8 @@ end
 #
 # When the modified cumulative hazard H*(t) = ∫ₘᵗ g⁻¹(g(h(u)) + effect(u)) du
 # has no closed form — a callable time-varying `effect(t)` (any link), or a
-# scalar effect under a general link (neither log nor identity) — it needs
-# numeric integration. Core routes those cases through the `_numeric_*` seams
-# and gives them a fallback that asks for a quadrature backend; the real methods
-# are supplied by `ModifiedDistributionsQuadGKExt` when QuadGK is loaded (#77b).
-# Constructing such a `Modified` always succeeds so downstream code can build.
-
-const _NUMERIC_PATH_MSG = string(
-    "the numeric hazard path — a callable time-varying `effect(t)`, or a ",
-    "general hazard link on a continuous base — needs a quadrature backend; ",
-    "load QuadGK (`using QuadGK`) to enable it. A scalar `log`/`identity` ",
-    "effect on a continuous base, or a per-bin vector effect on a discrete ",
-    "base, uses a closed form and needs no backend."
-)
-
-# The modified log-survival `logS*(t) = -H*(t)` on the numeric path. The
-# fallback asks for a backend; `ModifiedDistributionsQuadGKExt` specialises it.
-_numeric_logccdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
-
-# The modified log-density `log h*(t) - H*(t)` on the numeric path. The
-# fallback asks for a backend; `ModifiedDistributionsQuadGKExt` specialises it.
-_numeric_logpdf(::Modified, x) = throw(ArgumentError(_NUMERIC_PATH_MSG))
-
-# Structural quadrature mesh planner (clamp knots + adaptive QuadGK segments
-# + Kronrod rule). Specialised by `ModifiedDistributionsQuadGKExt` and marked
-# non-differentiable by the Enzyme and Mooncake extensions.
-function _quadgk_plan end
+# scalar effect under a general link (neither log nor identity) — it is
+# integrated numerically (see `quadrature.jl`).
 
 # The numeric path covers a continuous base with either a callable effect (any
 # link) or a scalar effect under a general link. The two scalar closed-form
@@ -1381,10 +1353,6 @@ See also: [`cdf`](@ref)
 "
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
 
-# The identity and numeric paths sample by quantile inversion of a uniform
-# draw; the log link overrides `rand` with its closed form above. The bracketed
-# bisection of the monotone cdf covers the numeric path, whose cdf routes
-# through the quadrature backend (or raises the load-QuadGK fallback).
 function quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
