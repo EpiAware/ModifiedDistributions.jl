@@ -54,7 +54,7 @@ Unwrapping recovers the baseline delay underneath every layer.
 
 ```julia
 using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline) == admission
+get_dist_recursive(pipeline)
 ```
 
 The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/) carries this same pipeline further: how modifiers work inside convolved delays and how modifiers apply across a composed chain.

@@ -2,163 +2,98 @@
 #
 # ## Introduction
 #
-# [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl)
-# builds chains of distributions: a `Sequential` links a series of steps, and
-# the whole chain observes one scalar quantity, the convolved total of its
-# steps (see ComposedDistributions.jl's [linear chain
-# tutorial](https://composeddistributions.epiaware.org/dev/tutorials/linear-chain)
-# for why).
-# When ComposedDistributions is loaded alongside ModifiedDistributions a package
-# extension lets the modifier verbs apply to a chain directly.
-# A modifier on a chain modifies that observed scalar: the chain collapses
-# to its convolved total first, then the modifier wraps the resulting univariate
-# distribution.
+# [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) joins named steps, such as onset to admission and admission to death, into a chain.
+# A modifier applied to a chain changes the total time from its first event to its last.
 #
 # ### What are we going to do in this exercise
 #
-# 1. Build a `Sequential` chain and collapse it with `observed_distribution`.
-# 2. Apply [`weight`](@ref), [`affine`](@ref) and [`thin`](@ref) to the chain
-#    and check the modifier lands on the chain's observed scalar.
-# 3. See how this package and ComposedDistributions.jl split the work between
-#    them.
+# 1. Build a chain of two steps.
+# 2. Rescale and thin its total delay.
+# 3. Weight an observed total.
+# 4. Modify a single step instead.
 #
 # ### What might I need to know before starting
 #
-# This tutorial builds on the [Getting started](@ref getting-started) overview
-# and the [modifier pipeline](@ref modifier-pipeline) tutorial.
-# It additionally needs ComposedDistributions.jl, which is pinned in the docs
-# environment.
+# This tutorial builds on the [Getting started](@ref getting-started) overview and the [A modifier pipeline](@ref modifier-pipeline) tutorial.
 
 # ## Packages used
 #
-# Loading ComposedDistributions activates the extension; no extra import is
-# needed to reach the modifier methods for a chain.
 # CairoMakie and AlgebraOfGraphics are used for plotting only.
 
-using ModifiedDistributions, Distributions
-using ComposedDistributions
+using ModifiedDistributions, ComposedDistributions, Distributions
 using CairoMakie, AlgebraOfGraphics
 
 CairoMakie.activate!(type = "png", px_per_unit = 2)
 set_theme!(theme_latexfonts(); fontsize = 14)
 
-# ## A sequential chain and its observed scalar
-#
-# A `Sequential` chain of two delays represents, say, onset to admission and
-# admission to death.
-# Its realisation is a vector of step values, so a chain is a multivariate
-# distribution.
+# Each figure below compares cumulative probabilities.
+
+function compare(dists; ts = collect(range(0.0, 20.0; length = 200)))
+    curves = (
+        t = repeat(ts, length(dists)),
+        value = reduce(vcat, [cdf.(last(d), ts) for d in dists]),
+        dist = repeat(first.(dists); inner = length(ts)),
+    )
+    return draw(
+        data(curves) *
+            mapping(
+            :t => "Onset to death (days)", :value => "Cumulative probability",
+            color = :dist => presorted => "Distribution"
+        ) *
+            visual(Lines, linewidth = 2);
+        figure = (size = (600, 350),)
+    )
+end;
+
+# ## A chain of two steps
 
 chain = sequential(
     :onset_admit => Gamma(2.0, 1.0),
     :admit_death => LogNormal(0.5, 0.4)
 )
-event_names(chain)
 
-# A downstream observation sees one quantity: the total elapsed time from origin
-# to the terminal event, the convolution of the steps.
-# The function `observed_distribution` lowers the chain to that univariate
-# scalar.
-# We show only its type, because printing the full object dumps its
-# quadrature internals.
+# `observed_distribution` gives the total, from onset to death.
 
-observed = observed_distribution(chain)
-typeof(observed)
+total = observed_distribution(chain);
 
-# ## A modifier lands on the observed scalar
+# ## Modify the total
 #
-# [`weight`](@ref) on the chain weights the observed total.
-# The extension collapses the chain to `observed` and weights that, so the two
-# log-densities printed below match: weighting the chain is weighting the
-# observed scalar.
+# [`affine`](@ref) on the chain rescales the total, and [`thin`](@ref) lets only a share of patients reach the end.
 
-wd = weight(chain, 3.0)
-(weighted_chain = logpdf(wd, 5.0), manual = 3.0 * logpdf(observed, 5.0))
-
-# Unwrapping the weighted chain with [`get_dist`](@ref) recovers a univariate
-# distribution, the observed scalar, rather than the multivariate chain.
-
-unwrapped = get_dist(wd)
-typeof(unwrapped)
-
-# It behaves like the collapsed total: the two log-densities printed below
-# are identical.
-
-(unwrapped = logpdf(unwrapped, 5.0), observed = logpdf(observed, 5.0))
-
-# [`affine`](@ref) reparameterises the observed total the same way, matching
-# the affine transform of the collapsed distribution.
-
-ad = affine(chain; scale = 2.0, shift = 1.0)
-(
-    affine_chain = logpdf(ad, 10.0),
-    manual = logpdf(affine(observed; scale = 2.0, shift = 1.0), 10.0),
+compare(
+    [
+        "original" => total,
+        "twice as long" => affine(chain; scale = 2.0),
+        "30% die" => thin(chain, 0.3),
+    ]
 )
 
-# Plotting the observed total's density next to its affine transform shows
-# the modifier acting on the chain's one observed quantity: the transformed
-# density is stretched, shifted and lowered relative to the total.
-
-ts = collect(range(0.0, 25.0; length = 200))
-total_curves = (
-    t = vcat(ts, ts),
-    density = vcat(pdf.(observed, ts), pdf.(ad, ts)),
-    dist = vcat(
-        fill("observed total", length(ts)),
-        fill("affine 2X + 1", length(ts))
-    ),
-)
-draw(
-    data(total_curves) *
-        mapping(
-        :t => "Total delay", :density => "Probability density",
-        color = :dist => "Distribution"
-    ) *
-        visual(Lines, linewidth = 2);
-    figure = (size = (600, 350),)
-)
-
-# [`thin`](@ref) attaches a forward-series op to the chain's observed total and
-# makes it defective, exactly as it does for a plain distribution: the total
-# holds mass `0.3` and its `logpdf` gains `log(0.3)`, as the two values printed
-# below show.
-
-td = thin(chain, 0.3)
-(
-    thinned = logpdf(td, 5.0),
-    observed_plus_log_p = logpdf(observed, 5.0) + log(0.3),
-)
-
-# The observation-time weight forms carry over too, since they are defined on
-# the collapsed scalar; the printed pair matches again.
-
-wd_obs = weight(chain)
-(
-    observation_time = logpdf(wd_obs, (value = 5.0, weight = 3.0)),
-    manual = 3.0 * logpdf(observed, 5.0),
-)
-
-# ## How the two packages fit together
+# ## Weight an observed total
 #
-# The extension in this package handles the forward direction: a modifier
-# applied to a whole chain modifies the scalar the chain observes.
-# The reverse direction — modifier leaves sitting inside a composed tree
-# (the `get_dist` peel, `rewrap_leaf`, the table hooks and shared tags) — is handled
-# by this package's extension too, so a chain built from already modified steps
-# composes correctly.
-# The split follows package ownership: this package owns the modifier verbs,
-# ComposedDistributions owns the chain types, and each extension lives with
-# the package that depends on both, so neither commits type piracy.
-# A `Parallel` has several independent endpoints, so a verb modifies each of its
-# branches and returns a `Parallel`.
+# [`weight`](@ref) counts a record several times.
+# Three patients who each died five days after onset contribute
+
+logpdf(weight(chain, 3.0), 5.0)
+
+# ## Modify one step
 #
+# A step can be modified before it goes into the chain.
+# Here the hazard of admission is halved, which delays the total.
+
+slower = sequential(
+    :onset_admit => modify(Gamma(2.0, 1.0), -log(2.0)),
+    :admit_death => LogNormal(0.5, 0.4)
+)
+
+compare(
+    [
+        "original" => total,
+        "admission hazard halved" => observed_distribution(slower),
+    ]
+)
+
 # ## Summary
 #
-# - `observed_distribution` collapses a `Sequential` chain to the univariate
-#   total it observes.
-# - [`weight`](@ref), [`affine`](@ref) and [`thin`](@ref) on a chain modify that
-#   observed scalar, matching the modifier applied to the collapsed
-#   distribution.
-# - This package applies modifiers to a chain; ComposedDistributions.jl
-#   handles modifier leaves inside a chain, so modifiers compose with chains
-#   from either side.
+# - A modifier on a chain changes its total delay.
+# - A modifier on a step changes that step, and the total follows.
+# - A modifier on `parallel` branches changes each branch.
