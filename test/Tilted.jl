@@ -227,7 +227,8 @@ end
         return Float64(log(total))
     end
     # The density is infinite at the top, at the bottom and at both ends.
-    for (a, b) in ((2.0, 0.5), (0.5, 2.0), (0.5, 0.5)), rate in (-5.0, -1.0, 2.0)
+    shapes = ((2.0, 0.5), (0.5, 2.0), (0.5, 0.5))
+    for (a, b) in shapes, rate in (-5.0, -1.0, 2.0)
         base = Beta(a, b)
         d = tilt(base, rate)
         for x in (0.1, 0.4, 0.9)

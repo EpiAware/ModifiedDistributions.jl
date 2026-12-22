@@ -13,9 +13,9 @@ __precompile__(false)
 
 using ModifiedDistributions
 import Distributions
-using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential, Gamma,
-    LogNormal, MixtureModel, Normal, Uniform, Weibull, ccdf, cdf, invlogccdf,
-    logccdf, logcdf, logpdf, mean, pdf, quantile, var
+using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential,
+    Gamma, LogNormal, MixtureModel, Normal, Uniform, Weibull, ccdf, cdf,
+    invlogccdf, logccdf, logcdf, logpdf, mean, pdf, quantile, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
