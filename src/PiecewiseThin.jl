@@ -104,18 +104,19 @@ end
 _param_type(_) = Float64
 
 # The base cdf and ccdf with the support edges taken as exact, so an edge is
-# never evaluated, and with one result type so the sums below stay stable.
+# never evaluated, and with one result type so the sums below stay stable. A
+# base that may never happen stops short of one.
 function _base_cdf(dist, t)
     T = promote_type(typeof(float(t)), _param_type(params(dist)))
     t <= minimum(dist) && return zero(T)
-    t >= maximum(dist) && return one(T)
+    t >= maximum(dist) && return convert(T, occurrence_probability(dist))
     return convert(T, cdf_ad_safe(dist, t))
 end
 
 function _base_ccdf(dist, t)
     T = promote_type(typeof(float(t)), _param_type(params(dist)))
     t <= minimum(dist) && return one(T)
-    t >= maximum(dist) && return zero(T)
+    t >= maximum(dist) && return convert(T, 1 - occurrence_probability(dist))
     return convert(T, ccdf_ad_safe(dist, t))
 end
 

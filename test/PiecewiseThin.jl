@@ -98,3 +98,31 @@ end
     @test ForwardDiff.derivative(f, 2.0) ≈ (f(2.0 + h) - f(2.0 - h)) / 2h rtol =
         1.0e-6
 end
+
+@testitem "a piecewise thin of a law that may never happen" begin
+    using Distributions
+
+    p(t) = t < 1 ? 0.2 : t < 3 ? 0.9 : 0.4
+    bases = (
+        gate(Gamma(2.0, 1.0), 0.0, 2.0),
+        thin(Gamma(2.0, 1.0), 0.7),
+        thin(Gamma(2.0, 1.0), t -> exp(-0.2 * t)),
+        modify(Gamma(2.0, 1.0), -0.2; link = identity),
+        affine(gate(Weibull(1.5, 2.0), 0.5, 3.0); scale = 2.0),
+    )
+    for base in bases
+        # One probability throughout is a plain thin.
+        same = thin(base, [1.0], [0.5, 0.5])
+        plain = thin(base, 0.5)
+        @test occurrence_probability(same) ≈ occurrence_probability(plain)
+        for x in (0.5, 1.5, 10.0, Inf)
+            @test cdf(same, x) ≈ cdf(plain, x) atol = 1.0e-12
+            @test ccdf(same, x) ≈ ccdf(plain, x) atol = 1.0e-12
+        end
+        # The mass is where the cdf ends, and no more than the base's.
+        d = thin(base, [1.0, 3.0], [0.2, 0.9, 0.4])
+        @test cdf(d, 1.0e4) ≈ occurrence_probability(d) rtol = 1.0e-8
+        @test occurrence_probability(d) < 0.9 * occurrence_probability(base)
+        @test is_defective(d)
+    end
+end
