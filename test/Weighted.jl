@@ -875,7 +875,7 @@ end
 end
 
 @testitem "a weight stays outside the wrappers of Distributions" begin
-    using Distributions
+    using ConvolvedDistributions, Distributions
 
     g = Gamma(2.0, 1.0)
     w = weight(g, 3.0)
@@ -904,5 +904,10 @@ end
     @test pdf(MixtureModel(modified, [0.4, 0.6]), 1.3) ≈
         0.4 * pdf(modified[1], 1.3) + 0.6 * pdf(modified[2], 1.3)
     @test_throws "weight the result" OrderStatistic(w, 3, 2)
+    for combine in (convolved, difference)
+        @test_throws ArgumentError combine(w, Exponential(1.0))
+        @test_throws ArgumentError combine(g, affine(w; scale = 2.0))
+        @test combine(modify(g, 0.1), g) isa Distribution
+    end
     @test_throws "weight the result" JointOrderStatistics(w, 3)
 end

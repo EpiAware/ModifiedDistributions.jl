@@ -10,7 +10,8 @@
 # 1. Rescale and shift a delay with [`affine`](@ref).
 # 2. Keep only the share of events that are seen with [`thin`](@ref).
 # 3. Change a hazard with [`modify`](@ref).
-# 4. Stack modifiers, and get the original delay back.
+# 4. Slow the reports of a daily delay at the weekend with [`apply_hazard_effects`](@ref ModifiedDistributions.apply_hazard_effects).
+# 5. Stack modifiers, and get the original delay back.
 #
 # ### What might I need to know before starting
 #
@@ -108,6 +109,40 @@ compare(
     ylabel = "Probability still waiting"
 )
 
+# ## Slow reports at the weekend
+#
+# Reports are often counted by day, and fewer arrive at a weekend.
+# `apply_hazard_effects` takes the probability of each delay in days and one effect for each day.
+# It adds the effects to the hazard on the logit scale, so every hazard stays between 0 and 1.
+#
+# Here a case is recorded on a Thursday, so days 2 and 3 are the first weekend.
+
+using ModifiedDistributions: apply_hazard_effects
+
+days = 0:14
+baseline = pdf.(NegativeBinomial(6.0, 0.6), days)
+baseline = baseline ./ sum(baseline)
+
+is_weekend = [mod(day, 7) in (2, 3) for day in days]
+with_weekends = apply_hazard_effects(baseline, -2.0 .* is_weekend)
+
+reports = (
+    day = repeat(days, 2),
+    probability = [baseline; with_weekends],
+    delay = repeat(["baseline", "fewer at weekends"]; inner = length(days)),
+)
+draw(
+    data(reports) *
+        mapping(
+        :day => "Delay (days)", :probability => "Probability of a report",
+        color = :delay => "Delay", dodge = :delay
+    ) *
+        visual(BarPlot);
+    figure = (size = (600, 350),)
+)
+
+# The reports that a weekend holds back arrive in the days after it.
+
 # ## Stack modifiers
 #
 # A modified distribution is a distribution, so it can be modified again.
@@ -138,4 +173,5 @@ get_dist_recursive(pipeline)
 # - [`affine`](@ref) rescales and shifts a distribution.
 # - [`thin`](@ref) keeps the share of events that are seen.
 # - [`modify`](@ref) multiplies the hazard, or adds to it with `link = identity`.
+# - `apply_hazard_effects` changes the hazard of a daily delay on each day.
 # - Modifiers stack, and `get_dist_recursive` gives the original distribution back.

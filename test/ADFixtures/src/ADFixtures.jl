@@ -1002,10 +1002,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # Wrappers as a leaf, inside a convolved sum, and inside a composed chain.
-    for (label, wrap) in (
-            ("affine", g -> affine(g; scale = 1.5, shift = 0.5)),
-            ("weight", g -> weight(g, 2.0)),
-            ("thin", g -> thin(g, 0.7)),
+    # A sum refuses a weighted part, so its weight goes on the sum.
+    inside(wrap, g, h) = convolved(wrap(g), h)
+    outside(wrap, g, h) = wrap(convolved(g, h))
+    for (label, wrap, sum_with) in (
+            ("affine", g -> affine(g; scale = 1.5, shift = 0.5), inside),
+            ("weight", g -> weight(g, 2.0), outside),
+            ("thin", g -> thin(g, 0.7), inside),
         )
         _push!(
             "$(label) Gamma leaf cdf",
@@ -1015,7 +1018,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _push!(
             "Convolved $(label) Gamma+LogNormal cdf",
             (θ, x_eval) -> cdf(
-                convolved(wrap(Gamma(θ[1], θ[2])), LogNormal(0.5, 0.4)), x_eval
+                sum_with(wrap, Gamma(θ[1], θ[2]), LogNormal(0.5, 0.4)), x_eval
             ),
             [2.0, 1.0], (Constant(6.0),)
         )

@@ -40,6 +40,8 @@ Base.:+(d::Weighted, x::Real) = _reweight(d, d.dist + x)
 Base.:*(x::Real, d::Weighted) = _reweight(d, x * d.dist)
 
 # A weight on one part of a law has no meaning.
+# ConvolvedDistributions refuses a part of a sum or difference that has one.
+has_weight(::Weighted) = true
 function MixtureModel(
         parts::Vector{C}, prior::Categorical
     ) where {C <: AbstractModifiedDistribution}
