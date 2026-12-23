@@ -1374,3 +1374,13 @@ end
     never = modify(thin(g, 0.5), 0.0; link = identity)
     @test any(ismissing, rand(Xoshiro(1), never, 100))
 end
+
+@testitem "an effect that cannot be used says why" begin
+    using Distributions, LogExpFunctions
+
+    d = modify(Gamma(2.0, 0.2), 0.5; link = logit)
+    @test isfinite(logpdf(d, 0.02))
+    @test_throws "hazard between 0 and 1" logpdf(d, 3.0)
+    @test_throws DomainError cdf(d, 3.0)
+    @test_throws "one effect for each bin" modify(Poisson(2.0), Float64[])
+end

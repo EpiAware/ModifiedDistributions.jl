@@ -11,9 +11,20 @@ _logistic(x::Real) = inv(one(x) + exp(-x))
 # base's hazard (the numeric cumulative-hazard path). There the hazard is a
 # rate in [0, ∞), not a probability, so a value outside (0, 1) is genuinely
 # out of domain and must throw rather than silently pin to the same saturated
-# constant `_logit` would return. `log` and `log1p` throw `DomainError` for a
-# negative argument, which covers both `p < 0` and `p > 1` here.
-_logit_strict(p::Real) = log(p) - log1p(-p)
+# constant `_logit` would return.
+function _logit_strict(p::Real)
+    0 <= primal(p) <= 1 || isnan(p) || _throw_no_logit(primal(p))
+    return log(p) - log1p(-p)
+end
+@noinline function _throw_no_logit(hazard)
+    throw(
+        DomainError(
+            hazard,
+            "the logit link needs a hazard between 0 and 1, and the hazard " *
+                "of this law goes outside that; use the log or identity link"
+        )
+    )
+end
 
 @doc """
 
@@ -404,6 +415,11 @@ struct Modified{
                     "For censored or discretised distributions whose " *
                     "`value_support` is abstract (e.g. `IntervalCensored`), " *
                     "apply `modify` before interval censoring."
+            )
+        )
+        effect isa AbstractVector && isempty(effect) && throw(
+            ArgumentError(
+                "the vector of effects is empty; give one effect for each bin"
             )
         )
         discrete = S === Discrete
