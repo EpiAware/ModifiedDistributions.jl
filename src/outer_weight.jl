@@ -20,3 +20,29 @@ series_transform(d::Weighted, op) = _reweight(d, series_transform(d.dist, op))
 cumulative(d::Weighted) = _reweight(d, cumulative(d.dist))
 conditioned_on(d::Weighted, pred::Function; kwargs...) =
     _reweight(d, conditioned_on(d.dist, pred; kwargs...))
+
+# The wrappers of Distributions read the `logpdf` as the log density too. The
+# method for bounds of one type settles an ambiguity with Distributions.
+for wrap in (:truncated, :censored)
+    @eval begin
+        Distributions.$wrap(d::Weighted, l::T, u::T) where {T <: Real} =
+            _reweight(d, Distributions.$wrap(d.dist, l, u))
+        Distributions.$wrap(d::Weighted, l::Real, u::Real) =
+            _reweight(d, Distributions.$wrap(d.dist, l, u))
+        Distributions.$wrap(d::Weighted, l::Real, ::Nothing) =
+            _reweight(d, Distributions.$wrap(d.dist, l, nothing))
+        Distributions.$wrap(d::Weighted, ::Nothing, u::Real) =
+            _reweight(d, Distributions.$wrap(d.dist, nothing, u))
+    end
+end
+# Distributions writes subtraction, negation and division with these two.
+Base.:+(d::Weighted, x::Real) = _reweight(d, d.dist + x)
+Base.:*(x::Real, d::Weighted) = _reweight(d, x * d.dist)
+
+# A weight on one part of a law has no meaning.
+MixtureModel(::Vector{<:Weighted}, ::Categorical) = _throw_weighted_inside()
+OrderStatistic(::Weighted, ::Int, ::Int; kwargs...) = _throw_weighted_inside()
+JointOrderStatistics(
+    ::Weighted{<:Any, <:Any, Continuous}, ::Int,
+    ::Union{AbstractVector{Int}, Tuple{Int, Vararg{Int}}}; kwargs...
+) = _throw_weighted_inside()

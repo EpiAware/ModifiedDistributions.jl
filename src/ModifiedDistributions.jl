@@ -44,13 +44,13 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS, TYPEDEF,
 # and Transformed.jl, so they are not imported here.
 import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
     ccdf, logccdf, quantile, invlogccdf, mean, var, sampler,
-    loglikelihood
+    loglikelihood, MixtureModel, OrderStatistic, JointOrderStatistics
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution, Gamma, Exponential,
     LogNormal, Normal, VariateForm, Univariate, Multivariate, Continuous,
-    Discrete, ValueSupport, Product, product_distribution
+    Discrete, ValueSupport, Product, product_distribution, Categorical
 import EpiAwareADTools: primal, primal_distribution
 # The shared generics (`get_dist`, `occurrence_probability`) are owned by
 # ConvolvedDistributions; this package adds methods for its wrappers and

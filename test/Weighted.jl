@@ -873,3 +873,32 @@ end
         weight(g, 3.0), 2.0, 0.0
     )
 end
+
+@testitem "a weight stays outside the wrappers of Distributions" begin
+    using Distributions
+
+    g = Gamma(2.0, 1.0)
+    w = weight(g, 3.0)
+    for change in (
+            d -> truncated(d, 0.5, 4.0), d -> truncated(d, 0, 4.0),
+            d -> truncated(d; lower = 0.5), d -> truncated(d; upper = 4.0),
+            d -> censored(d, 0.5, 4.0), d -> censored(d; upper = 4.0),
+            d -> censored(d; lower = 0.5),
+            d -> 2.0 * d, d -> d / 0.5, d -> d + 1.0, d -> 1.0 + d,
+            d -> d - 1.0, d -> -d + 5.0,
+        )
+        plain, weighted = change(g), change(w)
+        @test weighted isa ModifiedDistributions.Weighted
+        @test logpdf(weighted, 1.3) ≈ 3 * logpdf(plain, 1.3)
+        @test pdf(weighted, 1.3) ≈ pdf(plain, 1.3)
+    end
+    @test truncated(w) === w
+    @test truncated(weight(g), 0.5, 4.0) ==
+        weight(truncated(g, 0.5, 4.0))
+
+    # A weight on one part of a law has no meaning.
+    @test_throws "weight the result" MixtureModel([w, w], [0.4, 0.6])
+    @test_throws "weight the result" MixtureModel([w, w])
+    @test_throws "weight the result" OrderStatistic(w, 3, 2)
+    @test_throws "weight the result" JointOrderStatistics(w, 3)
+end

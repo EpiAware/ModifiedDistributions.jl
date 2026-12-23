@@ -86,14 +86,14 @@ end
 
 # The verbs keep a weight on the outside (see `outer_weight.jl`), so only a
 # direct call of a constructor gets here.
-function _check_unweighted(d)
-    d isa Weighted && throw(
+_check_unweighted(d) = d isa Weighted ? _throw_weighted_inside() : nothing
+@noinline function _throw_weighted_inside()
+    throw(
         ArgumentError(
-            "a weighted distribution cannot go inside another modifier; " *
-                "modify the distribution first and weight the result"
+            "a weighted distribution cannot go inside another distribution; " *
+                "build that one first and weight the result"
         )
     )
-    return nothing
 end
 
 # The number type of a wrapped law: that of the law inside and of what the
