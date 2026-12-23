@@ -40,7 +40,9 @@ _map_inner(::typeof(primal), dist) = primal_distribution(dist)
 # of reach unless it is opened, but what it returns can be made primal.
 _map_own(g::G, x) where {G} = x
 _map_own(g::G, x::Real) where {G} = g(x)
-_map_own(g::G, x::AbstractVector{<:Real}) where {G} = map(g, x)
+_map_own(g::G, x::AbstractArray{<:Real}) where {G} = map(g, x)
+# Such as an index that a function captured.
+_map_own(g::G, x::Union{Integer, AbstractArray{<:Integer}}) where {G} = x
 _map_own(::typeof(primal), f::Function) = u -> primal(f(u))
 _map_own(g::G, f::_Opened{F}) where {G, F} =
     _Opened{F}(map(x -> _map_own(g, x), f.captured))
@@ -57,12 +59,25 @@ end
 
 # Make a call one step on a ReverseDiff tape, so that a compiled tape makes its
 # choices again, such as the mesh of an integral, when it is used at other
-# parameters. A law on a tape is not held in plain bits. Any other is called as
-# it is, because the shared rule is slower under Enzyme and Mooncake.
-function _replayed(f::F, d, args...) where {F}
-    isbits((d, args...)) && return f(d, args...)
+# parameters. Off a tape the call is made as it is, because the shared rule is
+# slower under Enzyme and Mooncake.
+@inline function _replayed(
+        f::F, d::D, args::Vararg{Any, N}
+    ) where {F, D, N}
+    _off_tape(D) && _off_tape(typeof(args)) && return f(d, args...)
     return forward_differentiated(f, _open(d), args...)
 end
+
+# Whether every number a type holds is a plain one. A number on a tape is not
+# held in plain bits. Generated, because Mooncake would work out the answer
+# again at each call.
+function _holds_plain(@nospecialize(T))
+    isbitstype(T) && return true
+    T <: AbstractArray && return _holds_plain(eltype(T))
+    return isconcretetype(T) && !(T <: Number) &&
+        all(_holds_plain, fieldtypes(T))
+end
+@generated _off_tape(::Type{T}) where {T} = _holds_plain(T)
 
 # A law with its functions opened, so that the numbers they capture are
 # parameters like any other.

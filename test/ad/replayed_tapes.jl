@@ -71,6 +71,14 @@ end
             modify(LogNormal(θ[1], 0.5), t -> θ[2] * t; link = identity);
             scale = 1.5
         ),
+        θ -> (
+            v = [θ[2], 0.7]; i = 1; c = θ[1];
+            thin(LogNormal(1.0, 0.5), t -> exp(-v[i] * t - v[2] - c / 9))
+        ),
+        θ -> (
+            b = θ[2]; inner = t -> b * t;
+            modify(LogNormal(θ[1], 0.5), t -> -inner(t); link = identity)
+        ),
     )
     points = ([1.0, 0.2], [0.8, 0.4], [1.3, 0.1])
     for law in laws, f in (logpdf, cdf)
@@ -85,4 +93,25 @@ end
             end
         end
     end
+end
+
+@testitem "A compiled tape through a function of a fixed type throws" tags = [
+    :ad, :reversediff_compiled,
+] begin
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions
+    using ModifiedDistributions.Distributions: LogNormal, cdf
+    using ReverseDiff: ReverseDiff
+
+    struct Decay <: Function
+        rate::Float64
+    end
+    (d::Decay)(t) = exp(-d.rate * t)
+    target(θ) = cdf(thin(LogNormal(θ[1], θ[2]), Decay(0.3)), 2.0)
+    θ = [1.0, 0.5]
+    @test ReverseDiff.gradient(target, θ) ≈ ForwardDiff.gradient(target, θ)
+    tape = ReverseDiff.compile(ReverseDiff.GradientTape(target, θ))
+    @test_throws "AutoReverseDiff(compile = false)" ReverseDiff.gradient!(
+        similar(θ), tape, [0.8, 0.4]
+    )
 end

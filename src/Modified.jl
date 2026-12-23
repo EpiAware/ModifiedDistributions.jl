@@ -1300,31 +1300,31 @@ end
 _segment_starts(dist, effect) = nothing
 function _segment_starts(dist, effect::PiecewiseEffect)
     (; breaks, multipliers) = effect
+    if _is_fixed(breaks) || _off_tape(typeof((dist, breaks, multipliers)))
+        return _SegmentStarts(_starts(dist, breaks, multipliers)...)
+    end
+    held = _replayed(_stacked_starts, dist, breaks, multipliers)
     n = length(multipliers)
-    held = _is_fixed(breaks) ? _stacked_starts(dist, breaks, multipliers) :
-        _replayed(_stacked_starts, dist, breaks, multipliers)
     return _SegmentStarts([held[i] for i in 1:n], [held[n + i] for i in 1:n])
 end
+_stacked_starts(args...) = reduce(vcat, _starts(args...))
 
-# The hazard at each start, then the log survival at each start.
-function _stacked_starts(dist, breaks, multipliers)
+function _starts(dist, breaks, multipliers)
     m = float(minimum(dist))
     T = promote_type(
         typeof(m), eltype(multipliers), eltype(breaks), _survival_type(dist, m)
     )
-    n = length(multipliers)
     # The log survival at the support minimum is zero. It is not evaluated
     # there: a `LogNormal` has the right value but a `NaN` derivative. A mass at
     # `m` belongs to the segment that `m` is in.
-    starts = zeros(T, 2n)
-    for i in 2:n
+    cumhaz, logS = zeros(T, length(multipliers)), zeros(T, length(multipliers))
+    for i in 2:length(multipliers)
         breaks[i - 1] <= m && continue
-        starts[n + i] = _live_logccdf(T, dist, breaks[i - 1])
-        starts[i] = starts[i - 1] + _hazard_between(
-            multipliers[i - 1], starts[n + i - 1], starts[n + i]
-        )
+        logS[i] = _live_logccdf(T, dist, breaks[i - 1])
+        cumhaz[i] = cumhaz[i - 1] +
+            _hazard_between(multipliers[i - 1], logS[i - 1], logS[i])
     end
-    return starts
+    return cumhaz, logS
 end
 
 # The log survival, as a constant where nothing is left: `-Inf` has no
@@ -1411,7 +1411,8 @@ function _plain_quantile(d::_PiecewiseModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
-    return invlogccdf(d, p == one(p) ? oftype(float(p), -Inf) : log1p(-p))
+    lp = p == one(p) ? oftype(float(p), -Inf) : log1p(-p)
+    return _plain_invlogccdf(d, lp)
 end
 
 # Exact inversion of the piecewise cumulative hazard: find the segment that

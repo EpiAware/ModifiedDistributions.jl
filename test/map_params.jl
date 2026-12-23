@@ -76,3 +76,46 @@ end
     summed = modify(convolved(base, LogNormal(0.5, 0.4)), 0.5)
     @test logpdf(primal_distribution(summed), 3.0) == logpdf(summed, 3.0)
 end
+
+@testitem "a function is rebuilt around new captured values" begin
+    using EpiAwareADTools: map_params
+    using ModifiedDistributions: _Opened, _open
+
+    double(x) = 2x
+    doubled(f) = ModifiedDistributions._map_own(double, _open(f))
+    # Two numbers of one type, a vector beside a number, an index, and a
+    # function inside a function.
+    function cases(a, b, v, i)
+        inner = t -> a * t
+        return (
+            (t -> a * t - b) => (t -> 2a * t - 2b),
+            (t -> v[1] * t - b) => (t -> 2v[1] * t - 2b),
+            (t -> v[i] * t) => (t -> 2v[i] * t),
+            (t -> inner(t) + b) => (t -> 2a * t + 2b),
+        )
+    end
+    for (f, expected) in cases(0.5, 0.25, [0.5, 0.25], 2)
+        @test _open(f) isa _Opened
+        @test _open(f)(1.5) == f(1.5)
+        @test doubled(f)(1.5) == expected(1.5)
+        @test @inferred(doubled(f)(1.5)) isa Float64
+    end
+
+    # A type that cannot hold another kind of number stays closed.
+    struct Decay <: Function
+        rate::Float64
+    end
+    struct NarrowDecay{T <: AbstractFloat} <: Function
+        rate::T
+    end
+    struct Rates{T} <: Function
+        rates::Vector{T}
+    end
+    function counted()
+        calls = 0.0
+        return t -> (calls += 1; t)
+    end
+    for f in (Decay(0.5), NarrowDecay(0.5), Rates([0.5]), counted(), sin)
+        @test _open(f) === f
+    end
+end
