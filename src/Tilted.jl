@@ -39,6 +39,7 @@ struct Tilted{D, T <: Real, L <: Real} <:
 
     function Tilted(dist::D, rate::T) where {D, T <: Real}
         _check_base_dist(dist)
+        _check_unweighted(dist)
         _value_support(D) === Continuous || throw(
             ArgumentError(
                 "tilt is defined for a continuous distribution; got " *

@@ -1255,6 +1255,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 3.0, 0.9], (Constant(3.0),)
     )
 
+    _push!(
+        "Affine weighted Gamma logpdf",
+        (θ, x_eval) -> logpdf(
+            affine(weight(Gamma(θ[1], θ[2]), 3.0); scale = θ[3]), x_eval
+        ),
+        [2.0, 1.0, 2.0], (Constant(1.7),)
+    )
+
     # A truncated wrapper stores its masses in the number type of the wrapper.
     for (label, wrap) in (
             ("affine", (d, c) -> affine(d; scale = c, shift = 0.3)),

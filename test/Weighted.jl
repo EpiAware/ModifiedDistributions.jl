@@ -833,3 +833,43 @@ end
         pair, (values = [0.0, 1.0], weights = [1.0])
     )
 end
+
+@testitem "a weight stays outside every other modifier" begin
+    using Distributions
+
+    g = Gamma(2.0, 1.0)
+    curve(t) = 0.3 * exp(-t)
+    modifiers = (
+        d -> affine(d; scale = 2.0, shift = 0.5),
+        d -> modify(d, 0.5),
+        d -> modify(d, 0.5; link = identity),
+        d -> modify(d, curve),
+        d -> gate(d, 0.5, 3.0),
+        d -> thin(d, 0.6),
+        d -> thin(d, curve),
+        d -> thin(d, [1.0], [0.9, 0.4]),
+        d -> tilt(modify(d, 0.2), -0.3),
+        d -> modify(thin(d, 0.5), 0.5),
+        d -> conditioned_on(d, x -> x > 0.5; prob = b -> ccdf(b, 0.5)),
+    )
+    for change in modifiers
+        plain, weighted = change(g), change(weight(g, 3.0))
+        # Three identical records, and the same law.
+        @test logpdf(weighted, 1.7) ≈ 3 * logpdf(plain, 1.7)
+        @test pdf(weighted, 1.7) ≈ pdf(plain, 1.7)
+        @test get_dist(weighted) == plain ||
+            typeof(get_dist(weighted)) === typeof(plain)
+        # A weight given with the record works too.
+        later = change(weight(g))
+        @test logpdf(later, (value = 1.7, weight = 3.0)) ≈
+            3 * logpdf(plain, 1.7)
+    end
+    counts = modify(weight(Poisson(2.0), 3.0), fill(0.1, 6); link = log)
+    @test logpdf(counts, 1) ≈
+        3 * logpdf(modify(Poisson(2.0), fill(0.1, 6); link = log), 1)
+    @test logpdf(cumulative(weight(g, 3.0)), 1.7) ≈ 3 * logpdf(g, 1.7)
+
+    @test_throws "weight the result" ModifiedDistributions.Affine(
+        weight(g, 3.0), 2.0, 0.0
+    )
+end

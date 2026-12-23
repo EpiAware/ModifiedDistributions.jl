@@ -45,6 +45,7 @@ struct ConditionedOn{D, Q, P, F <: VariateForm, S <: ValueSupport} <:
             dist::D, pred::Q, prob::P, max_tries::Integer
         ) where {D, Q, P}
         _check_base_dist(dist)
+        _check_unweighted(dist)
         max_tries >= 1 || throw(
             ArgumentError("max_tries must be at least 1; got $(max_tries)")
         )
