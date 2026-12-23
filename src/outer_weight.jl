@@ -40,7 +40,14 @@ Base.:+(d::Weighted, x::Real) = _reweight(d, d.dist + x)
 Base.:*(x::Real, d::Weighted) = _reweight(d, x * d.dist)
 
 # A weight on one part of a law has no meaning.
-MixtureModel(::Vector{<:Weighted}, ::Categorical) = _throw_weighted_inside()
+function MixtureModel(
+        parts::Vector{C}, prior::Categorical
+    ) where {C <: AbstractModifiedDistribution}
+    foreach(_check_unweighted, parts)
+    return invoke(
+        MixtureModel, Tuple{Vector{<:Distribution}, Categorical}, parts, prior
+    )
+end
 OrderStatistic(::Weighted, ::Int, ::Int; kwargs...) = _throw_weighted_inside()
 JointOrderStatistics(
     ::Weighted{<:Any, <:Any, Continuous}, ::Int,
