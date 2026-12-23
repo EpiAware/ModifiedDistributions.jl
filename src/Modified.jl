@@ -496,6 +496,13 @@ struct Modified{
             base, held, link, starts
         )
     end
+
+    # With the start of each segment known, and the rest checked before.
+    function Modified(
+            dist::D, effect::E, link::L, starts::C
+        ) where {D, E, L <: HazardLink, C}
+        return new{D, E, L, _value_support(D), C}(dist, effect, link, starts)
+    end
 end
 
 @doc """
@@ -786,7 +793,7 @@ const _IdentityModified = Modified{
 # density of `-Inf` has no derivative, so it is asked for on primal values.
 function _starts_empty(dist, u)
     primal(u) == primal(minimum(dist)) || return false
-    return logpdf(_primal_dist(dist), primal(u)) == -Inf
+    return logpdf(primal_distribution(dist), primal(u)) == -Inf
 end
 
 # The base hazard h(u) = f(u)/S(u) = exp(logpdf - logccdf). A numerically
@@ -959,41 +966,13 @@ function _scan_crossings(f, grid)
     return knots
 end
 
-_primal_bound(::Nothing) = nothing
-_primal_bound(x::Real) = primal(x)
-
-function _primal_dist(d::Distributions.Truncated)
-    return Distributions.truncated(
-        _primal_dist(d.untruncated);
-        lower = _primal_bound(d.lower),
-        upper = _primal_bound(d.upper)
-    )
-end
-_primal_dist(d) = primal_distribution(d)
-# `primal_distribution` drops a thinning, which sets the hazard of the law, so
-# it is kept here.
-_primal_dist(d::Weighted) = _primal_dist(get_dist(d))
-_primal_dist(d::Transformed) = _primal_dist(get_dist(d))
-function _primal_dist(d::Transformed{<:Any, <:ThinOp})
-    return Transformed(_primal_dist(get_dist(d)), ThinOp(primal(d.op.factor)))
-end
-function _primal_dist(d::Affine)
-    return Affine(_primal_dist(get_dist(d)), primal(d.scale), primal(d.shift))
-end
-
-function _primal_dist(d::Modified)
-    return Modified(
-        _primal_dist(get_dist(d)), _primal_effect(get_effect(d)), get_link(d)
-    )
-end
-
 # The point below which a share `p` of the events that happen fall.
 _event_quantile(dist, p) = quantile(dist, p * occurrence_probability(dist))
 
 # The points in `[lo, hi]` where the hazard of `dist` crosses `c`, on primal
 # values.
 function _hazard_crossings(dist, lo::Real, hi::Real, c::Real)
-    dist_p = _primal_dist(dist)
+    dist_p = primal_distribution(dist)
     c_p = primal(c)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     return _mesh_crossings(
@@ -1044,10 +1023,10 @@ end
 # bulk the hazard is either exhausted or (for an additive clamp) clamped to
 # zero, so there are no knots to find there. Shared by the identity closed
 # form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on
-# `_primal_dist` so AD parameters neither enter `quantile` nor taint the scan
-# endpoint, falling back to +Inf if the deep quantile overflows.
+# `primal_distribution` so AD parameters neither enter `quantile` nor taint the
+# scan endpoint, falling back to +Inf if the deep quantile overflows.
 function _scan_upper(dist)
-    dist_p = _primal_dist(dist)
+    dist_p = primal_distribution(dist)
     q = float(_event_quantile(dist_p, 1 - 1.0e-8))
     T = float(safe_partype(dist_p))
     return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
@@ -1324,13 +1303,6 @@ function _hazard_between(multiplier, from::T, to::T) where {T}
     (iszero(multiplier) || from == -Inf) && return zero(T)
     to == -Inf && return T(Inf)
     return convert(T, multiplier * (from - to))
-end
-
-# Strip AD wrappers from the breakpoints and multipliers so a piecewise leaf
-# passes through `primal_distribution` (e.g. the ConvolvedDistributions
-# extension) like a scalar effect does.
-function primal(e::PiecewiseEffect)
-    return PiecewiseEffect(map(primal, e.breaks), map(primal, e.multipliers))
 end
 
 @doc "
@@ -2044,7 +2016,7 @@ function _defective_occurrence_probability(d)
     hicap = float(maximum(d.dist))
     isfinite(hicap) && return cdf(d, hicap)
     # The range is a search window, so it is found on primal values.
-    dist_p = _primal_dist(d.dist)
+    dist_p = primal_distribution(d.dist)
     lo = float(minimum(dist_p))
     width = max(float(_event_quantile(dist_p, 1 - 1.0e-12)) - lo, one(lo))
     mass = cdf(d, lo + width)

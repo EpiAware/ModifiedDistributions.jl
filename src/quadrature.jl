@@ -52,7 +52,7 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk, wg) where {T}
 end
 
 function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
-    d_p = _primal_dist(d)
+    d_p = primal_distribution(d)
     base = get_dist(d_p)
     knots = _clamp_knots(d_p, m_p, T(min(xf_p, _scan_upper(base))))
     ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
@@ -86,7 +86,7 @@ function _cumhazard_from_tail(d::Modified, x::Real)
     tail = -exp(_effect_at(d.effect, t)) * logccdf_ad_safe(get_dist(d), t)
     return x > start ? tail + _cumhazard_from(d, x, start) : tail
 end
-_low_end(dist) = float(_event_quantile(_primal_dist(dist), _LOW_TAIL))
+_low_end(dist) = float(_event_quantile(primal_distribution(dist), _LOW_TAIL))
 const _LOW_TAIL = 1.0e-12
 
 function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
@@ -503,7 +503,7 @@ end
 function _density_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     open_lo, open_hi, near, far = _open_ends(
-        _primal_dist(dist), _primal_weight(w), lo_p, hi_p
+        primal_distribution(dist), _primal_weight(w), lo_p, hi_p
     )
     open_lo || open_hi || return _mesh_integral(dist, w, lo, hi)
     open_lo && near >= hi_p && return _end_integral(dist, w, lo, hi, lo)
@@ -560,7 +560,7 @@ _steady_width(w::Function) = Inf
 # active `lo` or `hi`.
 function _mesh_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
-    dist_p = _primal_dist(dist)
+    dist_p = primal_distribution(dist)
     w_p = _primal_weight(w)
     segs, xk, wk = _quadgk_plan(dist_p, w_p, lo_p, hi_p)
     seg1 = segs[1]
@@ -582,7 +582,7 @@ end
 # scaled by its height at the peak, so it neither overflows nor vanishes.
 function _numeric_log_mgf(dist, rate::Real)
     lo, hi = _finite_minimum(dist), float(maximum(dist))
-    logscale = _log_peak(_primal_dist(dist), primal(rate))
+    logscale = _log_peak(primal_distribution(dist), primal(rate))
     w = _TiltWeight(rate, logscale)
     return logscale + log(_weighted_integral(dist, w, lo, hi))
 end

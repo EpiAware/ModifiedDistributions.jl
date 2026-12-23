@@ -946,10 +946,9 @@ tails" begin
     end
 end
 
-@testitem "Piecewise hazard: bounded bases, deep tails, primal and discrete \
+@testitem "Piecewise hazard: bounded bases, deep tails and discrete \
 rejection" begin
-    using ModifiedDistributions, Distributions, ForwardDiff
-    using EpiAwareADTools: primal
+    using ModifiedDistributions, Distributions
 
     # A zero-multiplier segment wholly past the support edge adds no hazard.
     @test !isnan(logccdf(gate(Weibull(1.5, 2.0), 1.0, 3.0), 1.0e300))
@@ -970,15 +969,6 @@ rejection" begin
         link = ModifiedDistributions.LogLink
     )
     @test logccdf(d_min, 1.0) ≈ 2 * logccdf(Exponential(2.0), 1.0)
-
-    # `primal` strips AD wrappers from a piecewise effect.
-    eff = piecewise_effect(;
-        breaks = ForwardDiff.Dual.([1.0, 3.0], 1.0),
-        multipliers = ForwardDiff.Dual.([1.0, 2.0, 0.5], 1.0)
-    )
-    ep = primal(eff)
-    @test eltype(ep.breaks) === Float64
-    @test eltype(ep.multipliers) === Float64
 
     # A discrete base is rejected.
     @test_throws "a discrete base distribution requires" modify(

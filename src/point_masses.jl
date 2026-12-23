@@ -59,7 +59,8 @@ function _none_left(dist, x)
     isempty(_point_places(dist)) && return false
     hi = primal(maximum(dist))
     primal(x) >= hi && _is_point_mass(dist, hi) || return false
-    return !(_may_not_occur(typeof(dist)) && is_defective(_primal_dist(dist)))
+    _may_not_occur(typeof(dist)) || return true
+    return !is_defective(primal_distribution(dist))
 end
 
 # What a mass at the upper end takes off the log survival by `x`.

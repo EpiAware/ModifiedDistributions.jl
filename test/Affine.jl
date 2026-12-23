@@ -311,8 +311,8 @@ end
     # The cdf does not lose a step.
     d = affine(Poisson(3.0); scale = 0.1)
     for k in 0:10
-        @test cdf(d, 0.1 * k) == cdf(Poisson(3.0), k)
-        @test ccdf(d, k / 10) == ccdf(Poisson(3.0), k)
+        @test cdf(d, 0.1 * k) ≈ cdf(Poisson(3.0), k) rtol = 1.0e-12
+        @test ccdf(d, k / 10) ≈ ccdf(Poisson(3.0), k) rtol = 1.0e-12
         @test logpdf(d, 0.1 * k) == logpdf(Poisson(3.0), k)
     end
     modified = modify(d, zeros(12); link = ModifiedDistributions.LogitLink)

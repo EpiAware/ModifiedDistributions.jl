@@ -1,0 +1,54 @@
+# Rebuilding each wrapper around new parameters, for `map_params` of
+# EpiAwareADTools. `primal_distribution` follows from it, and so does replaying
+# a call on a compiled ReverseDiff tape.
+#
+# What a wrapper worked out when it was built, such as a normaliser, is a
+# parameter of its own here and is not worked out again.
+
+function map_params(g::G, d::Affine) where {G}
+    dist = _map_inner(g, d.dist)
+    return Affine(dist, promote(g(d.scale), g(d.shift))...)
+end
+function map_params(g::G, d::Weighted) where {G}
+    return Weighted(_map_inner(g, d.dist), _map_own(g, d.weight))
+end
+function map_params(g::G, d::Transformed) where {G}
+    return Transformed(_map_inner(g, d.dist), _map_own(g, d.op))
+end
+function map_params(g::G, d::ConditionedOn) where {G}
+    dist = _map_inner(g, d.dist)
+    return ConditionedOn(dist, d.pred, _map_own(g, d.prob), d.max_tries)
+end
+function map_params(g::G, d::Modified) where {G}
+    dist = _map_inner(g, d.dist)
+    effect = _map_own(g, d.effect)
+    return Modified(dist, effect, d.link, _map_own(g, d.starts))
+end
+function map_params(g::G, d::Tilted) where {G}
+    return Tilted(_map_inner(g, d.dist), g(d.rate), g(d.logmgf))
+end
+function map_params(g::G, d::TimeThinned) where {G}
+    dist = _map_inner(g, d.dist)
+    return TimeThinned(dist, _map_own(g, d.prob), g(d.mass))
+end
+
+# A law from another package may have a `primal_distribution` method only.
+_map_inner(g::G, dist) where {G} = map_params(g, dist)
+_map_inner(::typeof(primal), dist) = primal_distribution(dist)
+
+# What a wrapper adds to the law inside. The numbers a function captures cannot
+# be reached, but what it returns can be made primal.
+_map_own(g::G, x) where {G} = x
+_map_own(g::G, x::Real) where {G} = g(x)
+_map_own(g::G, x::AbstractVector{<:Real}) where {G} = map(g, x)
+_map_own(::typeof(primal), f::Function) = u -> primal(f(u))
+_map_own(g::G, op::ThinOp) where {G} = ThinOp(g(op.factor))
+function _map_own(g::G, e::PiecewiseEffect) where {G}
+    return PiecewiseEffect(map(g, e.breaks), map(g, e.multipliers))
+end
+function _map_own(g::G, s::_SegmentStarts) where {G}
+    return _SegmentStarts(map(g, s.cumhaz), map(g, s.logS))
+end
+function _map_own(g::G, p::PiecewiseProbability) where {G}
+    return PiecewiseProbability(map(g, p.breaks), map(g, p.probabilities))
+end

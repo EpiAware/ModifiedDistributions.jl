@@ -49,6 +49,11 @@ struct Tilted{D, T <: Real, L <: Real} <:
         logmgf = _tilt_logmgf(dist, rate)
         return new{D, T, typeof(logmgf)}(dist, rate, logmgf)
     end
+
+    # With the normaliser known, and the rest checked before.
+    function Tilted(dist::D, rate::T, logmgf::L) where {D, T <: Real, L <: Real}
+        return new{D, T, L}(dist, rate, logmgf)
+    end
 end
 
 @doc raw"

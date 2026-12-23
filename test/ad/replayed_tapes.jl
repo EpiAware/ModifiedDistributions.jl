@@ -1,0 +1,47 @@
+@testitem "A compiled tape follows a modified law to new parameters" tags = [
+    :ad, :reversediff_compiled,
+] begin
+    using EpiAwareADTools: forward_differentiated
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions
+    using ModifiedDistributions.Distributions: Gamma, LogNormal, Uniform, cdf,
+        logpdf
+    using ReverseDiff: ReverseDiff
+
+    breaks = [1.0, 3.0]
+    laws = (
+        affine = θ -> affine(Gamma(θ[1], θ[2]); scale = θ[3], shift = θ[4]),
+        weight = θ -> weight(Gamma(θ[1], θ[2]), θ[3]),
+        thin = θ -> thin(Gamma(θ[1], θ[2]), θ[4]),
+        thin_steps = θ -> thin(Gamma(θ[1], θ[2]), breaks, [0.2, θ[4], 0.5]),
+        thin_function = θ -> thin(Gamma(θ[1], θ[2]), t -> 1 / (1 + t)),
+        tilt = θ -> tilt(LogNormal(θ[1], θ[2]), -θ[3]),
+        hazard = θ -> modify(Gamma(θ[1], θ[2]), θ[3] - 1),
+        # Its hazard is cut off at zero at some of the points only.
+        added_hazard = θ -> modify(
+            Gamma(θ[1], θ[2]), θ[4] - 0.3; link = identity
+        ),
+        hazard_steps = θ -> modify(
+            Gamma(θ[1], θ[2]),
+            piecewise_effect(; breaks, multipliers = [1.0, θ[3], θ[4]])
+        ),
+        hazard_function = θ -> modify(
+            Gamma(θ[1], θ[2]), t -> -0.1t; link = identity
+        ),
+    )
+    points = ([2.0, 1.0, 1.5, 0.4], [1.2, 0.5, 0.6, 0.1], [4.0, 0.3, 2.5, 0.9])
+    x = 2.0
+    for (name, law) in pairs(laws), f in (logpdf, cdf)
+        name === :weight && f === cdf && continue
+        target(θ) = forward_differentiated(f, law(θ), x)
+        for recorded in points
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(target, recorded)
+            )
+            for θ in points
+                g = ReverseDiff.gradient!(similar(θ), tape, θ)
+                @test g ≈ ForwardDiff.gradient(target, θ) rtol = 1.0e-6
+            end
+        end
+    end
+end

@@ -34,7 +34,7 @@ _can_clamp(d::_IdentityModified) = d.effect < zero(d.effect)
 _can_clamp(d::_NumericModified) = d.link !== LogLink
 
 function _clamp_points(d)
-    d_p = _primal_dist(d)
+    d_p = primal_distribution(d)
     base = get_dist(d_p)
     lo, hi = promote(float(minimum(base)), float(maximum(base)))
     return _clamp_knots(d_p, lo, min(hi, oftype(hi, _scan_upper(base))))

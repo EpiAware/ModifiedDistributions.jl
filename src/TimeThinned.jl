@@ -53,6 +53,11 @@ struct TimeThinned{D, F, M <: Real} <:
         mass = _numeric_timethin_mass(dist, prob)
         return new{D, F, typeof(mass)}(dist, prob, mass)
     end
+
+    # With the mass known, and the rest checked before.
+    function TimeThinned(dist::D, prob::F, mass::M) where {D, F, M <: Real}
+        return new{D, F, M}(dist, prob, mass)
+    end
 end
 
 @doc "
