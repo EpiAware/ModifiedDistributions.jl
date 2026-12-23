@@ -1356,3 +1356,21 @@ end
     @test score([5.0]) == -Inf
     @test iszero(ForwardDiff.gradient(score, [5.0]))
 end
+
+@testitem "an added hazard draws the earlier of two times" begin
+    using Distributions, Random
+
+    g = Gamma(2.0, 1.0)
+    # A thinned or gated base may never happen, and the added hazard still does.
+    for base in (g, affine(g; shift = 1.0), thin(g, 0.5), gate(g, 0.5, 2.0))
+        d = modify(base, 0.4; link = identity)
+        draws = rand(Xoshiro(1), d, 20_000)
+        @test draws isa Vector{Float64}
+        for x in (1.5, 2.5, 4.0)
+            @test count(<=(x), draws) / 20_000 ≈ cdf(d, x) atol = 0.015
+        end
+    end
+    # With no added hazard the base can still never happen.
+    never = modify(thin(g, 0.5), 0.0; link = identity)
+    @test any(ismissing, rand(Xoshiro(1), never, 100))
+end

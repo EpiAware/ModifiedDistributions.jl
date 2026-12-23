@@ -1439,6 +1439,16 @@ function _rand_occurrence(rng::AbstractRNG, d, p_occ)
     return lp > log1p(-p_occ) ? invlogccdf(d, lp) : missing
 end
 
+# An added hazard is an exponential risk that competes with the event, so the
+# draw is the earlier of the two. A base that never happens leaves the other.
+function _rand_occurrence(rng::AbstractRNG, d::_IdentityModified, p_occ)
+    d.effect > 0 || return invoke(
+        _rand_occurrence, Tuple{AbstractRNG, Any, Any}, rng, d, p_occ
+    )
+    added = minimum(d.dist) + randexp(rng) / d.effect
+    return min(coalesce(rand(rng, d.dist), added), added)
+end
+
 # `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold
 # `missing`; collect explicitly and narrow back to `Float64` when every draw
 # occurred.
