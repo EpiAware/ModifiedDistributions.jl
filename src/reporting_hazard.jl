@@ -145,13 +145,18 @@ the epinowcast logit-hazard model: a positive effect speeds reporting at that
 delay and the returned PMF is the modified per-reference-date delay
 distribution. The maximum-delay hazard stays one, so ``p^{*}`` sums to one.
 
+A matrix of effects has a column for each reference date and gives a PMF in each
+column.
+The hazard of `pmf` is then worked out once for all of them.
+
 The map is `logit -> add -> logistic -> reconstruct`, all AD-safe arithmetic, so
 `Dual`/tracked `effects` differentiate through.
 
 # Arguments
 - `pmf`: the baseline delay PMF over the grid `0:D`.
 - `effects`: the additive logit-hazard effects ``\eta_d``, one per delay, same
-  length as `pmf`. Use zeros for no modification.
+  length as `pmf`, or a matrix with such a vector in each column. Use zeros for
+  no modification.
 
 # Examples
 ```jldoctest
@@ -171,11 +176,57 @@ round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
  0.1356
 ```
 
+A second reference date has no effects, so it keeps the baseline.
+
+```jldoctest
+using ModifiedDistributions
+
+pmf = [0.2, 0.3, 0.3, 0.2]
+effects = [0.8 0.0; 0.4 0.0; 0.0 0.0; 0.0 0.0]
+round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
+
+# output
+
+4×2 Matrix{Float64}:
+ 0.3575  0.2
+ 0.3035  0.3
+ 0.2034  0.3
+ 0.1356  0.2
+```
+
 # See also
 - [`delay_hazard`](@ref), [`hazard_to_pmf`](@ref): the hazard <-> PMF maps.
 "
 function apply_hazard_effects(pmf::AbstractVector, effects::AbstractVector)
     return _apply_hazard_link(pmf, effects, LogitLink)
+end
+function apply_hazard_effects(pmf::AbstractVector, effects::AbstractMatrix)
+    n, dates = size(effects)
+    _check_effect_count(pmf, n)
+    base = map(LogitLink.g, delay_hazard(pmf))
+    T = promote_type(eltype(base), eltype(effects))
+    p = Matrix{T}(undef, n, dates)
+    for t in 1:dates
+        surv = one(T)
+        for d in 1:(n - 1)
+            h = LogitLink.invlink(base[d] + effects[d, t])
+            p[d, t] = surv * h
+            surv *= one(T) - h
+        end
+        # Everything not yet reported is reported at the maximum delay.
+        p[n, t] = surv
+    end
+    return p
+end
+
+function _check_effect_count(pmf, n)
+    length(pmf) == n || throw(
+        DimensionMismatch(
+            "effects must have one entry per delay; " *
+                "got $n for a PMF of length $(length(pmf))"
+        )
+    )
+    return nothing
 end
 
 # Generic-link version of `apply_hazard_effects`: reshape a baseline PMF by
@@ -213,12 +264,7 @@ end
 function _linked_hazard(
         pmf::AbstractVector, effects::AbstractVector, link::HazardLink
     )
-    length(pmf) == length(effects) || throw(
-        DimensionMismatch(
-            "effects must have one entry per delay; " *
-                "got $(length(effects)) for a PMF of length $(length(pmf))"
-        )
-    )
+    _check_effect_count(pmf, length(effects))
     h = delay_hazard(pmf)
     n = length(h)
     T = promote_type(eltype(h), eltype(effects))

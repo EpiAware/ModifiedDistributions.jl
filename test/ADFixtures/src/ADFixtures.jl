@@ -16,7 +16,7 @@ import Distributions
 using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential,
     Gamma, LogNormal, MixtureModel, NegativeBinomial, Normal, Uniform, Weibull,
     ccdf, cdf, censored, invlogccdf, logccdf, logcdf, loglikelihood, logpdf,
-    mean, pdf, quantile, var
+    mean, pdf, quantile, truncated, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -1149,6 +1149,67 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "Tilted Gamma safe cdf",
         (θ, x_eval) -> cdf_ad_safe(tilt(Gamma(θ[1], θ[2]), θ[3]), x_eval),
         [2.0, 1.0, -0.3], (Constant(2.0),)
+    )
+
+    # Effects by report day, with the baseline delay fitted too.
+    _push!(
+        "Hazard effects matrix with a fitted Weibull baseline",
+        function (θ, weights)
+            edges = [cdf(Weibull(θ[1], θ[2]), Float64(d)) for d in 1:7]
+            pmf = (edges[2:end] .- edges[1:(end - 1)]) ./ edges[end]
+            effects = Matrix{eltype(θ)}(undef, 6, 4)
+            for t in 1:4, d in 1:6
+                effects[d, t] = θ[3 + (t + d) % 3]
+            end
+            p = ModifiedDistributions.apply_hazard_effects(pmf, effects)
+            total = zero(eltype(p))
+            for i in eachindex(p)
+                total += weights[i] * p[i]
+            end
+            return total
+        end,
+        [1.5, 2.0, 0.2, -0.4, 0.3],
+        (Constant([sin(i * j) for i in 1:6, j in 1:4]),)
+    )
+
+    # Many weighted days under a hazard that changes every day.
+    _push!(
+        "Piecewise daily weighted loglikelihood",
+        (θ, days, counts) -> loglikelihood(
+            weight(
+                modify(
+                    Exponential(1.0), piecewise_effect(;
+                        breaks = collect(1.0:9.0),
+                        multipliers = θ[1] * (1 - θ[2]) .* counts
+                    )
+                )
+            ), (values = days, weights = counts)
+        ),
+        [0.2, 0.3], (Constant(collect(0.5:9.5)), Constant(collect(1.0:10.0)))
+    )
+
+    # Breaks past the end of a bounded base, where the survival is zero.
+    _push!(
+        "Piecewise far breaks truncated Normal logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(
+                truncated(Normal(θ[1], θ[2]); lower = 0.0, upper = 8.0),
+                piecewise_effect(;
+                    breaks = [0.4, 9.0, 1.0e4],
+                    multipliers = [θ[3], 1.4, 1.4, 1.4]
+                )
+            ), x_eval
+        ),
+        [2.0, 1.0, 0.7], (Constant(0.6),)
+    )
+
+    # A function effect on a law with no lower end.
+    _push!(
+        "Function effect Normal logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(Normal(θ[1], θ[2]), t -> θ[3] * exp(-t^2)), x_eval
+        ),
+        [1.0, 1.0, 0.3], (Constant(0.7),)
     )
 
     # An added hazard at 0, where the density of the base is zero.

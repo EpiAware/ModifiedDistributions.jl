@@ -453,3 +453,30 @@ end
         @test mean(d) ≈ (0.5 * mean(base) + 0.4 * second) / mass rtol = 1.0e-9
     end
 end
+
+@testitem "a function effect on a law with no lower end" begin
+    using Distributions, ForwardDiff
+
+    # A constant function is the closed form, far into the lower tail too.
+    families = (Normal, Gumbel, Logistic, (m, s) -> m + s * TDist(3.0))
+    for family in families, x in (-20.0, -6.0, 1.0, 4.0)
+        base = family(1.0, 1.0)
+        varying, constant = modify(base, t -> 0.1), modify(base, 0.1)
+        for f in (logpdf, logccdf)
+            @test f(varying, x) ≈ f(constant, x) rtol = 1.0e-8
+        end
+        @test cdf(varying, x) ≈ cdf(constant, x) rtol = 1.0e-6
+        score(θ, effect) = logpdf(modify(family(θ[1], θ[2]), effect(θ[3])), x)
+        θ = [1.0, 1.0, 0.1]
+        @test ForwardDiff.gradient(θ -> score(θ, e -> (t -> e)), θ) ≈
+            ForwardDiff.gradient(θ -> score(θ, identity), θ) rtol = 1.0e-6
+    end
+    d = modify(Normal(1.0, 1.0), t -> 0.1)
+    @test quantile(d, 0.3) ≈ quantile(modify(Normal(1.0, 1.0), 0.1), 0.3)
+    # An added hazard would have no start.
+    for effect in (0.1, t -> 0.1)
+        @test_throws "finite lower support bound" modify(
+            Normal(1.0, 1.0), effect; link = identity
+        )
+    end
+end
