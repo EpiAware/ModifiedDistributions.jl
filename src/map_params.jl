@@ -52,3 +52,26 @@ end
 function _map_own(g::G, p::PiecewiseProbability) where {G}
     return PiecewiseProbability(map(g, p.breaks), map(g, p.probabilities))
 end
+
+# Make a call one step on a ReverseDiff tape, so that a compiled tape makes its
+# choices again, such as the mesh of an integral, when it is used at other
+# parameters. A law on a tape is not held in plain bits. Any other is called as
+# it is, because the shared rule is slower under Enzyme and Mooncake.
+function _replayed(f::F, d, args...) where {F}
+    isbits((d, args...)) && return f(d, args...)
+    return forward_differentiated(f, d, args...)
+end
+
+# With fixed breaks a point stays on its segment and there is no choice to make
+# again. The call is then recorded as it is, which is shorter than a step that
+# goes through every break.
+function _by_segment(f::F, d, args...) where {F}
+    _is_fixed(_steps(d)) && all(_is_fixed, args) && return f(d, args...)
+    return _replayed(f, d, args...)
+end
+_steps(d::_PiecewiseModified) = d.effect.breaks
+_steps(d::_PiecewiseThinned) = d.prob.breaks
+_steps(d) = nothing
+_is_fixed(x) = false
+_is_fixed(::Union{AbstractFloat, Integer}) = true
+_is_fixed(::AbstractArray{<:Union{AbstractFloat, Integer}}) = true

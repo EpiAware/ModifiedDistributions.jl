@@ -745,6 +745,10 @@ proportional-hazards path (`log S*(t) = θ log S(t)`).
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
 function invlogccdf(d::_LogModified, lp::Real)
+    return _replayed(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_LogModified, lp::Real)
     _check_invlogccdf_arg(lp)
     lp == zero(lp) && return float(minimum(d))
     isinf(lp) && return float(maximum(d))
@@ -1081,6 +1085,10 @@ Compute the log survival function on the additive-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_IdentityModified, x::Real)
+    return _replayed(_plain_logccdf, d, x)
+end
+
+function _plain_logccdf(d::_IdentityModified, x::Real)
     x == Inf && return _logccdf_at_infinity(d)
     β = d.effect
     # Negative effect: the hazard can dip below zero, so the survival is the
@@ -1100,6 +1108,10 @@ Compute the log probability density on the additive-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_IdentityModified, x::Real)
+    return _replayed(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_IdentityModified, x::Real)
     insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
@@ -1138,6 +1150,10 @@ throws a `DomainError`.
 See also: [`cdf`](@ref)
 "
 function quantile(d::_IdentityModified, p::Real)
+    return _replayed(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::_IdentityModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
@@ -1153,6 +1169,10 @@ additive-hazards path by bracketing `logccdf`.
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
 function invlogccdf(d::_IdentityModified, lp::Real)
+    return _replayed(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_IdentityModified, lp::Real)
     _check_invlogccdf_arg(lp)
     lp == zero(lp) && return float(minimum(d))
     if isinf(lp)
@@ -1193,6 +1213,10 @@ Compute the log survival function on the numeric cumulative-hazard path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_NumericModified, x::Real)
+    return _replayed(_plain_logccdf, d, x)
+end
+
+function _plain_logccdf(d::_NumericModified, x::Real)
     x == Inf && return _logccdf_at_infinity(d)
     m = minimum(d.dist)
     _before_start(d.dist, x, m) && return zero(float(typeof(x)))
@@ -1206,6 +1230,10 @@ Compute the log probability density on the numeric cumulative-hazard path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_NumericModified, x::Real)
+    return _replayed(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_NumericModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     return _numeric_logpdf(d, x) + _points_logccdf(d, x, minimum(d.dist))
@@ -1272,21 +1300,31 @@ end
 _segment_starts(dist, effect) = nothing
 function _segment_starts(dist, effect::PiecewiseEffect)
     (; breaks, multipliers) = effect
+    n = length(multipliers)
+    held = _is_fixed(breaks) ? _stacked_starts(dist, breaks, multipliers) :
+        _replayed(_stacked_starts, dist, breaks, multipliers)
+    return _SegmentStarts([held[i] for i in 1:n], [held[n + i] for i in 1:n])
+end
+
+# The hazard at each start, then the log survival at each start.
+function _stacked_starts(dist, breaks, multipliers)
     m = float(minimum(dist))
     T = promote_type(
         typeof(m), eltype(multipliers), eltype(breaks), _survival_type(dist, m)
     )
+    n = length(multipliers)
     # The log survival at the support minimum is zero. It is not evaluated
     # there: a `LogNormal` has the right value but a `NaN` derivative. A mass at
     # `m` belongs to the segment that `m` is in.
-    cumhaz, logS = zeros(T, length(multipliers)), zeros(T, length(multipliers))
-    for i in 2:length(multipliers)
+    starts = zeros(T, 2n)
+    for i in 2:n
         breaks[i - 1] <= m && continue
-        logS[i] = _live_logccdf(T, dist, breaks[i - 1])
-        cumhaz[i] = cumhaz[i - 1] +
-            _hazard_between(multipliers[i - 1], logS[i - 1], logS[i])
+        starts[n + i] = _live_logccdf(T, dist, breaks[i - 1])
+        starts[i] = starts[i - 1] + _hazard_between(
+            multipliers[i - 1], starts[n + i - 1], starts[n + i]
+        )
     end
-    return _SegmentStarts(cumhaz, logS)
+    return starts
 end
 
 # The log survival, as a constant where nothing is left: `-Inf` has no
@@ -1312,7 +1350,9 @@ proportional-hazards path.
 
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
-function logccdf(d::_PiecewiseModified, x::Real)
+logccdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_logccdf, d, x)
+
+function _plain_logccdf(d::_PiecewiseModified, x::Real)
     H = last(_segment_hazard(d, x))
     return iszero(H) ? zero(H) : -H
 end
@@ -1337,7 +1377,9 @@ proportional-hazards path.
 
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
-function logpdf(d::_PiecewiseModified, x::Real)
+logpdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_logpdf, d, x)
+
+function _plain_logpdf(d::_PiecewiseModified, x::Real)
     i, here, H = _segment_hazard(d, x)
     insupport(d, x) && isfinite(x) || return oftype(H, -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
@@ -1361,6 +1403,10 @@ the quantile is undefined and this throws a `DomainError`.
 See also: [`cdf`](@ref)
 "
 function quantile(d::_PiecewiseModified, p::Real)
+    return _replayed(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::_PiecewiseModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
@@ -1370,6 +1416,10 @@ end
 # Exact inversion of the piecewise cumulative hazard: find the segment that
 # holds `-lp`, then invert the log survival of the base in closed form.
 function invlogccdf(d::_PiecewiseModified, lp::Real)
+    return _replayed(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_PiecewiseModified, lp::Real)
     _check_invlogccdf_arg(lp)
     (; breaks, multipliers) = d.effect
     (; cumhaz, logS) = d.starts
@@ -1440,6 +1490,10 @@ See also: [`cdf`](@ref)
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
 
 function quantile(d::_NumericModified, p::Real)
+    return _replayed(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
@@ -1455,6 +1509,10 @@ numeric cumulative-hazard path by bracketing `logccdf`.
 See also: [`logccdf`](@ref), [`quantile`](@ref)
 "
 function invlogccdf(d::_NumericModified, lp::Real)
+    return _replayed(_plain_invlogccdf, d, lp)
+end
+
+function _plain_invlogccdf(d::_NumericModified, lp::Real)
     _check_invlogccdf_arg(lp)
     lp == zero(lp) && return float(minimum(d))
     if isinf(lp)
@@ -1976,6 +2034,10 @@ end
 # zero for ever, so every event happens on an unbounded support. Otherwise the
 # base or the clamped hazard can leave mass out.
 function occurrence_probability(d::_IdentityModified)
+    return _replayed(_plain_occurrence_probability, d)
+end
+
+function _plain_occurrence_probability(d::_IdentityModified)
     β = d.effect
     proper = β >= zero(β) && !_may_not_occur(typeof(d.dist))
     return proper ? 1.0 : _defective_occurrence_probability(d)
@@ -1988,6 +2050,10 @@ occurrence_probability(::_DiscreteModified) = 1.0
 # Numeric cumulative-hazard path (callable/general-link effect): a clamped
 # hazard can likewise leave escaping mass, so it is searched the same way.
 function occurrence_probability(d::_NumericModified)
+    return _replayed(_plain_occurrence_probability, d)
+end
+
+function _plain_occurrence_probability(d::_NumericModified)
     return _defective_occurrence_probability(d)
 end
 
@@ -1995,6 +2061,10 @@ end
 # builds) leaves the law over a proper base defective, and the mass is then
 # exactly the cdf at the last breakpoint.
 function occurrence_probability(d::_PiecewiseModified)
+    return _by_segment(_plain_occurrence_probability, d)
+end
+
+function _plain_occurrence_probability(d::_PiecewiseModified)
     (; breaks, multipliers) = d.effect
     if !iszero(last(multipliers))
         _may_not_occur(typeof(d.dist)) || return one(float(minimum(d)))

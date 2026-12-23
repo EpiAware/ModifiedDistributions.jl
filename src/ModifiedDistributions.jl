@@ -59,7 +59,8 @@ import EpiAwareADTools: map_params
 import ConvolvedDistributions: density_breaks, get_dist, has_weight,
     occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
-using EpiAwareADTools: primal, primal_distribution, nondifferentiable,
+using EpiAwareADTools: primal, primal_distribution, forward_differentiated,
+    nondifferentiable,
     quantile_ad_safe, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe, safe_partype
 

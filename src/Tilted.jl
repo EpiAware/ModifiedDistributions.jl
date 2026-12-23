@@ -124,7 +124,7 @@ end
 # The log of the normalising constant: from the base's own moment generating
 # function where it defines one, and from a numeric integral otherwise.
 function _tilt_logmgf(dist, rate)
-    logmgf = _log_mgf(dist, rate)
+    logmgf = _replayed(_log_mgf, dist, rate)
     isfinite(logmgf) || throw(
         DomainError(
             rate,
@@ -195,7 +195,9 @@ tilted density.
 
 See also: [`quantile`](@ref)
 "
-function cdf(d::Tilted, x::Real)
+cdf(d::Tilted, x::Real) = _replayed(_plain_cdf, d, x)
+
+function _plain_cdf(d::Tilted, x::Real)
     _before_start(d.dist, x, minimum(d)) &&
         return zero(float(x) * d.rate * exp(d.logmgf))
     x >= maximum(d) && return one(float(x) * d.rate * exp(d.logmgf))
@@ -218,7 +220,9 @@ relative precision.
 
 See also: [`cdf`](@ref)
 "
-function ccdf(d::Tilted, x::Real)
+ccdf(d::Tilted, x::Real) = _replayed(_plain_ccdf, d, x)
+
+function _plain_ccdf(d::Tilted, x::Real)
     _before_start(d.dist, x, minimum(d)) &&
         return one(float(x) * d.rate * exp(d.logmgf))
     x >= maximum(d) && return zero(float(x) * d.rate * exp(d.logmgf))
@@ -239,7 +243,7 @@ Compute the quantile by inverting the numeric `cdf`.
 
 See also: [`cdf`](@ref)
 "
-quantile(d::Tilted, p::Real) = _bracketed_quantile(d, p)
+quantile(d::Tilted, p::Real) = _replayed(_bracketed_quantile, d, p)
 
 @doc "
 

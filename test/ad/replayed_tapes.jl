@@ -1,11 +1,10 @@
 @testitem "A compiled tape follows a modified law to new parameters" tags = [
     :ad, :reversediff_compiled,
 ] begin
-    using EpiAwareADTools: forward_differentiated
     using ForwardDiff: ForwardDiff
     using ModifiedDistributions
-    using ModifiedDistributions.Distributions: Gamma, LogNormal, Uniform, cdf,
-        logpdf
+    using ModifiedDistributions.Distributions: Gamma, LogNormal, cdf, logpdf,
+        quantile
     using ReverseDiff: ReverseDiff
 
     breaks = [1.0, 3.0]
@@ -28,12 +27,17 @@
         hazard_function = θ -> modify(
             Gamma(θ[1], θ[2]), t -> -0.1t; link = identity
         ),
+        fitted_break = θ -> modify(
+            Gamma(θ[1], θ[2]),
+            piecewise_effect(; breaks = [θ[3]], multipliers = [1.0, θ[4]])
+        ),
     )
+    low_quantile(d, _) = quantile(d, 0.05)
     points = ([2.0, 1.0, 1.5, 0.4], [1.2, 0.5, 0.6, 0.1], [4.0, 0.3, 2.5, 0.9])
     x = 2.0
-    for (name, law) in pairs(laws), f in (logpdf, cdf)
-        name === :weight && f === cdf && continue
-        target(θ) = forward_differentiated(f, law(θ), x)
+    for (name, law) in pairs(laws), f in (logpdf, cdf, low_quantile)
+        name === :weight && f !== logpdf && continue
+        target(θ) = f(law(θ), x)
         for recorded in points
             tape = ReverseDiff.compile(
                 ReverseDiff.GradientTape(target, recorded)
@@ -43,5 +47,30 @@
                 @test g ≈ ForwardDiff.gradient(target, θ) rtol = 1.0e-6
             end
         end
+    end
+end
+
+@testitem "A compiled tape through fitted captured values throws" tags = [
+    :ad, :reversediff_compiled,
+] begin
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions
+    using ModifiedDistributions.Distributions: LogNormal, cdf
+    using ReverseDiff: ReverseDiff
+
+    laws = (
+        θ -> modify(LogNormal(θ[1], 0.5), t -> -θ[2] * t; link = identity),
+        # Only the function has a fitted number.
+        θ -> modify(LogNormal(1.0, 0.5), t -> -θ[2] * t; link = identity),
+        θ -> thin(LogNormal(θ[1], 0.5), t -> exp(-θ[2] * t)),
+    )
+    for law in laws
+        target(θ) = cdf(law(θ), 2.0)
+        θ = [1.0, 0.2]
+        @test ReverseDiff.gradient(target, θ) ≈ ForwardDiff.gradient(target, θ)
+        tape = ReverseDiff.compile(ReverseDiff.GradientTape(target, θ))
+        @test_throws "AutoReverseDiff(compile = false)" ReverseDiff.gradient!(
+            similar(θ), tape, [0.8, 0.4]
+        )
     end
 end
