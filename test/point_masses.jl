@@ -40,6 +40,8 @@ end
     @test cdf(modify(base, -0.1; link = identity), 0.0) ≈ p0
     @test cdf(modify(base, decay; link = identity), 0.0) ≈ p0
     @test cdf(affine(base; scale = 1 / 3, shift = 0.7), 0.7) ≈ p0
+    cut = truncated(base; upper = 2.0)
+    @test cdf(modify(cut, 0.4), 0.0) ≈ 1 - ccdf(cut, 0.0)^exp(0.4)
     # A weight counts the record twice and leaves the law alone.
     @test cdf(weight(base, 2.0), 0.0) ≈ p0
     @test logpdf(weight(base, 2.0), 0.0) ≈ 2 * log(p0)
@@ -112,4 +114,19 @@ end
     @test cdf(d, 2.5) ≈ 0.9 * (1 - p1) + 0.5 * p1
     @test cdf(d, 1.0) + ccdf(d, 1.0) ≈ 1
     @test ccdf(d, 2.5) ≈ 1 - occurrence_probability(d)
+end
+
+@testitem "a tilt of a law that is mostly point mass" begin
+    using Distributions, QuadGK
+
+    # Most of the events fall on the upper end, on the lower end, or between.
+    for μ in (-8.0, -3.0, 1.0, 3.5, 9.0), rate in (-2.6, -0.1, 0.4)
+        inner = Normal(μ, 3.5)
+        d = tilt(censored(inner; lower = 0.0, upper = 2.5), rate)
+        spread, _ = quadgk(t -> exp(rate * t) * pdf(inner, t), 0.0, 2.5)
+        normaliser = cdf(inner, 0.0) + spread + exp(2.5rate) * ccdf(inner, 2.5)
+        @test d.logmgf ≈ log(normaliser)
+        @test pdf(d, 0.0) ≈ cdf(inner, 0.0) / normaliser
+        @test cdf(d, 1.0) + ccdf(d, 1.0) ≈ 1
+    end
 end

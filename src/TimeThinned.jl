@@ -50,8 +50,13 @@ struct TimeThinned{D, F, M <: Real} <:
                     "$(_value_support(D))"
             )
         )
-        mass = _numeric_timethin_mass(dist, prob)
+        mass = _by_segment(_plain_mass, new{D, F, Float64}(dist, prob, 1.0))
         return new{D, F, typeof(mass)}(dist, prob, mass)
+    end
+
+    # With the mass known, and the rest checked before.
+    function TimeThinned(dist::D, prob::F, mass::M) where {D, F, M <: Real}
+        return new{D, F, M}(dist, prob, mass)
     end
 end
 
@@ -84,6 +89,8 @@ round(occurrence_probability(d); digits = 6)
 ```
 "
 thin(dist, p::Function) = TimeThinned(dist, p)
+
+_plain_mass(d::TimeThinned) = _numeric_timethin_mass(d.dist, d.prob)
 
 # The detection probability at `t`, checked to be a probability.
 function _checked_prob(prob, t)
@@ -134,7 +141,9 @@ It reaches the mass, not one, as `x` grows.
 
 See also: [`quantile`](@ref)
 "
-function cdf(d::TimeThinned, x::Real)
+cdf(d::TimeThinned, x::Real) = _by_segment(_plain_cdf, d, x)
+
+function _plain_cdf(d::TimeThinned, x::Real)
     _before_start(d.dist, x, minimum(d)) && return zero(float(x) * d.mass)
     x == minimum(d) && return pdf(d, x)
     x >= maximum(d) && return d.mass + zero(float(x))
@@ -157,7 +166,9 @@ integrated over the upper tail.
 
 See also: [`cdf`](@ref)
 "
-function ccdf(d::TimeThinned, x::Real)
+ccdf(d::TimeThinned, x::Real) = _by_segment(_plain_ccdf, d, x)
+
+function _plain_ccdf(d::TimeThinned, x::Real)
     _before_start(d.dist, x, minimum(d)) && return one(float(x) * d.mass)
     x == minimum(d) && return 1 - pdf(d, x)
     x >= maximum(d) && return 1 - d.mass + zero(float(x))
@@ -180,6 +191,10 @@ occurrence probability has no quantile and throws a `DomainError`.
 See also: [`cdf`](@ref)
 "
 function quantile(d::TimeThinned, p::Real)
+    return _replayed(_plain_quantile, d, p)
+end
+
+function _plain_quantile(d::TimeThinned, p::Real)
     p <= d.mass || throw(
         DomainError(
             p,

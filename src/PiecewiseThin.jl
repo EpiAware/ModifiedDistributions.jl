@@ -54,13 +54,6 @@ struct PiecewiseProbability{
     end
 end
 
-# Kept as steps, so the primal law has the exact mass and `cdf` too.
-function primal(f::PiecewiseProbability)
-    return PiecewiseProbability(
-        map(primal, f.breaks), map(primal, f.probabilities)
-    )
-end
-
 function (f::PiecewiseProbability)(t::Real)
     return f.probabilities[_piecewise_segment(f.breaks, t)]
 end

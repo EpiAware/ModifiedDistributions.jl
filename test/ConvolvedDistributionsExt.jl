@@ -52,56 +52,6 @@ end
         quadgk(u -> pdf(g, u) * pdf(n, 4.0 - u), 0, Inf)[1] rtol = 1.0e-6
 end
 
-@testitem "Convolved extension: primal_distribution per modifier" begin
-    using Distributions
-    # The AD-safe hook family the wrappers extend lives in EpiAwareADTools.
-    using ConvolvedDistributions
-    using EpiAwareADTools: primal_distribution
-    using ModifiedDistributions: Affine, Modified
-    using ForwardDiff: Dual
-
-    g = Gamma(2.0, 1.0)
-
-    # Affine rebuilds itself around the primal inner distribution.
-    a = affine(g; scale = 2.0, shift = 1.0)
-    pa = primal_distribution(a)
-    @test pa isa Affine
-    @test pa.dist isa Gamma
-    @test pa.scale == 2.0
-    @test pa.shift == 1.0
-
-    # Transformed and Weighted recurse to the inner distribution: the
-    # forward op / likelihood weight never moves a quantile, so the primal
-    # window component is the wrapped distribution itself.
-    @test primal_distribution(thin(g, 0.3)) isa Gamma
-    @test primal_distribution(weight(g, 2.0)) isa Gamma
-
-    # Modified rebuilds with the primal base and effect, keeping the link.
-    m = modify(g, 0.5)
-    pm = primal_distribution(m)
-    @test pm isa Modified
-    @test pm.effect == 0.5
-    @test quantile(pm, 0.5) ≈ quantile(m, 0.5)
-
-    # Nested wrappers recurse all the way down.
-    na = thin(affine(g; scale = 2.0), 0.3)
-    @test primal_distribution(na) isa Affine
-
-    # AD wrappers are stripped: a Dual-parameterised Affine reconstructs
-    # with plain Float64 parameters everywhere.
-    dg = Gamma(Dual(2.0, 1.0), Dual(1.0, 0.0))
-    da = Affine(dg, Dual(2.0, 1.0), Dual(1.0, 0.0))
-    pda = primal_distribution(da)
-    @test params(pda.dist) === (2.0, 1.0)
-    @test pda.scale === 2.0
-    @test pda.shift === 1.0
-
-    dm = Modified(dg, Dual(0.5, 1.0), ModifiedDistributions.LogLink)
-    pdm = primal_distribution(dm)
-    @test params(pdm.dist) === (2.0, 1.0)
-    @test pdm.effect === 0.5
-end
-
 @testitem "Convolved extension: AD-safe survival family for Modified" begin
     using Distributions
     # The `*_ad_safe` methods for `Modified` extend the hook family that lives

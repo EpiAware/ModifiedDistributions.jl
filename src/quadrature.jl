@@ -2,7 +2,7 @@
 # `Modified` with a callable effect or a general link, the normaliser and cdf of
 # a `Tilted`, the mass and cdf of a `TimeThinned`, and the moments of all three.
 #
-# Each integral is planned on primal values: `_quadgk_plan` picks an adaptive
+# Each integral is planned on primal values: `_integral_plan` picks an adaptive
 # mesh, and the Enzyme and Mooncake extensions mark it inactive. A fixed Kronrod
 # rule over that mesh is then summed in plain Julia, which every AD backend
 # differentiates.
@@ -51,8 +51,8 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk, wg) where {T}
     return _mesh(rule, missed, noise, unique!(sort!(ends)))
 end
 
-function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
-    d_p = _primal_dist(d)
+function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
+    d_p = primal_distribution(d)
     base = get_dist(d_p)
     knots = _clamp_knots(d_p, m_p, T(min(xf_p, _scan_upper(base))))
     ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
@@ -86,7 +86,7 @@ function _cumhazard_from_tail(d::Modified, x::Real)
     tail = -exp(_effect_at(d.effect, t)) * logccdf_ad_safe(get_dist(d), t)
     return x > start ? tail + _cumhazard_from(d, x, start) : tail
 end
-_low_end(dist) = float(_event_quantile(_primal_dist(dist), _LOW_TAIL))
+_low_end(dist) = float(_event_quantile(primal_distribution(dist), _LOW_TAIL))
 const _LOW_TAIL = 1.0e-12
 
 function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
@@ -103,7 +103,7 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
             )
         )
     end
-    segs, xk, wk, hm_p, hx_p = _quadgk_plan(d, m_p, xf_p)
+    segs, xk, wk, hm_p, hx_p = _integral_plan(d, m_p, xf_p)
     seg1 = segs[1]
     total = _kronrod_segment(d, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
@@ -146,11 +146,11 @@ end
 function _primal_weight(w::_TiltWeight)
     return _TiltWeight(primal(w.rate), primal(w.logscale))
 end
-_primal_weight(w::Function) = t -> primal(w(t))
+_primal_weight(w::_Callable) = t -> primal(w(t))
 
 # The weight at `t`.
 _weight(w::_TiltWeight, t) = exp(w.rate * t - w.logscale)
-_weight(w::Function, t) = _checked_prob(w, t)
+_weight(w::_Callable, t) = _checked_prob(w, t)
 
 # The weight `(t - center)^power` of a moment, times the weight `inner` of the
 # law it belongs to.
@@ -209,7 +209,7 @@ end
 
 # The log of the largest weight on `[a, b]`, or a bound on it. A detection
 # probability is at most one, and the others are largest at an end.
-_log_bound(w::Function, a, b) = zero(a)
+_log_bound(w::_Callable, a, b) = zero(a)
 _log_bound(w::_TiltWeight, a, b) = max(w.rate * a, w.rate * b) - w.logscale
 function _log_bound(w::_MomentWeight, a, b)
     return w.power * log(max(abs(a - w.center), abs(b - w.center))) +
@@ -239,7 +239,9 @@ function _tilt_bulk(dist_p, rate)
     quantiles = map(
         p -> max(_event_quantile(dist_p, p), nextfloat(lo)) - lo, _BULK
     )
-    step = log(_event_quantile(dist_p, 0.84) - lo) - log(quantiles[3])
+    spread = log(_event_quantile(dist_p, 0.84) - lo) - log(quantiles[3])
+    # Both quantiles can fall on one point mass.
+    step = spread <= 0 ? one(spread) : spread
     peak = _climb(height, log(argmax(height ∘ log, quantiles)), step)
     negligible = height(peak) - 40
     # Under a positive rate a tail heavier than exponential, such as that of a
@@ -308,7 +310,7 @@ end
 
 # The mesh for the integral over `[lo, hi]` on primal values, and the cached
 # Kronrod rule. An infinite `hi` stops where what is left is negligible.
-function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
+function _integral_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
     xk, wk, wg = cachedrule(T, 7)
     starts = collect(T, _start_points(dist_p, w_p))
     filter!(t -> lo_p + floatmin(T) < t < hi_p, starts)
@@ -503,7 +505,7 @@ end
 function _density_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     open_lo, open_hi, near, far = _open_ends(
-        _primal_dist(dist), _primal_weight(w), lo_p, hi_p
+        primal_distribution(dist), _primal_weight(w), lo_p, hi_p
     )
     open_lo || open_hi || return _mesh_integral(dist, w, lo, hi)
     open_lo && near >= hi_p && return _end_integral(dist, w, lo, hi, lo)
@@ -547,22 +549,22 @@ function _is_open(dist_p, w, t)
     return isfinite(t) && !(iszero(t) && _is_function(w)) &&
         pdf(dist_p, t) == Inf
 end
-_is_function(w::Function) = true
+_is_function(w::_Callable) = true
 _is_function(w::_MomentWeight) = _is_function(w.inner)
 _is_function(w) = false
 
 # How far the weight stays within a factor of three or so.
 _steady_width(w::_TiltWeight) = inv(abs(primal(w.rate)))
 _steady_width(w::_MomentWeight) = _steady_width(w.inner)
-_steady_width(w::Function) = Inf
+_steady_width(w::_Callable) = Inf
 
 # The same integral over a planned mesh, with first-order boundary terms for an
 # active `lo` or `hi`.
 function _mesh_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
-    dist_p = _primal_dist(dist)
+    dist_p = primal_distribution(dist)
     w_p = _primal_weight(w)
-    segs, xk, wk = _quadgk_plan(dist_p, w_p, lo_p, hi_p)
+    segs, xk, wk = _integral_plan(dist_p, w_p, lo_p, hi_p)
     seg1 = segs[1]
     total = _kronrod_weighted(dist, w, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
@@ -582,7 +584,7 @@ end
 # scaled by its height at the peak, so it neither overflows nor vanishes.
 function _numeric_log_mgf(dist, rate::Real)
     lo, hi = _finite_minimum(dist), float(maximum(dist))
-    logscale = _log_peak(_primal_dist(dist), primal(rate))
+    logscale = _log_peak(primal_distribution(dist), primal(rate))
     w = _TiltWeight(rate, logscale)
     return logscale + log(_weighted_integral(dist, w, lo, hi))
 end
@@ -621,7 +623,7 @@ function _numeric_tilt_ccdf(d::Tilted, x::Real)
 end
 
 # The mass and the cdf of a time-thinned law.
-function _numeric_timethin_mass(dist, prob::Function)
+function _numeric_timethin_mass(dist, prob::_Callable)
     lo = _finite_minimum(dist)
     hi = float(maximum(dist))
     return _weighted_integral(dist, prob, lo, hi)
@@ -684,7 +686,8 @@ Compute the mean by numeric integration, given that the event happens.
 
 See also: [`var`](@ref)
 "
-mean(d::_NumericMoments) = _moment(d, zero(float(minimum(d))), 1)
+mean(d::_NumericMoments) = _replayed(_plain_mean, d)
+_plain_mean(d) = _moment(d, zero(float(minimum(d))), 1)
 
 @doc "
 
@@ -692,7 +695,8 @@ Compute the variance by numeric integration, given that the event happens.
 
 See also: [`mean`](@ref)
 "
-var(d::_NumericMoments) = _moment(d, mean(d), 2)
+var(d::_NumericMoments) = _replayed(_plain_var, d)
+_plain_var(d) = _moment(d, _plain_mean(d), 2)
 
 @doc "
 
