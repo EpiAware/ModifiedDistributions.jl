@@ -899,6 +899,10 @@ end
     # A weight on one part of a law has no meaning.
     @test_throws "weight the result" MixtureModel([w, w], [0.4, 0.6])
     @test_throws "weight the result" MixtureModel([w, w])
+    @test_throws "weight the result" MixtureModel([w, modify(g, 0.1)])
+    modified = [modify(g, 0.1), affine(g; scale = 2.0)]
+    @test pdf(MixtureModel(modified, [0.4, 0.6]), 1.3) ≈
+        0.4 * pdf(modified[1], 1.3) + 0.6 * pdf(modified[2], 1.3)
     @test_throws "weight the result" OrderStatistic(w, 3, 2)
     @test_throws "weight the result" JointOrderStatistics(w, 3)
 end

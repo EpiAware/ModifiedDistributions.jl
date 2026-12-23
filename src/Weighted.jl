@@ -69,9 +69,10 @@ it can still simulate.
 
 A weight belongs to the whole distribution of a record, so apply it last.
 Every modifier, and `truncated` and `censored`, keeps it on the outside.
-A `MixtureModel` of weighted parts is refused.
-One where only some parts are weighted is not, and its `logpdf` is wrong with no
-error, so weight the mixture instead.
+A `MixtureModel` with a weighted part is refused when every part is a modified
+or weighted law.
+A plain law beside a weighted one cannot be caught, and the `logpdf` of that
+mixture is wrong with no error, so weight the mixture instead.
 
 # Examples
 ```jldoctest
