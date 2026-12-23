@@ -214,6 +214,7 @@ end
         nvector::Base.RefValue{Int}
     end
     SpyDist() = SpyDist(Gamma(2.0, 1.0), Ref(0), Ref(0))
+    Distributions.maximum(d::SpyDist) = maximum(d.dist)
     for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
         @eval function Distributions.$f(d::SpyDist, x::Real)
             d.nscalar[] += 1
