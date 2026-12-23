@@ -1490,3 +1490,25 @@ end
         @test ForwardDiff.gradient(score, [2.0, 1.5, 0.3]) ≈ [0, 0, 1 / 0.3]
     end
 end
+
+@testitem "breaks past the end of the support leave the gradient alone" begin
+    using Distributions, ForwardDiff
+
+    for base in (
+            θ -> Uniform(0.0, θ[1]), θ -> Beta(θ[1], 1.5),
+            θ -> truncated(Normal(θ[1], 1.0); lower = 0.0, upper = 8.0),
+        )
+        law(θ, breaks) = modify(
+            base(θ), piecewise_effect(;
+                breaks, multipliers = [θ[2]; fill(1.4, length(breaks))]
+            )
+        )
+        score(θ, breaks) = logpdf(law(θ, breaks), 0.6) +
+            quantile(law(θ, breaks), 0.3)
+        θ = [2.0, 0.7]
+        near, far = [0.4], [0.4, 9.0, 1.0e4]
+        @test score(θ, far) ≈ score(θ, near)
+        expected = ForwardDiff.gradient(θ -> score(θ, near), θ)
+        @test ForwardDiff.gradient(θ -> score(θ, far), θ) ≈ expected
+    end
+end
