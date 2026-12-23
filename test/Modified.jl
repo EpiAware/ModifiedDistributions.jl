@@ -1436,3 +1436,21 @@ end
     values .= 0.0
     @test [cdf(d, 2.0) for d in laws] == before
 end
+
+@testitem "the survival of a Gamma or Beta base inverts in both tails" begin
+    using Distributions, ForwardDiff
+
+    for base in (Gamma(2.0, 1.0), Gamma(0.05, 3.0), Beta(2.0, 3.0))
+        d = modify(base, 0.3)
+        for lp in (-1.0e-12, -0.5, -5.0, -25.0)
+            @test logccdf(d, invlogccdf(d, lp)) ≈ lp rtol = 1.0e-6
+        end
+        @test invlogccdf(d, 0.0) == minimum(d)
+        @test invlogccdf(d, -Inf) == maximum(d)
+    end
+    # The slope of the inverse is the inverse of the slope.
+    d = modify(Gamma(2.0, 1.0), 0.3)
+    slope = ForwardDiff.derivative(lp -> invlogccdf(d, lp), -60.0)
+    x = invlogccdf(d, -60.0)
+    @test slope ≈ -exp(logccdf(d, x) - logpdf(d, x))
+end

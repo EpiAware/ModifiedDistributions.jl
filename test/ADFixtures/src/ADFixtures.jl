@@ -27,7 +27,7 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # below.
 using ConvolvedDistributions: convolved
 using CensoredDistributions: primary_censored, interval_censored
-using EpiAwareADTools: truncated_ad_safe
+using EpiAwareADTools: cdf_ad_safe, truncated_ad_safe
 using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
@@ -987,6 +987,22 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x_eval
         ),
         [5.0], (Constant(2.0),)
+    )
+    # A `Gamma` inverts through a special function with no derivative.
+    for (label, wrap) in (
+            ("affine", (g, e) -> affine(g; scale = e)),
+            ("Modified log-link", (g, e) -> modify(g, e)),
+        )
+        _push!(
+            "$(label) Gamma quantile",
+            (θ, p) -> quantile(wrap(Gamma(θ[1], θ[2]), θ[3]), p),
+            [2.0, 1.0, 0.7], (Constant(0.5),)
+        )
+    end
+    _push!(
+        "tilt Gamma cdf",
+        (θ, x_eval) -> cdf_ad_safe(tilt(Gamma(θ[1], θ[2]), θ[3]), x_eval),
+        [2.0, 1.0, -0.3], (Constant(2.0),)
     )
     _push!(
         "Modified piecewise_effect LogNormal quantile",

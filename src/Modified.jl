@@ -827,10 +827,35 @@ function _invlogccdf(d::Distributions.UnivariateDistribution, lp::Real)
             _is_plain_float(Distributions.partype(d))
         invlogccdf(d, lp)
     else
-        quantile(d, -expm1(lp))
+        quantile_ad_safe(d, -expm1(lp))
     end
 end
 _invlogccdf(d, lp::Real) = quantile(d, -expm1(lp))
+
+# These families invert through special functions with no derivative. The root
+# is found on plain numbers and two Newton steps on the log survival carry the
+# derivatives, as `quantile_ad_safe` does for a probability. The barrier keeps
+# Enzyme from compiling the solve.
+const _SpecialInverse = Union{
+    Gamma, Beta, Distributions.Erlang, Distributions.InverseGamma,
+    Distributions.Chi, Distributions.Chisq, Distributions.BetaPrime,
+    Distributions.FDist, Distributions.TDist,
+}
+function _invlogccdf(d::_SpecialInverse, lp::Real)
+    T = promote_type(float(safe_partype(d)), typeof(float(lp)))
+    lp0 = primal(lp)
+    solve = nondifferentiable(() -> invlogccdf(primal_distribution(d), lp0))
+    x = convert(T, Base.inferencebarrier(solve)())::T
+    lower, upper = primal(minimum(d)), primal(maximum(d))
+    lower < primal(x) < upper || return x
+    for _ in 1:2
+        logS = logccdf_ad_safe(d, x)
+        moved = x + (logS - lp) * exp(logS - logpdf(d, x))
+        lower < primal(moved) < upper || return x
+        x = moved
+    end
+    return x
+end
 
 function _check_invlogccdf_arg(lp::Real)
     lp <= zero(lp) ||
@@ -1382,7 +1407,8 @@ function invlogccdf(d::_PiecewiseModified, lp::Real)
             # families have a `NaN` derivative (see `_segment_cumhazard`).
             logS_lower = lower <= lo ? zero(_survival_type(base, lo)) :
                 logccdf_ad_safe(base, lower)
-            seg = isfinite(upper) ?
+            # A break past the end of the support is never reached.
+            seg = upper < maximum(base) ?
                 m_j * (logS_lower - logccdf_ad_safe(base, upper)) : float(Inf)
             if H + seg >= target
                 x = _invlogccdf(base, logS_lower - (target - H) / m_j)

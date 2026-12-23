@@ -68,6 +68,10 @@ For a tail heavier than exponential, such as that of a `LogNormal`, that is
 every positive rate, so truncate such a base before tilting it upwards.
 Tilting a tilted distribution adds the two rates.
 
+The `cdf` of a plain `Gamma`, tilted or not, has no derivative in its shape: use
+`cdf_ad_safe` from EpiAwareADTools to fit through it.
+Under Enzyme the `cdf` gives a wrong derivative with no error.
+
 # Arguments
 - `dist`: a continuous distribution.
 - `rate`: the tilt; the density is scaled by `exp(rate * t)`.
