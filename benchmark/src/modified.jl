@@ -49,3 +49,19 @@ let
     )
     SUITE["Modified"]["IdentityLink"]["rand"] = @benchmarkable rand($d, 100)
 end
+
+# A discrete law with an effect for each bin. A vector of points shares one set
+# of probabilities.
+SUITE["Modified"]["Discrete"] = BenchmarkGroup()
+
+let
+    d = modify(NegativeBinomial(5.0, 0.4), fill(0.05, 30))
+    days = collect(0.0:29.0)
+
+    SUITE["Modified"]["Discrete"]["logpdf"] = @benchmarkable logpdf($d, 3.0)
+    SUITE["Modified"]["Discrete"]["logpdf batch"] = @benchmarkable logpdf(
+        $d, $days
+    )
+    SUITE["Modified"]["Discrete"]["cdf batch"] = @benchmarkable cdf($d, $days)
+    SUITE["Modified"]["Discrete"]["rand"] = @benchmarkable rand($d, 100)
+end

@@ -1541,11 +1541,8 @@ _is_lattice(d::_OccurrenceWrapper) = _is_lattice(get_dist(d))
 # unbounded law has no finite listing and a duck-typed one may not define it).
 function _listed_support(dist)
     isfinite(minimum(dist)) && isfinite(maximum(dist)) || return nothing
-    s = try
-        Distributions.support(dist)
-    catch
-        return nothing
-    end
+    applicable(Distributions.support, dist) || return nothing
+    s = Distributions.support(dist)
     return (s isa AbstractVector || s isa AbstractRange) &&
         all(isfinite, (first(s), last(s))) ? s : nothing
 end
@@ -1586,34 +1583,27 @@ function _on_support_points(dist, x::Real)
     return isfinite(x) && x == _nearest_point(dist, x)
 end
 
-# The grid, one support point per effect entry, and its first point.
-function _discrete_grid(d::_DiscreteModified)
-    grid = _support_points(d.dist, length(d.effect))
-    return grid, first(grid)
-end
+# The grid: one support point per effect entry.
+_discrete_grid(d::_DiscreteModified) =
+    _support_points(d.dist, length(d.effect))
 
 # The last effect is on the last point that has any mass.
-maximum(d::_DiscreteModified) = last(first(_discrete_grid(d)))
+maximum(d::_DiscreteModified) = last(_discrete_grid(d))
 function insupport(d::_DiscreteModified, x::Real)
-    return isfinite(x) && _discrete_point(d, x) != 0
+    return isfinite(x) && _discrete_point(d, _discrete_grid(d), x) != 0
 end
 
-# The baseline PMF over the grid, then the link-modified PMF. Built once per
-# evaluation.
-function _modified_pmf(d::_DiscreteModified)
-    return _apply_hazard_link(_base_pmf(d), d.effect, d.link)
+# The PMF over the grid, once the link has changed the hazard. It needs every
+# bin, so the functions below build it once for all their points.
+function _modified_pmf(d::_DiscreteModified, grid)
+    return _apply_hazard_link(_base_pmf(d, grid), d.effect, d.link)
 end
-
-function _base_pmf(d::_DiscreteModified)
-    grid, _ = _discrete_grid(d)
-    return map(g -> pdf(d.dist, g), grid)
-end
+_base_pmf(d::_DiscreteModified, grid) = map(g -> pdf(d.dist, g), grid)
 
 # Index of the grid bin containing `x` (1-based), or 0 if outside the grid. A
 # bin runs from its support point to the next one; the last runs one lattice
 # width past its point.
-function _discrete_bin(d::_DiscreteModified, x::Real)
-    grid, _ = _discrete_grid(d)
+function _discrete_bin(d::_DiscreteModified, grid, x::Real)
     n = length(grid)
     # A point that rounding put just below a grid point is in its bin.
     b = searchsortedlast(grid, x + 4 * eps(float(primal(x))))
@@ -1623,12 +1613,24 @@ function _discrete_bin(d::_DiscreteModified, x::Real)
 end
 
 # The index of the support point `x`, or 0 if it is not one.
-function _discrete_point(d::_DiscreteModified, x::Real)
-    b = _discrete_bin(d, x)
+function _discrete_point(d::_DiscreteModified, grid, x::Real)
+    b = _discrete_bin(d, grid, x)
     b == 0 && return 0
-    grid, _ = _discrete_grid(d)
     slack = 8 * eps(float(primal(x)))
     return abs(primal(x) - primal(grid[b])) <= slack ? b : 0
+end
+
+# The mass in a bin and its log, where bin 0 has none.
+_mass(p, b) = b == 0 ? zero(eltype(p)) : p[b]
+_log_mass(p, b) = b == 0 ? convert(eltype(p), -Inf) : log(p[b])
+
+# `f` for every bin, in a loop because Enzyme rejects a closure over the PMF.
+function _at_bins(f, p, bins)
+    out = similar(p, length(bins))
+    for (i, b) in enumerate(bins)
+        out[i] = f(p, b)
+    end
+    return out
 end
 
 @doc "
@@ -1639,9 +1641,13 @@ path. A value between two support points has none.
 See also: [`logpdf`](@ref), [`cdf`](@ref)
 "
 function pdf(d::_DiscreteModified, x::Real)
-    b = _discrete_point(d, x)
-    p = _modified_pmf(d)
-    return b == 0 ? zero(eltype(p)) : p[b]
+    grid = _discrete_grid(d)
+    return _mass(_modified_pmf(d, grid), _discrete_point(d, grid, x))
+end
+function pdf(d::_DiscreteModified, xs::AbstractVector{<:Real})
+    grid = _discrete_grid(d)
+    bins = [_discrete_point(d, grid, x) for x in xs]
+    return _at_bins(_mass, _modified_pmf(d, grid), bins)
 end
 
 @doc "
@@ -1655,12 +1661,22 @@ The other functions of such a law throw a `DomainError`.
 See also: [`pdf`](@ref)
 "
 function logpdf(d::_DiscreteModified, x::Real)
-    hazard = _linked_hazard(_base_pmf(d), d.effect, d.link)
-    _impossible_bin(hazard) === nothing ||
-        return oftype(float(first(hazard)), -Inf)
-    b = _discrete_point(d, x)
-    p = hazard_to_pmf(hazard)
-    return log(b == 0 ? zero(eltype(p)) : p[b])
+    grid = _discrete_grid(d)
+    hazard = _linked_hazard(_base_pmf(d, grid), d.effect, d.link)
+    # An impossible hazard leaves no point with any mass.
+    possible = _impossible_bin(hazard) === nothing
+    bin = possible ? _discrete_point(d, grid, x) : 0
+    return _log_mass(hazard_to_pmf(hazard), bin)
+end
+function logpdf(d::_DiscreteModified, xs::AbstractVector{<:Real})
+    grid = _discrete_grid(d)
+    hazard = _linked_hazard(_base_pmf(d, grid), d.effect, d.link)
+    possible = _impossible_bin(hazard) === nothing
+    bins = [possible ? _discrete_point(d, grid, x) : 0 for x in xs]
+    return _at_bins(_log_mass, hazard_to_pmf(hazard), bins)
+end
+function loglikelihood(d::_DiscreteModified, xs::AbstractVector{<:Real})
+    return sum(logpdf(d, xs))
 end
 
 @doc "
@@ -1670,15 +1686,19 @@ Compute the cumulative distribution function on the discrete per-bin path.
 See also: [`logcdf`](@ref)
 "
 function cdf(d::_DiscreteModified, x::Real)
-    p = _modified_pmf(d)
-    _, m = _discrete_grid(d)
-    b = _discrete_bin(d, x)
-    if x < m
-        return zero(eltype(p))
-    elseif b == 0
-        return one(eltype(p))
-    end
-    return sum(@view p[1:b])
+    grid = _discrete_grid(d)
+    p = _modified_pmf(d, grid)
+    return _cumulated(cumsum(p), d, grid, x)
+end
+function cdf(d::_DiscreteModified, xs::AbstractVector{<:Real})
+    grid = _discrete_grid(d)
+    totals = cumsum(_modified_pmf(d, grid))
+    return map(x -> _cumulated(totals, d, grid, x), xs)
+end
+function _cumulated(totals, d, grid, x)
+    b = _discrete_bin(d, grid, x)
+    b == 0 || return totals[b]
+    return x < first(grid) ? zero(eltype(totals)) : one(eltype(totals))
 end
 
 @doc "
@@ -1687,7 +1707,8 @@ Compute the complementary cumulative distribution on the discrete per-bin path.
 
 See also: [`cdf`](@ref)
 "
-ccdf(d::_DiscreteModified, x::Real) = one(eltype(_modified_pmf(d))) - cdf(d, x)
+ccdf(d::_DiscreteModified, x::Real) = 1 - cdf(d, x)
+ccdf(d::_DiscreteModified, xs::AbstractVector{<:Real}) = 1 .- cdf(d, xs)
 
 @doc "
 
@@ -1696,6 +1717,7 @@ Compute the log cumulative distribution on the discrete per-bin path.
 See also: [`cdf`](@ref)
 "
 logcdf(d::_DiscreteModified, x::Real) = log(cdf(d, x))
+logcdf(d::_DiscreteModified, xs::AbstractVector{<:Real}) = log.(cdf(d, xs))
 
 @doc "
 
@@ -1705,6 +1727,7 @@ path.
 See also: [`ccdf`](@ref)
 "
 logccdf(d::_DiscreteModified, x::Real) = log(ccdf(d, x))
+logccdf(d::_DiscreteModified, xs::AbstractVector{<:Real}) = log.(ccdf(d, xs))
 
 @doc "
 
@@ -1716,8 +1739,8 @@ See also: [`cdf`](@ref)
 function quantile(d::_DiscreteModified, q::Real)
     zero(q) <= q <= one(q) ||
         throw(DomainError(q, "quantile requires q in [0, 1]"))
-    p = _modified_pmf(d)
-    grid, _ = _discrete_grid(d)
+    grid = _discrete_grid(d)
+    p = _modified_pmf(d, grid)
     acc = zero(eltype(p))
     for b in eachindex(p)
         acc += p[b]
@@ -1735,10 +1758,10 @@ See also: [`logccdf`](@ref)
 "
 function invlogccdf(d::_DiscreteModified, lp::Real)
     _check_invlogccdf_arg(lp)
-    p = _modified_pmf(d)
-    grid, m = _discrete_grid(d)
+    grid = _discrete_grid(d)
+    p = _modified_pmf(d, grid)
     n = length(p)
-    lp == zero(lp) && return m
+    lp == zero(lp) && return first(grid)
     isinf(lp) && return grid[n]
     rem = sum(p)
     for b in 1:(n - 1)
@@ -1754,22 +1777,17 @@ Generate a random sample by inversion of the reconstructed PMF.
 
 See also: [`pdf`](@ref), `invlogccdf`
 "
-function Base.rand(rng::AbstractRNG, d::_DiscreteModified)
-    p = _modified_pmf(d)
-    grid, _ = _discrete_grid(d)
-    u = rand(rng)
-    acc = zero(eltype(p))
-    @inbounds for b in eachindex(p)
-        acc += p[b]
-        u <= acc && return grid[b]
-    end
-    return grid[length(p)]
-end
+Base.rand(rng::AbstractRNG, d::_DiscreteModified) = only(rand(rng, d, 1))
 
 # The draws are support points, which are floats on a non-integer lattice, so a
 # batch must not allocate the integer `eltype` a discrete law defaults to.
 function Base.rand(rng::AbstractRNG, d::_DiscreteModified, n::Int)
-    return [rand(rng, d) for _ in 1:n]
+    grid = _discrete_grid(d)
+    totals = cumsum(_modified_pmf(d, grid))
+    return [
+        grid[min(searchsortedfirst(totals, rand(rng)), length(grid))]
+            for _ in 1:n
+    ]
 end
 
 # ============================================================================
@@ -1777,8 +1795,10 @@ end
 # ============================================================================
 #
 # A vector observation on a modifier is per-point (the result is a vector),
-# unlike the Product{Weighted} joint-scalar convention. The hazard paths
-# evaluate pointwise, so a vector maps the scalar methods.
+# unlike the Product{Weighted} joint-scalar convention. The continuous hazard
+# paths evaluate pointwise, so a vector maps the scalar methods. The discrete
+# path has its own methods, which build the PMF once.
+_has_batched_method(f, ::_DiscreteModified) = true
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     @eval function Distributions.$f(d::Modified, x::AbstractVector{<:Real})
         return map(Base.Fix1(Distributions.$f, d), x)
