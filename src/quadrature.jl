@@ -72,7 +72,24 @@ end
 # `∂H*/∂m` across forward and reverse AD without evaluating `_mod_hazard` on
 # active parameters at a singular boundary `m_p = 0`.
 function _cumhazard(d::Modified, x::Real)
-    m_raw = float(minimum(get_dist(d)))
+    isfinite(primal(minimum(get_dist(d)))) ||
+        return _cumhazard_from_tail(d, x)
+    return _cumhazard_from(d, x, float(minimum(get_dist(d))))
+end
+
+# With no lower end the integral starts where almost nothing has happened. The
+# hazard is so small below there that the effect at one point does for it all.
+# Only the log link gets here: an added hazard would have no start.
+function _cumhazard_from_tail(d::Modified, x::Real)
+    start = _low_end(get_dist(d))
+    t = min(float(x), start)
+    tail = -exp(_effect_at(d.effect, t)) * logccdf_ad_safe(get_dist(d), t)
+    return x > start ? tail + _cumhazard_from(d, x, start) : tail
+end
+_low_end(dist) = float(_event_quantile(_primal_dist(dist), _LOW_TAIL))
+const _LOW_TAIL = 1.0e-12
+
+function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
     # No hazard accrues past the end of the support.
     xf_raw = clamp(float(x), m_raw, float(maximum(get_dist(d))))
     m_p = primal(m_raw)
@@ -105,6 +122,12 @@ _numeric_logccdf(d::_NumericModified, x::Real) = -_cumhazard(d, x)
 # The -Inf sentinel is typed from the cumulative hazard so it carries the same
 # AD tag as the non-zero branch (keeping the return type stable).
 function _numeric_logpdf(d::_NumericModified, x::Real)
+    if d.link === LogLink
+        # The log of the hazard is finite where the hazard rounds to zero.
+        cumhaz = _cumhazard(d, x)
+        isfinite(cumhaz) || return oftype(cumhaz, -Inf)
+        return _effect_at(d.effect, x) + _base_loghazard(d.dist, x) - cumhaz
+    end
     hstar = _mod_hazard(d, x)
     cumhaz = _cumhazard(d, x)
     (hstar > zero(hstar) && isfinite(cumhaz)) || return oftype(cumhaz, -Inf)

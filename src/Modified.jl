@@ -471,17 +471,14 @@ struct Modified{
                         "got effect::$(typeof(effect))"
                 )
             )
-        elseif L === typeof(IdentityLink) && effect isa Real
-            # The additive closed forms (both the non-negative and the clamped
-            # negative branch) accrue the extra hazard from the support
-            # minimum, so they need a finite lower support bound. A callable or
-            # general-link effect takes the numeric path instead, which
-            # integrates from the support minimum with no such requirement.
-            isfinite(minimum(dist)) ||
-                throw(
+        elseif L !== typeof(LogLink)
+            # An added hazard accrues from the start of the support. The log
+            # link scales the base's own hazard, which fades out on its own.
+            isfinite(minimum(dist)) || throw(
                 ArgumentError(
-                    "additive-hazard modification needs a base " *
-                        "distribution with a finite lower support bound"
+                    "a hazard link other than `log` needs a base with a " *
+                        "finite lower support bound; $(nameof(typeof(dist))) " *
+                        "has none"
                 )
             )
         end

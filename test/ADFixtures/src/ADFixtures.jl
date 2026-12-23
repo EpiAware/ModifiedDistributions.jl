@@ -1117,6 +1117,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 0.4], (Constant(3.0),)
     )
 
+    # A function effect on a law with no lower end.
+    _push!(
+        "Function effect Normal logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(Normal(θ[1], θ[2]), t -> θ[3] * exp(-t^2)), x_eval
+        ),
+        [1.0, 1.0, 0.3], (Constant(0.7),)
+    )
+
     # An added hazard at 0, where the density of the base is zero.
     _push!(
         "Additive Gamma logpdf at zero",
