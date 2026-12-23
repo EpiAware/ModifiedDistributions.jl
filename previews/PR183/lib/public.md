@@ -5,8 +5,10 @@
 Unary modifiers that wrap one univariate distribution (either a
 `Distributions.UnivariateDistribution` or any object implementing the
 univariate interface): an affine transform ([`affine`](@ref)), a likelihood
-weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), and
-forward-series transforms ([`thin`](@ref) / [`cumulative`](@ref)).
+weight ([`weight`](@ref)), a hazard modification ([`modify`](@ref)), an
+exponential tilt ([`tilt`](@ref)), a condition on an event
+([`conditioned_on`](@ref)), and forward-series transforms ([`thin`](@ref) /
+[`cumulative`](@ref)).
 Adds methods for the generic [`get_dist`](@ref) unwrap
 protocol owned by ConvolvedDistributions.
 
@@ -30,17 +32,15 @@ true
 ## `AbstractModifiedDistribution`
 
 
-Supertype of the single-base modifier leaves that wrap one inner distribution
-and modify it: [`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
-[`Modified`](@ref). CensoredDistributions' `TimeChange` and `Shared` leaves
-stay upstream.
-Parametric on variate form for symmetry with the upstream hierarchy.
+Supertype of the wrappers that modify one inner distribution:
+[`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
+[`Modified`](@ref), [`Tilted`](@ref), [`TimeThinned`](@ref) and
+[`ConditionedOn`](@ref).
+It is parametric on variate form.
 
 Required methods a concrete subtype implements (the leaf interface):
 
-- an inner base reachable as `.dist` (the default `show` accessor; override
-  `ModifiedDistributions._modified_inner` if stored elsewhere) and via
-  [`get_dist`](@ref);
+- an inner distribution, returned by [`get_dist`](@ref);
 - the univariate interface (`pdf` / `logpdf` / `cdf` / `quantile` /
   `minimum` / `maximum` / `insupport` / `params`), forwarded or specialised;
 - optionally `Base.show`; the default below prints `Name(inner)`.
@@ -70,8 +70,8 @@ f_Y(y) = f_X\!\left(\frac{y - \text{shift}}{\text{scale}}\right)
 F_Y(y) = F_X\!\left(\frac{y - \text{shift}}{\text{scale}}\right).
 ```
 
-For a discrete inner distribution, the probability mass moves to the rescaled
-lattice without the Jacobian term: `P(Y = y) = P(X = (y - shift) / scale)`.
+For an inner distribution on a lattice (a discrete or interval-censored one),
+the probability mass moves to the rescaled lattice without the Jacobian term: `P(Y = y) = P(X = (y - shift) / scale)`.
 
 `Affine` is a `UnivariateDistribution` with the value support of the inner
 distribution, so it works anywhere a distribution is expected.
@@ -95,7 +95,7 @@ It wraps any distribution, a composed law included: `pred` receives exactly what
 - `logpdf` is `logpdf(dist, x) - log(prob)` where `pred(x)` holds and `-Inf`
   elsewhere. It needs `prob`, the probability of the condition under the
   base: a number, or a function of the base law, so that it moves with fitted
-  parameters. Without `prob`, `logpdf` throws an error rather than guess.
+  parameters. Without `prob`, `logpdf` throws an error.
 - `cdf` and `quantile` are not available: they need the probability of the
   condition up to each point, which a general `pred` does not give.
 
@@ -125,8 +125,7 @@ so `log` gives proportional hazards and `identity` gives additive hazards. A
 named links ([`LogLink`](@ref), [`IdentityLink`](@ref), [`LogitLink`](@ref))
 are built-in, and any invertible callable can be wrapped with
 [`hazard_link`](@ref). The log and identity links have analytic forms; a
-general link takes the numeric cumulative-hazard path, enabled by loading a
-quadrature backend (`using QuadGK`).
+general link is integrated numerically.
 
 # See also
 - [`modify`](@ref): the verb that builds a [`Modified`](@ref) distribution.
@@ -139,7 +138,8 @@ The identity link (additive hazards): `g = g⁻¹ = identity`.
 
 `IdentityLink` adds to the cumulative hazard from the support minimum `m`,
 ``S^{*}(t) = S(t)\,e^{-\beta (t - m)}``, the additive-hazards form. A
-non-negative effect uses that closed form; a negative effect can push the
+non-negative effect uses that closed form over the support of the base, and
+adds nothing past its end; a negative effect can push the
 hazard below zero, so the model is the clamped hazard
 ``h^{*}(t) = \max(h(t) + \beta, 0)`` and the survival is reconstructed
 exactly from the base's cumulative hazard between the clamp knots (no
@@ -256,7 +256,8 @@ the link:
   proportional hazards, ``S^{*} = S^{e^{\beta}}``;
 - continuous base, [`IdentityLink`](@ref) with a scalar effect and a finite
   lower support bound `m`: analytic additive hazards. A non-negative effect
-  uses ``S^{*}(t) = S(t)\,e^{-\beta (t - m)}``; a negative effect uses the
+  uses ``S^{*}(t) = S(t)\,e^{-\beta (t - m)}`` up to the end of the support,
+  where the added hazard stops; a negative effect uses the
   clamped hazard ``h^{*}(t) = \max(h(t) + \beta, 0)``, whose cumulative
   hazard is summed exactly from the base's own cumulative hazard between the
   clamp knots (no quadrature);
@@ -270,10 +271,7 @@ the link:
 - continuous base, callable `effect(t)` (any link) or a scalar effect under a
   general link: the modified cumulative hazard
   ``H^{*}(t) = \int_m^t \max(g^{-1}(g(h(u)) + \text{effect}(u)), 0)\,du``
-  has no closed form and takes the numeric path, evaluated by quadrature. The
-  `Modified` constructs freely, but evaluating it needs a quadrature backend
-  loaded (`using QuadGK`, supplied by `ModifiedDistributionsQuadGKExt`);
-  without one it throws an `ArgumentError` pointing at the backend.
+  has no closed form and is integrated numerically.
 
 Every link works on a *discrete* base through the per-bin reconstruction.
 
@@ -282,6 +280,9 @@ Every link works on a *discrete* base through the per-bin reconstruction.
 - `effect`: the hazard modification (a scalar, a callable `effect(t)`, or a
   per-bin vector for a discrete base).
 - `link`: the hazard link `g` and its inverse.
+- `starts`: for a piecewise effect, the hazard and the log survival at the start
+  of each segment, so that scoring a point does not add them up again.
+  Nothing for any other effect.
 
 # See also
 - [`modify`](@ref): the constructor verb.
@@ -299,8 +300,7 @@ belongs to the segment it OPENS, matching a right-continuous step function
 (the segment strictly below a breakpoint uses the earlier multiplier, the
 segment starting AT the breakpoint uses the next one). Segment `i`'s hazard
 is `multipliers[i]` times the base hazard, giving a closed-form cumulative
-hazard (a sum of base log-survival differences) and needing no
-quadrature backend. A zero multiplier switches a segment's hazard off
+hazard (a sum of base log-survival differences). A zero multiplier switches a segment's hazard off
 entirely; a trailing zero multiplier (as [`gate`](@ref) builds) leaves a
 sub-stochastic (defective) law, queryable through [`occurrence_probability`](@ref)/
 [`is_defective`](@ref).
@@ -355,10 +355,10 @@ Construct it with [`tilt`](@ref), which returns the closed-form law for a
 `Gamma`, `Exponential` or `Normal` base and a `Tilted` for any other
 continuous base.
 The normalising constant uses the base's `mgf` where `Distributions` defines
-one, and a numeric integral otherwise (this needs QuadGK.jl loaded).
+one, and a numeric integral otherwise.
 The tilted law is proper, even when the base is defective.
 
-The `cdf` is a numeric integral (QuadGK.jl) of the tilted density, and the
+The `cdf` is a numeric integral of the tilted density, and the
 `quantile` inverts it.
 The `ccdf` integrates the upper tail directly, so it keeps its relative
 precision far into the tail.
@@ -388,7 +388,7 @@ The law is defective, with the convention of a fixed [`thin`](@ref):
 - `quantile` and `invlogccdf` are undefined above the mass and throw a
   `DomainError`.
 
-The mass and the `cdf` are numeric integrals (QuadGK.jl).
+The mass and the `cdf` are numeric integrals.
 `p` must return a value in ``[0, 1]``; a value outside it throws a
 `DomainError` where it is evaluated.
 A function carries no parameters, so only the base parameters join `params()`.
@@ -503,13 +503,18 @@ the epinowcast logit-hazard model: a positive effect speeds reporting at that
 delay and the returned PMF is the modified per-reference-date delay
 distribution. The maximum-delay hazard stays one, so ``p^{*}`` sums to one.
 
+A matrix of effects has a column for each reference date and gives a PMF in each
+column.
+The hazard of `pmf` is then worked out once for all of them.
+
 The map is `logit -> add -> logistic -> reconstruct`, all AD-safe arithmetic, so
 `Dual`/tracked `effects` differentiate through.
 
 # Arguments
 - `pmf`: the baseline delay PMF over the grid `0:D`.
 - `effects`: the additive logit-hazard effects ``\eta_d``, one per delay, same
-  length as `pmf`. Use zeros for no modification.
+  length as `pmf`, or a matrix with such a vector in each column. Use zeros for
+  no modification.
 
 # Examples
 ```jldoctest
@@ -527,6 +532,24 @@ round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
  0.3035
  0.2034
  0.1356
+```
+
+A second reference date has no effects, so it keeps the baseline.
+
+```jldoctest
+using ModifiedDistributions
+
+pmf = [0.2, 0.3, 0.3, 0.2]
+effects = [0.8 0.0; 0.4 0.0; 0.0 0.0; 0.0 0.0]
+round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
+
+# output
+
+4×2 Matrix{Float64}:
+ 0.3575  0.2
+ 0.3035  0.3
+ 0.2034  0.3
+ 0.1356  0.2
 ```
 
 # See also
@@ -658,6 +681,11 @@ the conditional probability of report at delay ``d`` given no report by delay
 ``d - 1``. The final hazard is clamped to one (``h_D = 1``) so a PMF that does
 not sum to one over the truncated grid is treated as fully reported by the
 maximum delay.
+
+The last hazard is always one, so its logit is infinite and
+`logit.(delay_hazard(pmf))` has a `NaN` gradient.
+To add effects on the logit scale use [`apply_hazard_effects`](@ref), or leave
+the last hazard out.
 
 The reduction is a cumulative sum and a divide, seeded from the input element
 type, so `Dual`/tracked numbers propagate and the hazard differentiates under
@@ -999,7 +1027,7 @@ observed.
 
 # Examples
 ```jldoctest
-using ModifiedDistributions, Distributions, QuadGK
+using ModifiedDistributions, Distributions
 
 d = thin(Exponential(2.0), t -> 0.5)
 ModifiedDistributions.get_prob(d)(3.0)
@@ -1119,9 +1147,8 @@ Wrap a link and its inverse as a [`HazardLink`](@ref).
 The link `g` maps a hazard onto the scale the additive `effect` acts on, and
 `invlink` maps back. Use the built-in [`LogLink`](@ref) or
 [`IdentityLink`](@ref) for the analytic choices; this constructor is for a
-user-supplied invertible callable. A general link takes the numeric
-cumulative-hazard path, so [`modify`](@ref) with one needs a quadrature backend
-(`using QuadGK`) to evaluate.
+user-supplied invertible callable, whose cumulative hazard is integrated
+numerically.
 
 On a continuous base the hazard is a rate in `[0, ∞)`, so `g` must accept that
 whole range: a rate link (like `log`) works, but a probability link whose
@@ -1209,7 +1236,8 @@ Report whether a law is sub-stochastic (defective).
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
+# An Exponential keeps a constant hazard, so every event still happens.
+d = modify(Exponential(1.0), -0.5; link = identity)
 is_defective(d)
 
 # output
@@ -1228,6 +1256,8 @@ Modify the hazard of a distribution through a link.
 `modify(d, effect; link = log)` returns a [`Modified`](@ref) distribution
 whose hazard is ``h^{*}(t) = g^{-1}(g(h(t)) + \text{effect}(t))``, where `g` is
 the `link` (`log` for proportional hazards, `identity` for additive hazards).
+The support stays that of `d`: an added hazard stops at its end, so a base
+that may never happen can still never happen.
 The modification is instantiated lazily, so the result composes everywhere a
 `UnivariateDistribution` does.
 
@@ -1242,12 +1272,14 @@ chosen by dispatch:
   needs a base with a finite lower support bound `m`;
 - a per-bin vector effect requires a discrete base and reshapes each delay
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
-  any link (including `logit` or a custom `hazard_link`);
+  any link (including `logit` or a custom `hazard_link`).
+  An effect that takes the hazard of a bin outside 0 to 1 is a `DomainError`,
+  or `-Inf` from `logpdf`; the `logit` link rules this out;
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
-  under a general link, is time-varying and takes the numeric cumulative-hazard
-  path. It constructs freely, but evaluating it needs a quadrature backend
-  loaded (`using QuadGK`); without one it throws an `ArgumentError` naming the
-  backend.
+  under a general link, has no closed form, so its cumulative hazard is
+  integrated numerically. A feature of `effect` much narrower than the spread
+  of the base can be missed, so use [`piecewise_effect`](@ref) for a short
+  window.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
 same numeric path. The `logit` link is a probability link for a discrete base;
@@ -1307,8 +1339,6 @@ left part of the base's mass escaping past the support. The complementary
 Sampling a defective law with `rand(rng, d)` returns `missing` with that
 probability, and a batch `rand(rng, d, n)` is then a
 `Vector{Union{Missing, Float64}}`.
-The in-place `rand!` and the `dims` forms of `rand` keep Distributions'
-`Vector{eltype}` path and do not accept `missing`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
@@ -1317,12 +1347,13 @@ The in-place `rand!` and the `dims` forms of `rand` keep Distributions'
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = modify(Exponential(1.0), -0.5; link = ModifiedDistributions.IdentityLink)
-occurrence_probability(d) < 1
+# Late events lose all their hazard, so some never happen.
+d = modify(LogNormal(1.5, 0.5), -0.2; link = identity)
+round(occurrence_probability(d); digits = 4)
 
 # output
 
-true
+0.9893
 ```
 
 # See also
@@ -1478,6 +1509,10 @@ Thin a distribution by a detection probability that depends on the event time.
 `thin(d, p)` with a function `p` gives a defective law with density
 `p(t) * pdf(d, t)`; see [`TimeThinned`](@ref).
 The probability must stay in ``[0, 1]``.
+It is integrated numerically, which is accurate for a function that is smooth
+over the spread of `d`.
+For a probability that jumps or holds for a short window, use
+`thin(d, breaks, probabilities)`, which is exact.
 
 # Arguments
 - `d`: a continuous distribution.
@@ -1485,7 +1520,7 @@ The probability must stay in ``[0, 1]``.
 
 # Examples
 ```jldoctest
-using ModifiedDistributions, Distributions, QuadGK
+using ModifiedDistributions, Distributions
 
 d = thin(Exponential(2.0), t -> 0.5)
 round(occurrence_probability(d); digits = 6)
@@ -1503,7 +1538,7 @@ breakpoints.
 `thin(d, breaks, probabilities)` gives a defective law with density
 `p(t) * pdf(d, t)`, where `p` is `probabilities[i]` on the `i`-th segment (see
 [`PiecewiseProbability`](@ref)).
-The mass, `cdf` and `ccdf` are exact and need no QuadGK.jl.
+The mass, `cdf` and `ccdf` are exact.
 The breaks and the probabilities are parameters, so a fit can estimate them.
 
 # Arguments
@@ -1594,9 +1629,12 @@ A negative rate shifts mass to earlier times, a positive rate to later ones.
 `tilt(Gamma(a, θ), r)` is `Gamma(a, θ / (1 - r θ))`.
 Other continuous bases return a [`Tilted`](@ref), with the normalising
 constant from the base's moment generating function or, where it has none, a
-numeric integral (QuadGK.jl).
+numeric integral.
 A rate at which the moment generating function is not finite throws a
 `DomainError`.
+For a tail heavier than exponential, such as that of a `LogNormal`, that is
+every positive rate, so truncate such a base before tilting it upwards.
+Tilting a tilted distribution adds the two rates.
 
 # Arguments
 - `dist`: a continuous distribution.
@@ -1624,11 +1662,15 @@ Create a weighted distribution where the log-probability is scaled by `w`.
 
 A `Weighted` distribution will contribute `w * logpdf(dist, x)` to the
 log-probability when evaluating `logpdf(weighted_dist, x)`.
-Unlike an ad hoc `w * logpdf(dist, x)` term in model code, the result is
-still a real distribution whose sampling delegates to `dist`, so a
-Turing.jl model (or any PPL built on Distributions.jl) that uses it stays a
-complete generative model with working prior and posterior-predictive
-simulation.
+The result is a distribution that samples as `dist` does, so a model that uses
+it can still simulate.
+
+A weight belongs to the whole distribution of a record, so apply it last.
+Every modifier, and `truncated` and `censored`, keeps it on the outside.
+A `MixtureModel` with a weighted part is refused when every part is a modified
+or weighted law.
+A plain law beside a weighted one cannot be caught, and the `logpdf` of that
+mixture is wrong with no error, so weight the mixture instead.
 
 # Examples
 ```jldoctest

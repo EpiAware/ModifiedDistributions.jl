@@ -60,14 +60,17 @@ Unwrapping recovers the baseline delay underneath every layer.
 
 ```julia
 using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline) == admission
+get_dist_recursive(pipeline)
 ```
 
 ```ansi
-true
+Gamma distribution
+Parameters:
+  α = 2.0
+  θ = 1.0
 ```
 
-The rest of this page tours each modifier on its own, and the [Extensions](/tutorials/index#Extensions) section below shows what `thin` does once it meets a real count series.
+The rest of this page tours each modifier on its own.
 
 ## Affine transforms
 
@@ -86,16 +89,16 @@ The full distribution interface works, including sampling and `ccdf`/`logccdf` c
 
 ## Likelihood weights
 
-[`weight`](/lib/public#ModifiedDistributions.weight) scales the `logpdf` contribution of an observation, which is the standard trick for aggregated or count data. The two numbers printed below match, showing the weighted log-density is exactly 25 times the base:
+[`weight`](/lib/public#ModifiedDistributions.weight) scales the `logpdf` contribution of an observation, which is the standard trick for aggregated or count data.
 
 ```julia
 base = Normal(2.0, 1.0)
 wd = weight(base, 25)  # an observation seen 25 times
-(weighted = logpdf(wd, 3.5), manual = 25 * logpdf(base, 3.5))
+logpdf(wd, 3.5)
 ```
 
 ```ansi
-(weighted = -51.098463330116815, manual = -51.098463330116815)
+-51.098463330116815
 ```
 
 Weights can also arrive at observation time, or vectorised as a `Product` distribution:
@@ -120,48 +123,44 @@ logpdf(wds, [1.9, 2.1, 2.3])
 
 Everything other than `logpdf` (sampling, `cdf`, quantiles, summary statistics) delegates to the underlying distribution, so a weighted distribution stays a complete generative object in a probabilistic programming model.
 
-## Forward-series transforms
+## Thinning
 
-[`thin`](/lib/public#ModifiedDistributions.thin) and [`cumulative`](/lib/public#ModifiedDistributions.cumulative) attach a deterministic operation intended for a downstream count series (for example, one produced by a convolution layer): thinning by an ascertainment probability, or accumulating to cumulative incidence. The `cumulative` transform is transparent to every distribution method. The `thin` transform makes the law defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
+[`thin`](/lib/public#ModifiedDistributions.thin) by a probability `p` means the event is observed with probability `p`, as with the ascertainment of cases. The thinned law is defective: it holds mass `p`, its `pdf` and `cdf` are `p` times the base's, and its `logpdf` gains `log(p)`:
 
 ```julia
 td = thin(Gamma(2.0, 1.0), 0.3)
-(thinned = logpdf(td, 2.0), base_plus_log_p = logpdf(Gamma(2.0, 1.0), 2.0) + log(0.3),
-    mass = occurrence_probability(td))
+(density = pdf(td, 2.0), mass = occurrence_probability(td))
 ```
 
 ```ansi
-(thinned = -2.5108256237659905, base_plus_log_p = -2.5108256237659905, mass = 0.3)
+(density = 0.08120116994196762, mass = 0.3)
 ```
 
-A draw from a thinned law is `missing` with probability `1 - p`. A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals (this needs QuadGK.jl loaded):
+A draw from a thinned law is `missing` with probability `1 - p`. A probability that depends on the event time, such as test sensitivity over an infection, takes a function of `t`; the mass and `cdf` are then numeric integrals:
 
 ```julia
-using QuadGK
 tt = thin(LogNormal(1.5, 0.5), t -> 0.9 * exp(-0.1 * t))
 (mass = occurrence_probability(tt), cdf_at_3 = cdf(tt, 3.0))
 ```
 
 ```ansi
-(mass = 0.5591559199076725, cdf_at_3 = 0.15082651934416033)
+(mass = 0.5591559199076627, cdf_at_3 = 0.15082651934416025)
 ```
 
 Use [`weight`](/lib/public#ModifiedDistributions.weight) to score a record with a weight and leave the law unchanged.
 
-The generic [`series_transform`](/lib/public#ModifiedDistributions.series_transform) accepts any callable `series -> series` as an escape hatch.
-
 ## Hazard modification
 
-[`modify`](/lib/public#ModifiedDistributions.modify) changes a continuous distribution's hazard function through a link. Under proportional hazards the survival function is raised to the power `exp(effect)`, and the two values printed below agree:
+[`modify`](/lib/public#ModifiedDistributions.modify) changes a continuous distribution's hazard function through a link. Under proportional hazards the hazard is multiplied by `exp(effect)`, so a positive effect brings the event forward:
 
 ```julia
 base = Weibull(1.5, 2.0)
 md = modify(base, 0.5)  # proportional hazards: h*(t) = exp(0.5) * h(t)
-(modified = ccdf(md, 1.0), base_power = ccdf(base, 1.0)^exp(0.5))
+(original = median(base), modified = median(md))
 ```
 
 ```ansi
-(modified = 0.5582708749558248, base_power = 0.558270874955825)
+(original = 1.5664395375493028, modified = 1.122402974774802)
 ```
 
 The default `log` link gives proportional hazards. `link = identity` gives additive hazards for non-negative effects.
@@ -179,16 +178,15 @@ d = tilt(Gamma(2.5, 2.0), -0.15)
 (shape = 2.5, scale = 1.5384615384615383)
 ```
 
-Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals (this needs QuadGK.jl loaded):
+Any other continuous base is normalised numerically, so its `cdf` and `quantile` are integrals:
 
 ```julia
-using QuadGK
 tl = tilt(LogNormal(1.0, 0.5), -0.15)
-(median = quantile(tl, 0.5), cdf_at_median = cdf(tl, quantile(tl, 0.5)))
+quantile(tl, 0.5)
 ```
 
 ```ansi
-(median = 2.460707729322149, cdf_at_median = 0.49999999999999983)
+2.4607077292251893
 ```
 
 A rate at which the moment generating function is not finite throws a `DomainError`.
@@ -223,7 +221,7 @@ logpdf(wd, 5.0)          # 3 times the log-density of the observed total
 
 The extension in this package handles applying modifiers to a chain; the reverse direction — rewrapping modifier leaves inside a chain — lives in ComposedDistributions.jl. See the [Modifiers across composed chains](/tutorials/composed-chains#composed-chains) tutorial for a worked example.
 
-Loading [ConvolvedDistributions.jl](https://github.com/EpiAware/ConvolvedDistributions.jl) activates a second extension that lets modified distributions serve as components of a distribution-level convolution, including under automatic differentiation:
+Modified distributions can be components of a [ConvolvedDistributions.jl](https://github.com/EpiAware/ConvolvedDistributions.jl) convolution, including under automatic differentiation:
 
 ```julia
 using ModifiedDistributions, ConvolvedDistributions, Distributions

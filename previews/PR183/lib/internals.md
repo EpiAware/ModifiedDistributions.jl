@@ -19,9 +19,9 @@ Documentation for `ModifiedDistributions`'s internal interface.
 - [`Distributions.logcdf`](#Distributions.logcdf)
 - [`Distributions.logpdf`](#Distributions.logpdf)
 - [`Distributions.pdf`](#Distributions.pdf)
-- [`Statistics.mean`](#Statistics.mean-Tuple{ModifiedDistributions.Affine})
+- [`Statistics.mean`](#Statistics.mean)
 - [`Statistics.quantile`](#Statistics.quantile)
-- [`Statistics.var`](#Statistics.var-Tuple{ModifiedDistributions.Affine})
+- [`Statistics.var`](#Statistics.var)
 - [`StatsAPI.loglikelihood`](#StatsAPI.loglikelihood)
 
 ## Internal API
@@ -118,7 +118,7 @@ ccdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
 
 ```
 
-Compute the complementary cumulative distribution function by integrating the tilted density over the upper tail (needs QuadGK.jl), so the far tail keeps its relative precision.
+Compute the complementary cumulative distribution function by integrating the tilted density over the upper tail, so the far tail keeps its relative precision.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -127,7 +127,7 @@ ccdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
 
 ```
 
-Compute the complementary cumulative distribution function: the mass of the event not being observed plus the observed mass after `x`, the latter integrated over the upper tail (needs QuadGK.jl).
+Compute the complementary cumulative distribution function: the mass of the event not being observed plus the observed mass after `x`, the latter integrated over the upper tail.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -136,6 +136,61 @@ ccdf(d::UnivariateDistribution, x::Real)
 ```
 
 The complementary cumulative function evaluated at `x`, i.e. `1 - cdf(d, x)`.
+
+```julia
+ccdf(d::ConvolvedDistributions.Convolved, x::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function.
+
+It is `1 - cdf(d, x)`. For a defective law that counts the mass that never occurs as the event `X = Inf`, so `ccdf(d, Inf)` is `1 - occurrence_probability(d)` and not zero; the survival conditional on occurrence is `1 - cdf(d, x) / occurrence_probability(d)`. See [`occurrence_probability`](/lib/public#ConvolvedDistributions.occurrence_probability-Tuple{ModifiedDistributions.Modified}).
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+ccdf(d::ConvolvedDistributions.Difference, z::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function.
+
+It is `1 - cdf(d, x)`. For a defective law that counts the mass that never occurs as the event `X = Inf`, so `ccdf(d, Inf)` is `1 - occurrence_probability(d)` and not zero; the survival conditional on occurrence is `1 - cdf(d, x) / occurrence_probability(d)`. See [`occurrence_probability`](/lib/public#ConvolvedDistributions.occurrence_probability-Tuple{ModifiedDistributions.Modified}).
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+ccdf(d::ConvolvedDistributions.Product, z::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function.
+
+It is `1 - cdf(d, x)`. For a defective law that counts the mass that never occurs as the event `X = Inf`, so `ccdf(d, Inf)` is `1 - occurrence_probability(d)` and not zero; the survival conditional on occurrence is `1 - cdf(d, x) / occurrence_probability(d)`. See [`occurrence_probability`](/lib/public#ConvolvedDistributions.occurrence_probability-Tuple{ModifiedDistributions.Modified}).
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+ccdf(d::ConvolvedDistributions.Ratio, z::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function.
+
+It is `1 - cdf(d, x)`. For a defective law that counts the mass that never occurs as the event `X = Inf`, so `ccdf(d, Inf)` is `1 - occurrence_probability(d)` and not zero; the survival conditional on occurrence is `1 - cdf(d, x) / occurrence_probability(d)`. See [`occurrence_probability`](/lib/public#ConvolvedDistributions.occurrence_probability-Tuple{ModifiedDistributions.Modified}).
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+ccdf(d::ConvolvedDistributions.Compound, z::Real) -> Any
+
+```
+
+Compute the complementary cumulative distribution function.
+
+It is `1 - cdf(d, x)`. For a defective law that counts the mass that never occurs as the event `X = Inf`, so `ccdf(d, Inf)` is `1 - occurrence_probability(d)` and not zero; the survival conditional on occurrence is `1 - cdf(d, x) / occurrence_probability(d)`. See [`occurrence_probability`](/lib/public#ConvolvedDistributions.occurrence_probability-Tuple{ModifiedDistributions.Modified}).
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
 
 Distributions.cdf
 
@@ -198,7 +253,7 @@ cdf(d::ModifiedDistributions.Tilted, x::Real) -> Any
 
 ```
 
-Compute the cumulative distribution function by numeric integration of the tilted density (needs QuadGK.jl).
+Compute the cumulative distribution function by numeric integration of the tilted density.
 
 See also: [`quantile`](/lib/internals#Statistics.quantile)
 
@@ -207,7 +262,7 @@ cdf(d::ModifiedDistributions.TimeThinned, x::Real) -> Any
 
 ```
 
-Compute the cumulative distribution function by numeric integration (needs QuadGK.jl). It reaches the mass, not one, as `x` grows.
+Compute the cumulative distribution function by numeric integration. It reaches the mass, not one, as `x` grows.
 
 See also: [`quantile`](/lib/internals#Statistics.quantile)
 
@@ -238,9 +293,9 @@ cdf(
 
 ```
 
-Compute the CDF for a vector of evaluation points, analytically where [`convolved_cdf`](@ref) has an exact route, otherwise in one batched composite-quadrature pass.
+Compute the CDF for a vector of evaluation points, analytically where [`convolved_cdf`](@ref) has an exact route, otherwise by quadrature.
 
-Each numeric point is integrated over the same window the scalar path picks, on a shared panel grid whose nodes and integration-component density are evaluated once and reused across points, plus small per-point end-correction integrals. Batched and scalar numeric results therefore agree to well within ~1e-8 (typically near machine precision) for batches spanning up to ~40x point ranges; extreme spans (100x and beyond) stay within ~1e-6. See the FAQ.
+Each numeric point is integrated as in the scalar method. The components' quantiles, which place the quadrature panels, are found once for the batch.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -313,7 +368,7 @@ See also: [`cdf`](/lib/internals#Distributions.cdf), `invlogccdf`
 
 ```julia
 invlogccdf(
-    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
     lp::Real
 ) -> Any
 
@@ -422,7 +477,7 @@ See also: [`logcdf`](/lib/internals#Distributions.logcdf)
 
 ```julia
 logccdf(
-    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
     x::Real
 ) -> Any
 
@@ -654,7 +709,7 @@ logpdf(d::ModifiedDistributions.Affine, y::Real) -> Any
 
 ```
 
-Compute the log probability density function via change of variables. For a continuous inner distribution this includes the log-Jacobian `-log(scale)`; for a discrete inner distribution the mass transforms without it.
+Compute the log probability density function via change of variables. For a continuous inner distribution this includes the log-Jacobian `-log(scale)`. For an inner law on a lattice the mass moves without it, and a point off the rescaled lattice has no mass.
 
 See also: [`pdf`](/lib/internals#Distributions.pdf), [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -668,7 +723,7 @@ logpdf(
 
 Compute the log probability density for a vector of observations, per point.
 
-The whole transformed batch reaches the inner distribution in one call when it provides a batched `logpdf`, then the log-Jacobian `-log(scale)` applies elementwise (continuous inner distributions only). A vector observation on a modifier is per-point (a vector result), unlike the `Product{<:Weighted}` joint-scalar convention.
+The whole transformed batch reaches the inner distribution in one call when it provides a batched `logpdf`. A vector observation on a modifier is per-point (a vector result), unlike the `Product{<:Weighted}` joint-scalar convention.
 
 See also: [`pdf`](/lib/internals#Distributions.pdf)
 
@@ -739,7 +794,7 @@ See also: [`logpdf`](/lib/internals#Distributions.logpdf)
 
 ```julia
 logpdf(
-    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
     x::Real
 ) -> Any
 
@@ -794,6 +849,8 @@ logpdf(
 ```
 
 Compute the log probability mass on the discrete per-bin path.
+
+It is `-Inf` for effects that give a hazard outside 0 to 1, so that a sampler can move away from them. The other functions of such a law throw a `DomainError`.
 
 See also: [`pdf`](/lib/internals#Distributions.pdf)
 
@@ -885,9 +942,7 @@ logpdf(
 
 ```
 
-Compute log densities for a vector of points, analytically where [`convolved_logpdf`](@ref) has an exact route, otherwise as the log of the batched PDF solve.
-
-Each numeric point is integrated over the same window the scalar path picks (shared composite panels plus per-point end corrections), so batched and scalar numeric log densities agree to well within ~1e-8 even for wide batches (typically near machine precision; extreme 100x-plus point spans stay within ~1e-6).
+Compute log densities for a vector of points, analytically where [`convolved_logpdf`](@ref) has an exact route, otherwise as the log of the batched [`pdf`](/lib/internals#Distributions.pdf).
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf), [`pdf`](/lib/internals#Distributions.pdf)
 
@@ -936,7 +991,196 @@ mean(d::ModifiedDistributions.Affine) -> Any
 
 Compute the mean via the affine transform of the inner mean.
 
-See also: [`var`](/lib/internals#Statistics.var-Tuple{ModifiedDistributions.Affine})
+See also: [`var`](/lib/internals#Statistics.var)
+
+```julia
+mean(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Tilted, ModifiedDistributions.TimeThinned}
+) -> Any
+
+```
+
+Compute the mean by numeric integration, given that the event happens.
+
+See also: [`var`](/lib/internals#Statistics.var)
+
+```julia
+mean(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}
+) -> Any
+
+```
+
+Compute the mean from the reconstructed PMF.
+
+See also: [`var`](/lib/internals#Statistics.var)
+
+```julia
+mean(itr)
+```
+
+Compute the mean of all elements in a collection.
+
+>
+> If `itr` contains `NaN` or [`missing`](@ref) values, the result is also `NaN` or `missing` (`missing` takes precedence if array contains both). Use the [`skipmissing`](@ref) function to omit `missing` entries and compute the mean of non-missing values.
+>
+
+**Examples**
+
+```julia
+julia> using Statistics
+
+julia> mean(1:20)
+10.5
+
+julia> mean([1, missing, 3])
+missing
+
+julia> mean(skipmissing([1, missing, 3]))
+2.0
+```
+
+```julia
+mean(f, itr)
+```
+
+Apply the function `f` to each element of collection `itr` and take the mean.
+
+```julia
+julia> using Statistics
+
+julia> mean(√, [1, 2, 3])
+1.3820881233139908
+
+julia> mean([√1, √2, √3])
+1.3820881233139908
+```
+
+```julia
+mean(f, A::AbstractArray; dims)
+```
+
+Apply the function `f` to each element of array `A` and take the mean over dimensions `dims`.
+
+>
+> This method requires at least Julia 1.3.
+>
+
+```julia
+julia> using Statistics
+
+julia> mean(√, [1, 2, 3])
+1.3820881233139908
+
+julia> mean([√1, √2, √3])
+1.3820881233139908
+
+julia> mean(√, [1 2 3; 4 5 6], dims=2)
+2×1 Matrix{Float64}:
+ 1.3820881233139908
+ 2.2285192400943226
+```
+
+```julia
+mean(A::AbstractArray; dims)
+```
+
+Compute the mean of an array over the given dimensions.
+
+>
+> `mean` for empty arrays requires at least Julia 1.1.
+>
+
+**Examples**
+
+```julia
+julia> using Statistics
+
+julia> A = [1 2; 3 4]
+2×2 Matrix{Int64}:
+ 1  2
+ 3  4
+
+julia> mean(A, dims=1)
+1×2 Matrix{Float64}:
+ 2.0  3.0
+
+julia> mean(A, dims=2)
+2×1 Matrix{Float64}:
+ 1.5
+ 3.5
+```
+
+```julia
+mean(d::UnivariateDistribution)
+```
+
+Compute the expectation.
+
+```julia
+mean(d::MultivariateDistribution)
+```
+
+Compute the mean vector of distribution `d`.
+
+```julia
+mean(d::MatrixDistribution)
+```
+
+Return the mean matrix of `d`.
+
+```julia
+mean(d::Union{UnivariateMixture, MultivariateMixture})
+```
+
+Compute the overall mean (expectation).
+
+```julia
+mean(d::ConvolvedDistributions.Convolved) -> Any
+
+```
+
+Mean of the convolution: the exact sum of the component means.
+
+A [`Convolved`](@ref) is a sum of independent components, so the mean is $\sum_i \mathbb{E}[X_i]$. Each component must provide an analytic `mean`; a component without one errors (there is no numeric fallback).
+
+See also: [`var`](/lib/internals#Statistics.var), [`std`](@ref)
+
+```julia
+mean(d::ConvolvedDistributions.Difference) -> Any
+
+```
+
+Mean of the difference: the difference of the component means, $\mathbb{E}[X] - \mathbb{E}[Y]$.
+
+See also: [`var`](/lib/internals#Statistics.var), [`std`](@ref)
+
+```julia
+mean(d::ConvolvedDistributions.Product) -> Any
+
+```
+
+Mean of the product: the product of the component means, $\mathbb{E}[X]\,\mathbb{E}[Y]$ (exact under independence).
+
+See also: [`var`](/lib/internals#Statistics.var), [`std`](@ref)
+
+```julia
+mean(d::ConvolvedDistributions.Ratio) -> Any
+
+```
+
+Mean of the ratio, delegating to the analytic ratio distribution's own mean (`NaN` for the zero-mean `Normal`/`Normal` pair, since its ratio is `Cauchy`). Throws an `ArgumentError` naming the component families when no analytic ratio exists: `E[X / Y] = E[X] E[1/Y]` needs an inverse moment of the denominator, which is not generally available.
+
+See also: [`var`](/lib/internals#Statistics.var), [`std`](@ref)
+
+```julia
+mean(d::ConvolvedDistributions.Compound) -> Any
+
+```
+
+Mean of the random sum, `mean(count) * mean(summand)` by the law of total expectation (Wald's identity). Exact; no quadrature.
+
+See also: [`var`](/lib/internals#Statistics.var), [`std`](@ref)
 
 Distributions.pdf
 
@@ -990,7 +1234,7 @@ pdf(
 
 ```
 
-Compute the probability mass for the bin containing `x` on the discrete per-bin reporting-hazard path.
+Compute the probability mass at `x` on the discrete per-bin reporting-hazard path. A value between two support points has none.
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf), [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1154,7 +1398,7 @@ See also: [`cdf`](/lib/internals#Distributions.cdf)
 
 ```julia
 quantile(
-    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
     p::Real
 ) -> Any
 
@@ -1174,7 +1418,7 @@ quantile(
 
 Compute the quantile by monotone bisection of the modified CDF.
 
-A non-negative additive effect only speeds events up, so the modified quantile sits between the support minimum and the base quantile. A negative additive effect widens the law and can leave it defective (its cdf converges below one); when the requested `p` exceeds the total mass the quantile is undefined and this throws a `DomainError` rather than returning a garbage bracket.
+A non-negative additive effect only speeds events up, so the modified quantile sits between the support minimum and the base quantile. A negative additive effect widens the law and can leave it defective (its cdf converges below one); when the requested `p` exceeds the total mass the quantile is undefined and this throws a `DomainError`.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1188,7 +1432,19 @@ quantile(
 
 Compute the quantile by exact segment-wise inversion of the piecewise-constant cumulative hazard (see `invlogccdf`).
 
-A trailing zero multiplier (as [`gate`](/lib/public#ModifiedDistributions.gate) builds) can leave the law defective (sub-stochastic); when the requested `p` exceeds the total mass the quantile is undefined and this throws an `ArgumentError` rather than returning a garbage bracket.
+A trailing zero multiplier (as [`gate`](/lib/public#ModifiedDistributions.gate) builds) can leave the law defective (sub-stochastic); when the requested `p` exceeds the total mass the quantile is undefined and this throws a `DomainError`.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf)
+
+```julia
+quantile(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    q::Real
+) -> Any
+
+```
+
+Compute the quantile on the discrete per-bin reporting-hazard path: the first support point the cdf reaches `q` at.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1305,7 +1561,7 @@ quantile(
 
 Compute the quantile (inverse CDF) of the convolution.
 
-Routes through [`convolved_quantile`](@ref) exact where the components collapse to a named distribution (e.g. `Normal`+`Normal`, equal-scale `Gamma`, equal-rate `Exponential`), with no dependency on Optimization.jl. A fold that gets stuck falls back to the numeric quantile in the `ConvolvedDistributionsOptimizationExt` extension, for any number of components. A `Discrete`-typed convolution instead returns an exact lattice point from an upward summation scan, also with no Optimization.jl dependency.
+Routes through [`convolved_quantile`](@ref) exact where the components collapse to a named distribution (e.g. `Normal`+`Normal`, equal-scale `Gamma`, equal-rate `Exponential`). A fold that gets stuck inverts its `cdf` with [`cdf_bracket_quantile`](@ref), for any number of components. A `Discrete`-typed convolution has an integer quantile.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1319,21 +1575,7 @@ quantile(
 
 Compute the quantile (inverse CDF) of the difference.
 
-Routes through [`difference_quantile`](@ref), so a registered analytic pair (currently `Normal`-`Normal`) is answered exactly with no dependency on Optimization.jl. Any other pair falls through to the `NumericSolver` arm, which lives in the `ConvolvedDistributionsOptimizationExt` extension.
-
-See also: [`cdf`](/lib/internals#Distributions.cdf)
-
-```julia
-quantile(
-    d::ConvolvedDistributions.Difference{<:Any, <:Any, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
-    p::Real
-) -> Any
-
-```
-
-Compute the quantile (inverse CDF) of the difference.
-
-For a `Discrete`-typed difference, returns an exact integer lattice point, with `p == 0`/`p == 1` always returning the bounds exactly. Any other case falls through to the method above.
+Routes through [`difference_quantile`](@ref), so a registered analytic pair (currently `Normal`-`Normal`) is answered exactly. Any other pair falls through to the `NumericSolver` arm, which inverts the `cdf` in core.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1344,21 +1586,7 @@ quantile(d::ConvolvedDistributions.Product, p::Real) -> Any
 
 Compute the quantile (inverse CDF) of the product.
 
-Routes through [`product_quantile`](@ref), so a registered analytic pair (currently `LogNormal`*`LogNormal`) is answered exactly with no dependency on Optimization.jl. Any other pair falls through to the `NumericSolver` arm, which lives in the `ConvolvedDistributionsOptimizationExt` extension.
-
-See also: [`cdf`](/lib/internals#Distributions.cdf)
-
-```julia
-quantile(
-    d::ConvolvedDistributions.Product{<:Any, <:Any, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
-    p::Real
-) -> Any
-
-```
-
-Compute the quantile (inverse CDF) of the product.
-
-For a `Discrete`-typed product, returns an exact integer lattice point, with `p == 0`/`p == 1` always returning the bounds exactly. Any other case falls through to the method above.
+Routes through [`product_quantile`](@ref), so a registered analytic pair (currently `LogNormal`*`LogNormal`) is answered exactly. Any other pair falls through to the `NumericSolver` arm, which inverts the `cdf` in core.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1369,7 +1597,7 @@ quantile(d::ConvolvedDistributions.Ratio, p::Real) -> Any
 
 Compute the quantile (inverse CDF) of the ratio.
 
-Routes through [`ratio_quantile`](@ref), so a registered analytic pair (currently `Normal`/`Normal` with both means zero, `Gamma`/`Gamma` and `Chisq`/`Chisq`) is answered exactly with no dependency on Optimization.jl. Any other pair falls through to the `NumericSolver` arm, which lives in the `ConvolvedDistributionsOptimizationExt` extension.
+Routes through [`ratio_quantile`](@ref), so a registered analytic pair (currently `Normal`/`Normal` with both means zero, `Gamma`/`Gamma` and `Chisq`/`Chisq`) is answered exactly. Any other pair falls through to the `NumericSolver` arm, which inverts the `cdf` in core.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1380,21 +1608,7 @@ quantile(d::ConvolvedDistributions.Compound, p::Real) -> Any
 
 Compute the quantile (inverse CDF) of the random sum.
 
-Routes through [`compound_quantile`](@ref), so a registered analytic pair (the Bernoulli-thinning identities) is answered exactly with no dependency on Optimization.jl. A `Continuous`-typed compound with no closed form falls through to the `NumericSolver` arm, which lives in the `ConvolvedDistributionsOptimizationExt` extension and returns exactly `0` for `p <= pdf(count, 0)`, the atom's share of the mass.
-
-See also: [`cdf`](/lib/internals#Distributions.cdf)
-
-```julia
-quantile(
-    d::ConvolvedDistributions.Compound{<:Any, <:Any, <:ConvolvedDistributions.AbstractSolverMethod, Distributions.Discrete},
-    p::Real
-) -> Any
-
-```
-
-Compute the quantile (inverse CDF) of the random sum.
-
-For a `Discrete`-typed compound, returns an exact integer lattice point, with `p == 0`/`p == 1` always returning the bounds exactly. Any other case falls through to the method above.
+Routes through [`compound_quantile`](@ref), so a registered analytic pair (the Bernoulli-thinning identities) is answered exactly. A `Continuous`-typed compound with no closed form falls through to the `NumericSolver` arm, which inverts the `cdf` in core and returns exactly `0` for `p <= pdf(count, 0)`, the atom's share of the mass.
 
 See also: [`cdf`](/lib/internals#Distributions.cdf)
 
@@ -1427,7 +1641,7 @@ See also: [`quantile`](/lib/internals#Statistics.quantile)
 ```julia
 rand(
     rng::Random.AbstractRNG,
-    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous}
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D
 ) -> Any
 
 ```
@@ -1507,4 +1721,113 @@ var(d::ModifiedDistributions.Affine) -> Any
 
 Compute the variance via the affine transform of the inner variance.
 
-See also: [`mean`](/lib/internals#Statistics.mean-Tuple{ModifiedDistributions.Affine})
+See also: [`mean`](/lib/internals#Statistics.mean)
+
+```julia
+var(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Tilted, ModifiedDistributions.TimeThinned}
+) -> Any
+
+```
+
+Compute the variance by numeric integration, given that the event happens.
+
+See also: [`mean`](/lib/internals#Statistics.mean)
+
+```julia
+var(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}
+) -> Any
+
+```
+
+Compute the variance from the reconstructed PMF.
+
+See also: [`mean`](/lib/internals#Statistics.mean)
+
+```julia
+var(itr; corrected::Bool=true, mean=nothing[, dims])
+```
+
+Compute the sample variance of collection `itr`.
+
+The algorithm returns an estimator of the generative distribution's variance under the assumption that each entry of `itr` is a sample drawn from the same unknown distribution, with the samples uncorrelated. For arrays, this computation is equivalent to calculating `sum(abs2.(itr .- mean(itr))) / (length(itr) - 1)`. If `corrected` is `true`, then the sum is scaled with `n-1`, whereas the sum is scaled with `n` if `corrected` is `false` where `n` is the number of elements in `itr`.
+
+If `itr` is an `AbstractArray`, `dims` can be provided to compute the variance over dimensions.
+
+A pre-computed `mean` may be provided. When `dims` is specified, `mean` must be an array with the same shape as `mean(itr, dims=dims)` (additional trailing singleton dimensions are allowed).
+
+>
+> If array contains `NaN` or [`missing`](@ref) values, the result is also `NaN` or `missing` (`missing` takes precedence if array contains both). Use the [`skipmissing`](@ref) function to omit `missing` entries and compute the variance of non-missing values.
+>
+
+```julia
+var(d::UnivariateDistribution)
+```
+
+Compute the variance. (A generic std is provided as `std(d) = sqrt(var(d))`)
+
+```julia
+var(d::MultivariateDistribution)
+```
+
+Compute the vector of element-wise variances for distribution `d`.
+
+```julia
+var(d::MatrixDistribution)
+```
+
+Compute the matrix of element-wise variances for distribution `d`.
+
+```julia
+var(d::UnivariateMixture)
+```
+
+Compute the overall variance (only for `UnivariateMixture`).
+
+```julia
+var(d::ConvolvedDistributions.Convolved) -> Any
+
+```
+
+Variance of the convolution: the exact sum of the component variances.
+
+Independence makes the variance additive, $\sum_i \mathrm{Var}[X_i]$. As for [`mean`](/lib/internals#Statistics.mean), each component must provide an analytic `var` or the call errors.
+
+See also: [`mean`](/lib/internals#Statistics.mean), [`std`](@ref)
+
+```julia
+var(d::ConvolvedDistributions.Difference) -> Any
+
+```
+
+Variance of the difference: the sum of the component variances, $\mathrm{Var}[X] + \mathrm{Var}[Y]$ (independence makes the variance additive even though the means subtract).
+
+See also: [`mean`](/lib/internals#Statistics.mean), [`std`](@ref)
+
+```julia
+var(d::ConvolvedDistributions.Product) -> Any
+
+```
+
+Variance of the product: $\mathbb{E}[X^2]\mathbb{E}[Y^2] - (\mathbb{E}[X]\mathbb{E}[Y])^2$ with $\mathbb{E}[W^2] = \mathrm{Var}[W] + \mathbb{E}[W]^2$, exact under independence.
+
+See also: [`mean`](/lib/internals#Statistics.mean), [`std`](@ref)
+
+```julia
+var(d::ConvolvedDistributions.Ratio) -> Any
+
+```
+
+Variance of the ratio, delegating to the analytic ratio distribution's own variance. See [`mean`](/lib/internals#Statistics.mean) for when this throws.
+
+See also: [`mean`](/lib/internals#Statistics.mean), [`std`](@ref)
+
+```julia
+var(d::ConvolvedDistributions.Compound) -> Any
+
+```
+
+Variance of the random sum, `mean(count) * var(summand) + var(count) * mean(summand)^2` by the law of total variance. Exact; no quadrature.
+
+See also: [`mean`](/lib/internals#Statistics.mean), [`std`](@ref)

@@ -1,6 +1,6 @@
 # Writing a new modifier
 
-A modifier is a wrapper type around exactly one univariate distribution that changes one behaviour and delegates the rest. This page describes the pattern the built-in modifiers follow, using them as worked examples.
+A modifier is a wrapper type around exactly one univariate distribution that changes one behaviour and delegates the rest. The built-in modifiers all follow the pattern below.
 
 ## The shape of a modifier
 1. **A wrapper struct** subtyping `UnivariateDistribution`, holding the inner distribution plus the modifier's parameters. Validate parameters in an inner constructor — see `Affine`'s positive-scale check in [`src/Affine.jl`](https://github.com/EpiAware/ModifiedDistributions.jl/blob/main/src/Affine.jl).
@@ -10,7 +10,7 @@ A modifier is a wrapper type around exactly one univariate distribution that cha
 3. **A `get_dist` method** exposing the inner distribution, one line:
 
     ```julia
-    import ModifiedDistributions: get_dist  # the EpiAwareADTools generic, re-exported here
+    import ModifiedDistributions: get_dist  # owned by ConvolvedDistributions, re-exported here
     get_dist(d::MyWrapper) = d.dist
     ```
 
@@ -28,10 +28,6 @@ end
 ```
 
 Then override only the methods your modifier actually changes (`logpdf` for a weight, the full change-of-variables set for an affine map). Remember `Base.eltype` — without it, batch sampling `rand(rng, d, n)` falls back to `Vector{Any}` and errors.
-
-## Forward-transform ops
-
-A new forward op does not need a new wrapper type. Pass any callable `series -> series` to `series_transform(d, f)`. `thin` and `cumulative` carry typed ops of their own, which stay private; read a thin factor through `thin_factors` or `get_factor`.
 
 ## AD friendliness
 

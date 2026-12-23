@@ -14,5 +14,3 @@ sum(delay_masses(thin(Gamma(2.0, 1.0), 0.5), 20))  # about 0.5
 ```
 
 ## Public API
-
-The extension's docstrings render here.
