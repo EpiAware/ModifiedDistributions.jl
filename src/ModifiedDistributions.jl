@@ -56,7 +56,8 @@ import EpiAwareADTools: primal, primal_distribution
 # ConvolvedDistributions; this package adds methods for its wrappers and
 # re-exports the names. `get_dist_recursive` needs no method here, so it is
 # imported from ConvolvedDistributions.
-import ConvolvedDistributions: get_dist, has_weight, occurrence_probability
+import ConvolvedDistributions: density_breaks, get_dist, has_weight,
+    occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: nondifferentiable, quantile_ad_safe, cdf_ad_safe,
     logcdf_ad_safe, ccdf_ad_safe, logccdf_ad_safe, safe_partype
@@ -113,6 +114,7 @@ include("TimeThinned.jl")
 include("PiecewiseThin.jl")
 include("quadrature.jl")
 include("ConditionedOn.jl")
+include("density_breaks.jl")
 include("outer_weight.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
 # Modified path; included after Modified.jl defines the link types.

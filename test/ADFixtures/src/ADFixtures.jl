@@ -27,7 +27,7 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # below.
 using ConvolvedDistributions: convolved
 using CensoredDistributions: primary_censored, interval_censored
-using EpiAwareADTools: truncated_ad_safe
+using EpiAwareADTools: cdf_ad_safe, truncated_ad_safe
 using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
@@ -1115,6 +1115,40 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x_eval
         ),
         [2.0, 0.4], (Constant(3.0),)
+    )
+
+    # A sum over a law whose density jumps, with everything fitted, breaks too.
+    for (label, wrap) in (
+            (
+                "piecewise effect",
+                (b, x) -> modify(
+                    b, piecewise_effect(; breaks = x[1:2], multipliers = x[3:5])
+                ),
+            ),
+            ("piecewise thin", (b, x) -> thin(b, x[1:2], x[3:5])),
+            ("gate", (b, x) -> gate(b, x[1], x[2])),
+            (
+                "negative additive",
+                (b, x) -> modify(b, -x[3]; link = identity),
+            ),
+        )
+        _push!(
+            "Convolved $(label) Weibull logpdf and cdf",
+            function (θ, x_eval)
+                d = convolved(
+                    wrap(Weibull(θ[1], θ[2]), θ[4:8]), Gamma(θ[3], 1.0)
+                )
+                return logpdf(d, x_eval) + cdf(d, x_eval)
+            end,
+            [1.5, 2.0, 2.0, 1.0, 3.0, 0.3, 0.8, 0.5], (Constant(4.0),)
+        )
+    end
+
+    # A tilted `Gamma` is a `Gamma`, so its `cdf` goes through the safe hook.
+    _push!(
+        "Tilted Gamma safe cdf",
+        (θ, x_eval) -> cdf_ad_safe(tilt(Gamma(θ[1], θ[2]), θ[3]), x_eval),
+        [2.0, 1.0, -0.3], (Constant(2.0),)
     )
 
     # An added hazard at 0, where the density of the base is zero.

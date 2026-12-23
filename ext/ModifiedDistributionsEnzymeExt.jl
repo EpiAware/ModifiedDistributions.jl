@@ -8,12 +8,13 @@ module ModifiedDistributionsEnzymeExt
 
 using Enzyme: EnzymeRules
 using ModifiedDistributions: _quadgk_plan, _bracket_root, _log_peak,
-    _hazard_crossings, _open_ends
+    _clamp_points, _hazard_crossings, _open_ends
 
 EnzymeRules.inactive(::typeof(_quadgk_plan), args...) = nothing
 EnzymeRules.inactive(::typeof(_bracket_root), args...) = nothing
 EnzymeRules.inactive(::typeof(_log_peak), args...) = nothing
 EnzymeRules.inactive(::typeof(_hazard_crossings), args...) = nothing
+EnzymeRules.inactive(::typeof(_clamp_points), args...) = nothing
 EnzymeRules.inactive(::typeof(_open_ends), args...) = nothing
 
 end # module
