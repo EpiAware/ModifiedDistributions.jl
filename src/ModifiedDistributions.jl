@@ -56,7 +56,7 @@ import EpiAwareADTools: primal, primal_distribution
 # ConvolvedDistributions; this package adds methods for its wrappers and
 # re-exports the names. `get_dist_recursive` needs no method here, so it is
 # imported from ConvolvedDistributions.
-import ConvolvedDistributions: get_dist, occurrence_probability
+import ConvolvedDistributions: get_dist, has_weight, occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
     logccdf_ad_safe, safe_partype

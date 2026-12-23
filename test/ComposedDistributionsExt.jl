@@ -958,14 +958,13 @@ end
 
     # A Modified-wrapped chain step must participate
     # in the observed-total collapse, not be silently dropped. Each modifier
-    # family (affine / weight / thin) wraps the first step of a Sequential;
+    # family (affine / thin) wraps the first step of a Sequential;
     # the chain lowers through observed_distribution identically to the
     # hand-built Convolved of the same wrapped leaf.
     tail = Gamma(3.0, 1.0)
 
     for mod in (
             affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
-            weight(Gamma(2.0, 1.0), 0.5),
             thin(Gamma(2.0, 1.0), 0.3),
         )
         chain = Sequential(mod, tail)
@@ -982,6 +981,10 @@ end
             @test pdf(od, x) ≈ pdf(expected, x)
         end
     end
+
+    # The total would drop the weight of one step.
+    weighted = Sequential(weight(Gamma(2.0, 1.0), 0.5), tail)
+    @test_throws ArgumentError observed_distribution(weighted)
 end
 
 @testitem "Modified extension: extra param survives an unsupplied \
