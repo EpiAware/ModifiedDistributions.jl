@@ -2,7 +2,7 @@
 # `Modified` with a callable effect or a general link, the normaliser and cdf of
 # a `Tilted`, the mass and cdf of a `TimeThinned`, and the moments of all three.
 #
-# Each integral is planned on primal values: `_quadgk_plan` picks an adaptive
+# Each integral is planned on primal values: `_integral_plan` picks an adaptive
 # mesh, and the Enzyme and Mooncake extensions mark it inactive. A fixed Kronrod
 # rule over that mesh is then summed in plain Julia, which every AD backend
 # differentiates.
@@ -51,7 +51,7 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk, wg) where {T}
     return _mesh(rule, missed, noise, unique!(sort!(ends)))
 end
 
-function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
+function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
     d_p = primal_distribution(d)
     base = get_dist(d_p)
     knots = _clamp_knots(d_p, m_p, T(min(xf_p, _scan_upper(base))))
@@ -103,7 +103,7 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
             )
         )
     end
-    segs, xk, wk, hm_p, hx_p = _quadgk_plan(d, m_p, xf_p)
+    segs, xk, wk, hm_p, hx_p = _integral_plan(d, m_p, xf_p)
     seg1 = segs[1]
     total = _kronrod_segment(d, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
@@ -308,7 +308,7 @@ end
 
 # The mesh for the integral over `[lo, hi]` on primal values, and the cached
 # Kronrod rule. An infinite `hi` stops where what is left is negligible.
-function _quadgk_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
+function _integral_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
     xk, wk, wg = cachedrule(T, 7)
     starts = collect(T, _start_points(dist_p, w_p))
     filter!(t -> lo_p + floatmin(T) < t < hi_p, starts)
@@ -562,7 +562,7 @@ function _mesh_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     dist_p = primal_distribution(dist)
     w_p = _primal_weight(w)
-    segs, xk, wk = _quadgk_plan(dist_p, w_p, lo_p, hi_p)
+    segs, xk, wk = _integral_plan(dist_p, w_p, lo_p, hi_p)
     seg1 = segs[1]
     total = _kronrod_weighted(dist, w, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)

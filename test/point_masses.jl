@@ -40,6 +40,8 @@ end
     @test cdf(modify(base, -0.1; link = identity), 0.0) ≈ p0
     @test cdf(modify(base, decay; link = identity), 0.0) ≈ p0
     @test cdf(affine(base; scale = 1 / 3, shift = 0.7), 0.7) ≈ p0
+    cut = truncated(base; upper = 2.0)
+    @test cdf(modify(cut, 0.4), 0.0) ≈ 1 - ccdf(cut, 0.0)^exp(0.4)
     # A weight counts the record twice and leaves the law alone.
     @test cdf(weight(base, 2.0), 0.0) ≈ p0
     @test logpdf(weight(base, 2.0), 0.0) ≈ 2 * log(p0)
