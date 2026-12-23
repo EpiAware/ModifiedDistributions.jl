@@ -239,7 +239,9 @@ function _tilt_bulk(dist_p, rate)
     quantiles = map(
         p -> max(_event_quantile(dist_p, p), nextfloat(lo)) - lo, _BULK
     )
-    step = log(_event_quantile(dist_p, 0.84) - lo) - log(quantiles[3])
+    spread = log(_event_quantile(dist_p, 0.84) - lo) - log(quantiles[3])
+    # Both quantiles can fall on one point mass.
+    step = spread <= 0 ? one(spread) : spread
     peak = _climb(height, log(argmax(height ∘ log, quantiles)), step)
     negligible = height(peak) - 40
     # Under a positive rate a tail heavier than exponential, such as that of a

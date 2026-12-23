@@ -115,3 +115,18 @@ end
     @test cdf(d, 1.0) + ccdf(d, 1.0) ≈ 1
     @test ccdf(d, 2.5) ≈ 1 - occurrence_probability(d)
 end
+
+@testitem "a tilt of a law that is mostly point mass" begin
+    using Distributions, QuadGK
+
+    # Most of the events fall on the upper end, on the lower end, or between.
+    for μ in (-8.0, -3.0, 1.0, 3.5, 9.0), rate in (-2.6, -0.1, 0.4)
+        inner = Normal(μ, 3.5)
+        d = tilt(censored(inner; lower = 0.0, upper = 2.5), rate)
+        spread, _ = quadgk(t -> exp(rate * t) * pdf(inner, t), 0.0, 2.5)
+        normaliser = cdf(inner, 0.0) + spread + exp(2.5rate) * ccdf(inner, 2.5)
+        @test d.logmgf ≈ log(normaliser)
+        @test pdf(d, 0.0) ≈ cdf(inner, 0.0) / normaliser
+        @test cdf(d, 1.0) + ccdf(d, 1.0) ≈ 1
+    end
+end
