@@ -1384,3 +1384,39 @@ end
     @test_throws DomainError cdf(d, 3.0)
     @test_throws "one effect for each bin" modify(Poisson(2.0), Float64[])
 end
+
+@testitem "a vector of points on a piecewise law matches each point" begin
+    using Distributions, ForwardDiff
+
+    xs = [0.5, 3.0, 1.0, 7.5, 2.0, 0.0, -1.0, Inf]
+    laws = (
+        modify(
+            Gamma(2.0, 1.0), piecewise_effect(;
+                breaks = [1.0, 2.0, 4.0], multipliers = [0.5, 2.0, 0.0, 1.0]
+            )
+        ),
+        gate(LogNormal(0.5, 0.4), 1.0, 3.0),
+        # A break before the support starts.
+        modify(
+            affine(Gamma(2.0, 1.0); shift = 1.5), piecewise_effect(;
+                breaks = [1.0, 2.0], multipliers = [0.5, 2.0, 1.0]
+            )
+        ),
+    )
+    for d in laws, f in (pdf, logpdf, cdf, logcdf, ccdf, logccdf)
+        @test f(d, xs) ≈ [f(d, x) for x in xs]
+    end
+    @test isempty(logpdf(first(laws), Float64[]))
+
+    function law(θ)
+        return modify(
+            Gamma(θ[1], 1.0), piecewise_effect(;
+                breaks = [θ[2], 3.0], multipliers = θ[3:5]
+            )
+        )
+    end
+    data = [0.5, 1.5, 4.0]
+    θ = [2.0, 1.0, 0.5, 2.0, 1.2]
+    @test ForwardDiff.gradient(z -> loglikelihood(law(z), data), θ) ≈
+        ForwardDiff.gradient(z -> sum(logpdf.(law(z), data)), θ)
+end

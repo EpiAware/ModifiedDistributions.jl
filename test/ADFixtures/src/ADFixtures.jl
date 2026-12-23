@@ -14,8 +14,9 @@ __precompile__(false)
 using ModifiedDistributions
 import Distributions
 using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential,
-    Gamma, LogNormal, MixtureModel, Normal, Uniform, Weibull, ccdf, cdf,
-    invlogccdf, logccdf, logcdf, logpdf, mean, pdf, quantile, var
+    Gamma, LogNormal, MixtureModel, NegativeBinomial, Normal, Uniform, Weibull,
+    ccdf, cdf, invlogccdf, logccdf, logcdf, loglikelihood, logpdf, mean, pdf,
+    quantile, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -832,6 +833,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (Constant(disc_base), Constant(2.0))
     )
 
+    # A batch of points on a law whose base is fitted too.
+    _push!(
+        "Modified discrete NegativeBinomial batch cdf",
+        (θ, xs) -> sum(
+            cdf(modify(NegativeBinomial(θ[1], 0.4), θ[2:6]; link = logit), xs)
+        ),
+        [5.0, 0.1, 0.2, -0.1, 0.3, 0.0], (Constant([0.0, 2.0, 2.0, 3.0]),)
+    )
+
     # Negative additive effect: the clamped closed form, at each base's own
     # 90th-percentile point (a fixed `x` can fall in a clamped-to-zero band).
     x90_w = quantile(Weibull(2.0, 3.0), 0.9)
@@ -932,6 +942,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ), x_eval
         ),
         [1.0], (Constant(2.0),)
+    )
+    _push!(
+        "Modified piecewise_effect Gamma batch loglikelihood",
+        (θ, xs) -> loglikelihood(
+            modify(
+                Gamma(θ[1], 1.0),
+                piecewise_effect(;
+                    breaks = [θ[2], 3.0], multipliers = θ[3:5]
+                );
+                link = log
+            ), xs
+        ),
+        [2.0, 1.0, 0.5, 2.0, 1.2], (Constant([0.5, 1.5, 1.7, 4.0]),)
     )
     _push!(
         "Modified gate Weibull window occurrence_probability",

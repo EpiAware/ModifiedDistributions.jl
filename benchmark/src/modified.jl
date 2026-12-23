@@ -65,3 +65,20 @@ let
     SUITE["Modified"]["Discrete"]["cdf batch"] = @benchmarkable cdf($d, $days)
     SUITE["Modified"]["Discrete"]["rand"] = @benchmarkable rand($d, 100)
 end
+
+# A hazard with a break each day, scored at a point in every day.
+SUITE["Modified"]["Piecewise"] = BenchmarkGroup()
+
+let
+    d = modify(
+        Exponential(1.0), piecewise_effect(;
+            breaks = collect(1.0:109.0), multipliers = fill(0.02, 110)
+        )
+    )
+    days = collect(0.5:109.5)
+
+    SUITE["Modified"]["Piecewise"]["logpdf batch"] = @benchmarkable logpdf(
+        $d, $days
+    )
+    SUITE["Modified"]["Piecewise"]["cdf batch"] = @benchmarkable cdf($d, $days)
+end

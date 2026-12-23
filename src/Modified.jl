@@ -1197,6 +1197,16 @@ function _piecewise_segment(breaks::AbstractVector, x::Real)
     return searchsortedlast(breaks, x) + 1
 end
 
+# A loop, because Enzyme rejects a closure over breaks that are held beside
+# active multipliers.
+function _piecewise_segments(breaks, xs)
+    segments = Vector{Int}(undef, length(xs))
+    for (k, x) in enumerate(xs)
+        segments[k] = _piecewise_segment(breaks, x)
+    end
+    return segments
+end
+
 # The modified cumulative hazard H*(x) = Σ multipliers[i] * (H(segment i's
 # upper edge) - H(segment i's lower edge)), summed over segments fully below
 # `x` plus the partial contribution of `x`'s own segment. Uses
@@ -1279,6 +1289,37 @@ function logccdf(d::_PiecewiseModified, x::Real)
     return iszero(H) ? zero(H) : -H
 end
 
+_segment_start(breaks, i, m) = i == 1 ? m : breaks[i - 1]
+
+# The hazard at the start of each segment is added up once for all the points.
+function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
+    dist = d.dist
+    (; breaks, multipliers) = d.effect
+    m = float(minimum(dist))
+    T = promote_type(
+        float(eltype(xs)), typeof(m), eltype(multipliers), eltype(breaks),
+        _survival_type(dist, m)
+    )
+    segments = _piecewise_segments(breaks, xs)
+    before = zeros(T, maximum(segments; init = 1))
+    for i in 2:length(before)
+        before[i] = before[i - 1] + _segment_cumhazard(
+            dist, multipliers[i - 1], _segment_start(breaks, i - 1, m),
+            breaks[i - 1], T, m
+        )
+    end
+    out = zeros(T, length(xs))
+    for (k, i) in enumerate(segments)
+        x = float(xs[k])
+        x <= m && continue
+        H = before[i] + _segment_cumhazard(
+            dist, multipliers[i], _segment_start(breaks, i, m), x, T, m
+        )
+        iszero(H) || (out[k] = -H)
+    end
+    return out
+end
+
 @doc "
 
 Compute the log probability density on the piecewise-constant
@@ -1287,11 +1328,19 @@ proportional-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_PiecewiseModified, x::Real)
-    insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
+    return _piecewise_logpdf(d, x, logccdf(d, x))
+end
+function logpdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
+    out = logccdf(d, xs)
+    for (k, x) in enumerate(xs)
+        out[k] = _piecewise_logpdf(d, x, out[k])
+    end
+    return out
+end
+function _piecewise_logpdf(d, x, logS)
+    insupport(d, x) && isfinite(x) || return oftype(logS, -Inf)
     effect = d.effect
-    i = _piecewise_segment(effect.breaks, x)
-    θ = effect.multipliers[i]
-    logS = logccdf(d, x)
+    θ = effect.multipliers[_piecewise_segment(effect.breaks, x)]
     # A zero multiplier switches this segment's hazard (and so its density)
     # off entirely, regardless of the base's own density there.
     θ > zero(θ) || return oftype(logS, -Inf)
@@ -1405,6 +1454,16 @@ Compute the log cumulative distribution function.
 See also: [`cdf`](@ref)
 "
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
+
+pdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) = exp.(logpdf(d, xs))
+ccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) = exp.(logccdf(d, xs))
+cdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) =
+    (-).(expm1.(logccdf(d, xs)))
+logcdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) =
+    log1mexp.(logccdf(d, xs))
+function loglikelihood(d::_PiecewiseModified, xs::AbstractVector{<:Real})
+    return sum(logpdf(d, xs))
+end
 
 function quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
@@ -1719,7 +1778,11 @@ end
 function cdf(d::_DiscreteModified, xs::AbstractVector{<:Real})
     grid = _discrete_grid(d)
     totals = cumsum(_modified_pmf(d, grid))
-    return map(x -> _cumulated(totals, d, grid, x), xs)
+    out = similar(totals, length(xs))
+    for (i, x) in enumerate(xs)
+        out[i] = _cumulated(totals, d, grid, x)
+    end
+    return out
 end
 function _cumulated(totals, d, grid, x)
     b = _discrete_bin(d, grid, x)
@@ -1821,10 +1884,11 @@ end
 # ============================================================================
 #
 # A vector observation on a modifier is per-point (the result is a vector),
-# unlike the Product{Weighted} joint-scalar convention. The continuous hazard
-# paths evaluate pointwise, so a vector maps the scalar methods. The discrete
-# path has its own methods, which build the PMF once.
-_has_batched_method(f, ::_DiscreteModified) = true
+# unlike the Product{Weighted} joint-scalar convention. A continuous hazard with
+# no breaks evaluates pointwise, so a vector maps the scalar methods. The
+# discrete and piecewise paths have their own methods, which build the PMF or
+# add up the hazard of the segments once.
+_has_batched_method(f, ::Union{_DiscreteModified, _PiecewiseModified}) = true
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     @eval function Distributions.$f(d::Modified, x::AbstractVector{<:Real})
         return map(Base.Fix1(Distributions.$f, d), x)
