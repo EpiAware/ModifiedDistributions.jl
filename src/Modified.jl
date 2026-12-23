@@ -1300,7 +1300,8 @@ end
 _segment_starts(dist, effect) = nothing
 function _segment_starts(dist, effect::PiecewiseEffect)
     (; breaks, multipliers) = effect
-    if _is_fixed(breaks) || _off_tape(typeof((dist, breaks, multipliers)))
+    if _is_settled(dist, breaks) ||
+            _off_tape(typeof((dist, breaks, multipliers)))
         return _SegmentStarts(_starts(dist, breaks, multipliers)...)
     end
     held = _replayed(_stacked_starts, dist, breaks, multipliers)

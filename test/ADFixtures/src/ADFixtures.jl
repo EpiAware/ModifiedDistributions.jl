@@ -1000,6 +1000,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     _push!(
+        "Modified gate Weibull logpdf and cdf",
+        function (θ, x_eval)
+            d = gate(Weibull(θ[1], θ[2]), θ[3], θ[4])
+            # Inside the window, and on each side of it, where only the `cdf`
+            # has a gradient.
+            return logpdf(d, x_eval) + cdf(d, x_eval) +
+                sum(x -> pdf(d, x) + cdf(d, x), (0.2, 4.0))
+        end,
+        [1.5, 2.0, 0.5, 3.0], (Constant(1.2),)
+    )
+    _push!(
         "Modified piecewise_effect LogNormal quantile",
         (θ, p) -> quantile(
             modify(
