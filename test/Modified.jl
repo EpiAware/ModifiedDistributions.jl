@@ -1304,3 +1304,34 @@ end
         @test pdf(d, Inf) == 0
     end
 end
+
+@testitem "a discrete modified law has mass on its points alone" begin
+    using Distributions
+
+    laws = (
+        modify(Poisson(2.0), zeros(6)), modify(Poisson(2.0), fill(0.1, 6)),
+        modify(
+            DiscreteNonParametric([0.0, 0.5, 2.0], [0.2, 0.3, 0.5]), zeros(3)
+        ),
+        modify(affine(Poisson(2.0); scale = 0.1), zeros(6)),
+    )
+    for d in laws
+        points = ModifiedDistributions._discrete_grid(d)[1]
+        @test sum(pdf.(d, points)) ≈ 1
+        @test maximum(d) == last(points)
+        @test minimum(d) == first(points)
+        for x in points
+            @test insupport(d, x)
+            @test isfinite(logpdf(d, x))
+        end
+        for x in (points[2] + 0.03, last(points) + 0.03, last(points) + 1, -1.0)
+            @test !insupport(d, x)
+            @test pdf(d, x) == 0
+            @test logpdf(d, x) == -Inf
+        end
+        # The cdf is a step, so it still has a value between two points.
+        @test cdf(d, points[2] + 0.03) == cdf(d, points[2])
+        @test cdf(d, maximum(d)) ≈ 1
+        @test quantile(d, 1.0) == maximum(d)
+    end
+end

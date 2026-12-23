@@ -623,8 +623,8 @@ params(d::Modified) = (params(d.dist)..., _effect_params(d.effect)...)
 _effect_params(::Union{Function, PiecewiseEffect}) = ()
 _effect_params(effect) = (effect,)
 
-# Hazard modification never changes the support, so element type, support
-# bounds and membership all delegate to the base distribution.
+# Hazard modification of a continuous base never changes the support, so element
+# type, support bounds and membership all delegate to the base distribution.
 _own_partype(d::Modified) = _effect_partype(d.effect)
 _effect_partype(effect::Real) = typeof(effect)
 _effect_partype(effect::AbstractVector) = eltype(effect)
@@ -1592,6 +1592,12 @@ function _discrete_grid(d::_DiscreteModified)
     return grid, first(grid)
 end
 
+# The last effect is on the last point that has any mass.
+maximum(d::_DiscreteModified) = last(first(_discrete_grid(d)))
+function insupport(d::_DiscreteModified, x::Real)
+    return isfinite(x) && _discrete_point(d, x) != 0
+end
+
 # The baseline PMF over the grid, then the link-modified PMF. Built once per
 # evaluation.
 function _modified_pmf(d::_DiscreteModified)
@@ -1616,15 +1622,24 @@ function _discrete_bin(d::_DiscreteModified, x::Real)
     return (b == n && x >= grid[n] + width) ? 0 : b
 end
 
+# The index of the support point `x`, or 0 if it is not one.
+function _discrete_point(d::_DiscreteModified, x::Real)
+    b = _discrete_bin(d, x)
+    b == 0 && return 0
+    grid, _ = _discrete_grid(d)
+    slack = 8 * eps(float(primal(x)))
+    return abs(primal(x) - primal(grid[b])) <= slack ? b : 0
+end
+
 @doc "
 
-Compute the probability mass for the bin containing `x` on the discrete per-bin
-reporting-hazard path.
+Compute the probability mass at `x` on the discrete per-bin reporting-hazard
+path. A value between two support points has none.
 
 See also: [`logpdf`](@ref), [`cdf`](@ref)
 "
 function pdf(d::_DiscreteModified, x::Real)
-    b = _discrete_bin(d, x)
+    b = _discrete_point(d, x)
     p = _modified_pmf(d)
     return b == 0 ? zero(eltype(p)) : p[b]
 end
@@ -1643,7 +1658,7 @@ function logpdf(d::_DiscreteModified, x::Real)
     hazard = _linked_hazard(_base_pmf(d), d.effect, d.link)
     _impossible_bin(hazard) === nothing ||
         return oftype(float(first(hazard)), -Inf)
-    b = _discrete_bin(d, x)
+    b = _discrete_point(d, x)
     p = hazard_to_pmf(hazard)
     return log(b == 0 ? zero(eltype(p)) : p[b])
 end
