@@ -1117,6 +1117,27 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 0.4], (Constant(3.0),)
     )
 
+    # Effects by report day, with the baseline delay fitted too.
+    _push!(
+        "Hazard effects matrix with a fitted Weibull baseline",
+        function (θ, weights)
+            edges = [cdf(Weibull(θ[1], θ[2]), Float64(d)) for d in 1:7]
+            pmf = (edges[2:end] .- edges[1:(end - 1)]) ./ edges[end]
+            effects = Matrix{eltype(θ)}(undef, 6, 4)
+            for t in 1:4, d in 1:6
+                effects[d, t] = θ[3 + (t + d) % 3]
+            end
+            p = ModifiedDistributions.apply_hazard_effects(pmf, effects)
+            total = zero(eltype(p))
+            for i in eachindex(p)
+                total += weights[i] * p[i]
+            end
+            return total
+        end,
+        [1.5, 2.0, 0.2, -0.4, 0.3],
+        (Constant([sin(i * j) for i in 1:6, j in 1:4]),)
+    )
+
     # A function effect on a law with no lower end.
     _push!(
         "Function effect Normal logpdf",
