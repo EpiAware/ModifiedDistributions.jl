@@ -67,6 +67,12 @@ log-probability when evaluating `logpdf(weighted_dist, x)`.
 The result is a distribution that samples as `dist` does, so a model that uses
 it can still simulate.
 
+A weight belongs to the whole distribution of a record, so apply it last.
+Every modifier, and `truncated` and `censored`, keeps it on the outside.
+A `MixtureModel` of weighted parts is refused.
+One where only some parts are weighted is not, and its `logpdf` is wrong with no
+error, so weight the mixture instead.
+
 # Examples
 ```jldoctest
 using ModifiedDistributions, Distributions

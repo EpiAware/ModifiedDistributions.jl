@@ -1316,7 +1316,7 @@ end
         modify(affine(Poisson(2.0); scale = 0.1), zeros(6)),
     )
     for d in laws
-        points = ModifiedDistributions._discrete_grid(d)[1]
+        points = ModifiedDistributions._discrete_grid(d)
         @test sum(pdf.(d, points)) ≈ 1
         @test maximum(d) == last(points)
         @test minimum(d) == first(points)
@@ -1334,4 +1334,25 @@ end
         @test cdf(d, maximum(d)) ≈ 1
         @test quantile(d, 1.0) == maximum(d)
     end
+end
+
+@testitem "a vector of points on a discrete law matches each point" begin
+    using Distributions, ForwardDiff
+
+    base = NegativeBinomial(5.0, 0.4)
+    d = modify(base, fill(0.05, 12))
+    xs = [3.0, 0.0, 2.5, 3.0, 11.0, 12.0, -1.0]
+    for f in (pdf, logpdf, cdf, logcdf, ccdf, logccdf)
+        @test f(d, xs) ≈ [f(d, x) for x in xs]
+        @test f(weight(d, 1.0), xs) ≈ [f(d, x) for x in xs]
+    end
+    counts = [0, 2, 2, 5]
+    @test loglikelihood(d, counts) ≈ sum(logpdf.(d, counts))
+    score(e) = loglikelihood(modify(base, fill(e[1], 12)), counts)
+    each(e) = sum(logpdf.(modify(base, fill(e[1], 12)), counts))
+    @test ForwardDiff.gradient(score, [0.05]) ≈
+        ForwardDiff.gradient(each, [0.05])
+    # An impossible effect rules out every point, with a zero gradient.
+    @test score([5.0]) == -Inf
+    @test iszero(ForwardDiff.gradient(score, [5.0]))
 end

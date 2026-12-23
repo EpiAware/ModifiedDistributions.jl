@@ -639,7 +639,10 @@ Compute the mean from the reconstructed PMF.
 
 See also: [`var`](@ref)
 "
-mean(d::_DiscreteModified) = sum(first(_discrete_grid(d)) .* _modified_pmf(d))
+function mean(d::_DiscreteModified)
+    grid = _discrete_grid(d)
+    return sum(grid .* _modified_pmf(d, grid))
+end
 
 @doc "
 
@@ -648,5 +651,7 @@ Compute the variance from the reconstructed PMF.
 See also: [`mean`](@ref)
 "
 function var(d::_DiscreteModified)
-    return sum((first(_discrete_grid(d)) .- mean(d)) .^ 2 .* _modified_pmf(d))
+    grid = _discrete_grid(d)
+    pmf = _modified_pmf(d, grid)
+    return sum((grid .- sum(grid .* pmf)) .^ 2 .* pmf)
 end
