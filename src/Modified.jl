@@ -91,7 +91,8 @@ The identity link (additive hazards): `g = g⁻¹ = identity`.
 
 `IdentityLink` adds to the cumulative hazard from the support minimum `m`,
 ``S^{*}(t) = S(t)\\,e^{-\\beta (t - m)}``, the additive-hazards form. A
-non-negative effect uses that closed form; a negative effect can push the
+non-negative effect uses that closed form over the support of the base, and
+adds nothing past its end; a negative effect can push the
 hazard below zero, so the model is the clamped hazard
 ``h^{*}(t) = \\max(h(t) + \\beta, 0)`` and the survival is reconstructed
 exactly from the base's cumulative hazard between the clamp knots (no
@@ -362,7 +363,8 @@ the link:
   proportional hazards, ``S^{*} = S^{e^{\\beta}}``;
 - continuous base, [`IdentityLink`](@ref) with a scalar effect and a finite
   lower support bound `m`: analytic additive hazards. A non-negative effect
-  uses ``S^{*}(t) = S(t)\\,e^{-\\beta (t - m)}``; a negative effect uses the
+  uses ``S^{*}(t) = S(t)\\,e^{-\\beta (t - m)}`` up to the end of the support,
+  where the added hazard stops; a negative effect uses the
   clamped hazard ``h^{*}(t) = \\max(h(t) + \\beta, 0)``, whose cumulative
   hazard is summed exactly from the base's own cumulative hazard between the
   clamp knots (no quadrature);
@@ -498,6 +500,8 @@ Modify the hazard of a distribution through a link.
 `modify(d, effect; link = log)` returns a [`Modified`](@ref) distribution
 whose hazard is ``h^{*}(t) = g^{-1}(g(h(t)) + \\text{effect}(t))``, where `g` is
 the `link` (`log` for proportional hazards, `identity` for additive hazards).
+The support stays that of `d`: an added hazard stops at its end, so a base
+that may never happen can still never happen.
 The modification is instantiated lazily, so the result composes everywhere a
 `UnivariateDistribution` does.
 
@@ -764,10 +768,18 @@ const _IdentityModified = Modified{
     <:Any, <:Real, typeof(IdentityLink), Continuous,
 }
 
+# Whether `u` is the start of the support and the density is zero there. A log
+# density of `-Inf` has no derivative, so it is asked for on primal values.
+function _starts_empty(dist, u)
+    primal(u) == primal(minimum(dist)) || return false
+    return logpdf(_primal_dist(dist), primal(u)) == -Inf
+end
+
 # The base hazard h(u) = f(u)/S(u) = exp(logpdf - logccdf). A numerically
 # exhausted survival (logccdf = -Inf at/above an upper support edge) saturates
 # the hazard to +Inf rather than producing a NaN from -Inf - (-Inf).
 function _base_hazard(dist, u)
+    _starts_empty(dist, u) && return zero(float(u) * one(safe_partype(dist)))
     logS = logccdf_ad_safe(dist, u)
     float_input = safe_partype(dist) <: AbstractFloat && u isa AbstractFloat
     if !isfinite(logS) && float_input
@@ -1082,11 +1094,10 @@ function logccdf(d::_IdentityModified, x::Real)
     # exponential of the clamped cumulative hazard (which is zero at or below
     # the support minimum).
     β < zero(β) && return -_identity_cumhazard_clamped(d, x)
-    # No hazard accrues below the support, so survival stays at one there; above
-    # it the extra hazard accrues from the support minimum.
+    # The extra hazard accrues over the support alone.
     m = minimum(d.dist)
     _before_start(d.dist, x, m) && return zero(float(typeof(x)))
-    return logccdf_ad_safe(d.dist, x) - β * (x - m)
+    return logccdf_ad_safe(d.dist, x) - β * (min(x, maximum(d.dist)) - m)
 end
 
 @doc "
@@ -1107,6 +1118,8 @@ function logpdf(d::_IdentityModified, x::Real)
         return log(hstar) - _identity_cumhazard_clamped(d, x)
     end
     m = minimum(d.dist)
+    # The added hazard is then all there is.
+    _starts_empty(d.dist, x) && return log(β) - β * (x - m)
     logf = logpdf(d.dist, x)
     logS = logccdf_ad_safe(d.dist, x)
     # f*(x) = (f(x) + β S(x)) e^{-β (x - m)}, evaluated in log space so an upper
@@ -1581,7 +1594,10 @@ function _rand_occurrence(rng::AbstractRNG, d::_IdentityModified, p_occ)
         _rand_occurrence, Tuple{AbstractRNG, Any, Any}, rng, d, p_occ
     )
     added = minimum(d.dist) + randexp(rng) / d.effect
-    return min(coalesce(rand(rng, d.dist), added), added)
+    drawn = rand(rng, d.dist)
+    ismissing(drawn) || return min(drawn, added)
+    # The added hazard stops at the end of the support.
+    return added <= maximum(d.dist) ? added : missing
 end
 
 # `Distributions` allocates `Vector{eltype}` for a batch, which cannot hold

@@ -1117,6 +1117,31 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 0.4], (Constant(3.0),)
     )
 
+    # An added hazard at 0, where the density of the base is zero.
+    _push!(
+        "Additive Gamma logpdf at zero",
+        (θ, x_eval) -> logpdf(
+            modify(Gamma(θ[1], θ[2]), θ[3]; link = identity), x_eval
+        ),
+        [2.0, 1.5, 0.3], (Constant(0.0),)
+    )
+    _push!(
+        "Additive function Gamma logpdf at zero",
+        (θ, x_eval) -> logpdf(
+            modify(Gamma(θ[1], θ[2]), t -> θ[3]; link = identity), x_eval
+        ),
+        [2.0, 1.5, 0.3], (Constant(0.0),)
+    )
+    # Past the end of a bounded base that may never happen.
+    _push!(
+        "Additive thinned Uniform cdf past the end",
+        (θ, x_eval) -> cdf(
+            modify(thin(Uniform(0.0, θ[1]), θ[2]), θ[3]; link = identity),
+            x_eval
+        ),
+        [2.5, 0.6, 0.3], (Constant(10.0),)
+    )
+
     # A base with a point mass at each end, scored at both and in between.
     for (label, wrap) in (
             ("log", (b, a) -> modify(b, a)),

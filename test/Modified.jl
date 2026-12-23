@@ -1454,3 +1454,39 @@ end
     x = invlogccdf(d, -60.0)
     @test slope ≈ -exp(logccdf(d, x) - logpdf(d, x))
 end
+
+@testitem "an added hazard stops at the end of the support" begin
+    using Distributions, Random
+
+    # A base that never happens four times in ten, and by 2.5 if it does.
+    base = thin(truncated(Normal(1.0, 1.0), 0.0, 2.5), 0.6)
+    mass = 1 - 0.4 * exp(-0.3 * 2.5)
+    for effect in (0.3, t -> 0.3)
+        d = modify(base, effect; link = identity)
+        @test maximum(d) == 2.5
+        @test occurrence_probability(d) ≈ mass
+        @test cdf(d, 2.5) ≈ mass
+        @test cdf(d, 10.0) ≈ mass
+        @test logccdf(d, 10.0) ≈ log1p(-mass)
+        draws = rand(Xoshiro(1), d, 5000)
+        seen = collect(skipmissing(draws))
+        @test maximum(seen) <= 2.5
+        @test length(seen) / 5000 ≈ mass atol = 0.02
+        @test mean(seen) ≈ mean(d) atol = 0.03
+    end
+end
+
+@testitem "an added hazard where the density starts at zero" begin
+    using Distributions, ForwardDiff
+
+    # The density at 0 is the added hazard, whatever the base.
+    for family in (Gamma, LogNormal, Weibull),
+            effect in (e -> e, e -> (t -> e))
+
+        score(θ) = logpdf(
+            modify(family(θ[1], θ[2]), effect(θ[3]); link = identity), 0.0
+        )
+        @test score([2.0, 1.5, 0.3]) ≈ log(0.3)
+        @test ForwardDiff.gradient(score, [2.0, 1.5, 0.3]) ≈ [0, 0, 1 / 0.3]
+    end
+end

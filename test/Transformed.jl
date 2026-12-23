@@ -389,3 +389,18 @@ end
     @test rand!(Xoshiro(1), thin(Exponential(1.0), 1.0), zeros(100)) isa
         Vector{Float64}
 end
+
+@testitem "a thinned law past the end of its support has a gradient" begin
+    using Distributions, ForwardDiff
+
+    law(θ) = thin(truncated(Normal(θ[1], 1.0); lower = 0.0, upper = 2.5), θ[2])
+    θ = [1.0, 0.6]
+    for x in (2.5, 10.0)
+        @test logccdf(law(θ), x) ≈ log(0.4)
+        @test ForwardDiff.gradient(z -> logccdf(law(z), x), θ) ≈ [0, -2.5]
+    end
+    xs = [1.0, 10.0]
+    @test logccdf(law(θ), xs) ≈ map(x -> logccdf(law(θ), x), xs)
+    @test ForwardDiff.gradient(z -> sum(logccdf(law(z), xs)), θ) ≈
+        ForwardDiff.gradient(z -> sum(x -> logccdf(law(z), x), xs), θ)
+end
