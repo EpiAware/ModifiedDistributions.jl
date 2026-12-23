@@ -51,8 +51,7 @@ end
 # A time-varying thin moves quantiles through its detection probability, so it
 # rebuilds around the primal inner distribution and a primal probability.
 function primal_distribution(d::TimeThinned)
-    prob = d.prob
-    return TimeThinned(primal_distribution(get_dist(d)), t -> primal(prob(t)))
+    return TimeThinned(primal_distribution(get_dist(d)), _primal_effect(d.prob))
 end
 
 # --- Differentiable inversion of a bracketed root ---------------------------

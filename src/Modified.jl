@@ -387,13 +387,16 @@ Every link works on a *discrete* base through the per-bin reconstruction.
 - `effect`: the hazard modification (a scalar, a callable `effect(t)`, or a
   per-bin vector for a discrete base).
 - `link`: the hazard link `g` and its inverse.
+- `starts`: for a piecewise effect, the hazard and the log survival at the start
+  of each segment, so that scoring a point does not add them up again.
+  Nothing for any other effect.
 
 # See also
 - [`modify`](@ref): the constructor verb.
 """
 struct Modified{
         D, E, L <: HazardLink,
-        S <: ValueSupport,
+        S <: ValueSupport, C,
     } <: AbstractModifiedDistribution{Univariate, S}
     "The base distribution whose hazard is modified."
     dist::D
@@ -402,6 +405,8 @@ struct Modified{
     effect::E
     "The hazard link `g` and its inverse."
     link::L
+    "What each segment of a piecewise effect starts from, or nothing."
+    starts::C
 
     function Modified(
             dist::D, effect::E,
@@ -485,8 +490,11 @@ struct Modified{
         # Anything else on a continuous base — a callable time-varying effect
         # (any link), or a scalar effect under a general link (neither log nor
         # identity) — takes the numeric cumulative-hazard path.
-        held = _own(effect)
-        return new{D, typeof(held), L, S}(_own(dist), held, link)
+        base, held = _own(dist), _own(effect)
+        starts = _segment_starts(base, held)
+        return new{D, typeof(held), L, S, typeof(starts)}(
+            base, held, link, starts
+        )
     end
 end
 
@@ -653,6 +661,15 @@ insupport(d::Modified, x::Real) = _insupport(d.dist, x)
 
 # Show a Modified compactly: base, link, and the scalar effect when there is
 # one (a callable or vector effect is left off to keep the line readable).
+function Base.show(io::IO, ::MIME"text/plain", d::Modified)
+    # As Distributions prints a law, without the totals that follow from it.
+    print(io, "Modified distribution\nParameters:")
+    for name in (:dist, :effect, :link)
+        print(io, "\n  ", rpad(name, 6), " = ")
+        show(io, getfield(d, name))
+    end
+    return nothing
+end
 function Base.show(io::IO, d::Modified)
     if d.effect isa Real
         print(io, "Modified(", d.dist, ", ", d.effect, "; link=", d.link, ")")
@@ -1242,7 +1259,8 @@ end
 # scales the WHOLE base hazard by multipliers[i], so the modified cumulative
 # hazard is a sum of base log-survival differences over the segments fully
 # below `x`, plus the partial contribution of `x`'s own segment — closed
-# form, no quadrature.
+# form, no quadrature. The number type is that of the base, the breaks and the
+# multipliers together, so each of them can be differentiated.
 
 const _PiecewiseModified = Modified{
     <:Any, <:PiecewiseEffect, typeof(LogLink), Continuous,
@@ -1257,24 +1275,6 @@ function _piecewise_segment(breaks::AbstractVector, x::Real)
     return searchsortedlast(breaks, x; lt = <) + 1
 end
 
-# A loop, because Enzyme rejects a closure over breaks that are held beside
-# active multipliers.
-function _piecewise_segments(breaks, xs)
-    segments = Vector{Int}(undef, length(xs))
-    for (k, x) in enumerate(xs)
-        segments[k] = _piecewise_segment(breaks, x)
-    end
-    return segments
-end
-
-# The modified cumulative hazard H*(x) = Σ multipliers[i] * (H(segment i's
-# upper edge) - H(segment i's lower edge)), summed over segments fully below
-# `x` plus the partial contribution of `x`'s own segment. Uses
-# `logccdf(dist, ·) `directly (H = -logS), so every term is exact and no
-# quadrature is needed. The accumulator's element type promotes `x`, the
-# support minimum and the multipliers together, so a `Dual`/tracked
-# multiplier (or breakpoint, through the segment boundaries it evaluates
-# `logccdf` at) differentiates through.
 # The element type of the base's log survival, without evaluating it at the
 # support minimum: a reverse-mode backend records that evaluation even when
 # only its type is used, and a family whose derivative is `NaN` at the
@@ -1283,32 +1283,47 @@ _survival_type(dist::Distributions.UnivariateDistribution, m) =
     promote_type(typeof(m), Distributions.partype(dist))
 _survival_type(dist, m) = typeof(logccdf(dist, m))
 
-function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
+# What each segment starts from: the modified cumulative hazard and the log
+# survival of the base. They are added up once when the law is built, so scoring
+# a point costs the same however many segments there are before it.
+struct _SegmentStarts{T}
+    cumhaz::Vector{T}
+    logS::Vector{T}
+end
+_segment_starts(dist, effect) = nothing
+function _segment_starts(dist, effect::PiecewiseEffect)
+    (; breaks, multipliers) = effect
     m = float(minimum(dist))
-    xf = float(x)
-    # Promotes every contributing element type together (the query, the
-    # support minimum, the multipliers, the breakpoints -- since a segment
-    # boundary's own `logccdf` call carries a differentiated breakpoint's
-    # type -- and the base's own `logccdf` type), so a `Dual`/tracked
-    # multiplier OR breakpoint keeps the accumulator at the widened type
-    # throughout rather than narrowing back to `Float64` partway through.
     T = promote_type(
-        typeof(xf), typeof(m), eltype(multipliers),
-        eltype(breaks), _survival_type(dist, m)
+        typeof(m), eltype(multipliers), eltype(breaks), _survival_type(dist, m)
     )
-    _before_start(dist, xf, m) && return zero(T)
-    i = _piecewise_segment(breaks, xf)
-    H = zero(T)
-    lower = m
-    @inbounds for j in 1:(i - 1)
-        upper = breaks[j]
-        # A mass at `m` belongs to the segment that `m` is in.
-        upper <= m && continue
-        H += _segment_cumhazard(dist, multipliers[j], lower, upper, T, m)
-        lower = upper
+    # The log survival at the support minimum is zero. It is not evaluated
+    # there: a `LogNormal` has the right value but a `NaN` derivative. A mass at
+    # `m` belongs to the segment that `m` is in.
+    cumhaz, logS = zeros(T, length(multipliers)), zeros(T, length(multipliers))
+    for i in 2:length(multipliers)
+        breaks[i - 1] <= m && continue
+        logS[i] = _live_logccdf(T, dist, breaks[i - 1])
+        cumhaz[i] = cumhaz[i - 1] +
+            _hazard_between(multipliers[i - 1], logS[i - 1], logS[i])
     end
-    H += _segment_cumhazard(dist, multipliers[i], lower, xf, T, m)
-    return H
+    return _SegmentStarts(cumhaz, logS)
+end
+
+# The log survival, as a constant where nothing is left: `-Inf` has no
+# derivative, and even an unused one spoils a gradient in reverse mode.
+function _live_logccdf(::Type{T}, dist, x) where {T}
+    past = !_may_not_occur(typeof(dist)) && x >= maximum(dist)
+    (past || _none_left(dist, x)) && return T(-Inf)
+    return convert(T, logccdf_ad_safe(dist, x))
+end
+
+# The hazard `multiplier` adds between two log survivals of the base. None is
+# left to add once the survival has reached zero.
+function _hazard_between(multiplier, from::T, to::T) where {T}
+    (iszero(multiplier) || from == -Inf) && return zero(T)
+    to == -Inf && return T(Inf)
+    return convert(T, multiplier * (from - to))
 end
 
 # Strip AD wrappers from the breakpoints and multipliers so a piecewise leaf
@@ -1316,27 +1331,6 @@ end
 # extension) like a scalar effect does.
 function primal(e::PiecewiseEffect)
     return PiecewiseEffect(map(primal, e.breaks), map(primal, e.multipliers))
-end
-
-# One segment's contribution, multiplier * (logS(lower) - logS(upper)). Where
-# the base's survival reaches zero inside or past the segment the difference is
-# infinite or NaN, and a zero multiplier would turn that into `0 * Inf`; a zero
-# multiplier contributes nothing, and a NaN difference (both ends past the
-# support edge) carries no further hazard.
-#
-# At the support minimum `m` the log survival is exactly zero. It is not
-# evaluated there: several families return a correct primal value but a `NaN`
-# derivative at the boundary (a `LogNormal` evaluates `log(0)` through its
-# standardised cdf), which would poison every gradient through the first
-# segment.
-function _segment_cumhazard(
-        dist, multiplier, lower, upper, ::Type{T}, m
-    ) where {T}
-    iszero(multiplier) && return zero(T)
-    _none_left(dist, upper) && return T(Inf)
-    lower_logS = lower <= m ? zero(T) : logccdf_ad_safe(dist, lower)
-    diff = lower_logS - logccdf_ad_safe(dist, upper)
-    return isnan(diff) ? zero(T) : multiplier * diff
 end
 
 @doc "
@@ -1347,41 +1341,21 @@ proportional-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_PiecewiseModified, x::Real)
-    effect = d.effect
-    H = _piecewise_cumhazard(d.dist, effect.breaks, effect.multipliers, x)
+    H = last(_segment_hazard(d, x))
     return iszero(H) ? zero(H) : -H
 end
 
-_segment_start(breaks, i, m) = i == 1 ? m : breaks[i - 1]
-
-# The hazard at the start of each segment is added up once for all the points.
-function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
-    dist = d.dist
-    (; breaks, multipliers) = d.effect
-    m = float(minimum(dist))
-    T = promote_type(
-        float(eltype(xs)), typeof(m), eltype(multipliers), eltype(breaks),
-        _survival_type(dist, m)
-    )
-    segments = _piecewise_segments(breaks, xs)
-    before = zeros(T, maximum(segments; init = 1))
-    for i in 2:length(before)
-        breaks[i - 1] <= m && continue
-        before[i] = before[i - 1] + _segment_cumhazard(
-            dist, multipliers[i - 1], _segment_start(breaks, i - 1, m),
-            breaks[i - 1], T, m
-        )
-    end
-    out = zeros(T, length(xs))
-    for (k, i) in enumerate(segments)
-        x = float(xs[k])
-        _before_start(dist, x, m) && continue
-        H = before[i] + _segment_cumhazard(
-            dist, multipliers[i], _segment_start(breaks, i, m), x, T, m
-        )
-        iszero(H) || (out[k] = -H)
-    end
-    return out
+# The segment `x` is in, the log survival of the base there, and the modified
+# cumulative hazard up to `x`.
+function _segment_hazard(d::_PiecewiseModified, x::Real)
+    (; cumhaz, logS) = d.starts
+    xf = float(x)
+    T = promote_type(typeof(xf), eltype(cumhaz))
+    i = _piecewise_segment(d.effect.breaks, xf)
+    _before_start(d.dist, xf, minimum(d.dist)) && return i, zero(T), zero(T)
+    here = _live_logccdf(T, d.dist, xf)
+    added = _hazard_between(d.effect.multipliers[i], convert(T, logS[i]), here)
+    return i, here, convert(T, cumhaz[i]) + added
 end
 
 @doc "
@@ -1392,29 +1366,15 @@ proportional-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_PiecewiseModified, x::Real)
-    return _piecewise_logpdf(d, x, logccdf(d, x))
-end
-function logpdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
-    out = logccdf(d, xs)
-    for (k, x) in enumerate(xs)
-        out[k] = _piecewise_logpdf(d, x, out[k])
-    end
-    return out
-end
-function _piecewise_logpdf(d, x, logS)
-    insupport(d, x) && isfinite(x) || return oftype(logS, -Inf)
-    _is_point_mass(d.dist, x) &&
-        return _logsub(logccdf(d, _just_before(d, primal(x))), logS)
-    effect = d.effect
-    θ = effect.multipliers[_piecewise_segment(effect.breaks, x)]
-    # A zero multiplier switches this segment's hazard (and so its density)
-    # off entirely, regardless of the base's own density there.
-    θ > zero(θ) || return oftype(logS, -Inf)
-    # `_base_hazard` saturates to `Inf` rather than `NaN` at a numerically
-    # exhausted base survival (see its docstring above), so `log(θ * h)`
-    # stays finite-or-`Inf`, never `NaN`, matching the identity closed form.
-    h = _base_hazard(d.dist, x)
-    return log(θ * h) + logS
+    i, here, H = _segment_hazard(d, x)
+    insupport(d, x) && isfinite(x) || return oftype(H, -Inf)
+    _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
+    θ = d.effect.multipliers[i]
+    # A zero multiplier switches the density off, whatever the base has there.
+    θ > zero(θ) || return oftype(H, -Inf)
+    # With no survival left the hazard is infinite. `_base_hazard` handles that.
+    isfinite(here) || return log(θ * _base_hazard(d.dist, x)) - H
+    return log(θ) + logpdf(d.dist, x) - here - H
 end
 
 @doc "
@@ -1435,45 +1395,27 @@ function quantile(d::_PiecewiseModified, p::Real)
     return invlogccdf(d, p == one(p) ? oftype(float(p), -Inf) : log1p(-p))
 end
 
-# Exact inversion of the piecewise cumulative hazard: walk the segments
-# accumulating H until the segment holding `-lp`, then invert the BASE
-# log-survival in closed form, logS(x) = logS(lower) - (target - H) / m_i.
+# Exact inversion of the piecewise cumulative hazard: find the segment that
+# holds `-lp`, then invert the log survival of the base in closed form.
 function invlogccdf(d::_PiecewiseModified, lp::Real)
     _check_invlogccdf_arg(lp)
-    base = d.dist
-    lo = float(minimum(base))
+    (; breaks, multipliers) = d.effect
+    (; cumhaz, logS) = d.starts
+    lo = float(minimum(d.dist))
     lp == 0 && return lo
-    target = -lp
-    breaks = d.effect.breaks
-    multipliers = d.effect.multipliers
-    H = zero(float(target))
-    lower = lo
-    for j in eachindex(multipliers)
-        upper = j <= length(breaks) ? float(breaks[j]) : float(Inf)
-        upper <= lower && continue
-        m_j = multipliers[j]
-        if !iszero(m_j)
-            # Not evaluated at the support minimum, where it is zero but some
-            # families have a `NaN` derivative (see `_segment_cumhazard`).
-            logS_lower = lower <= lo ? zero(_survival_type(base, lo)) :
-                logccdf_ad_safe(base, lower)
-            # A break past the end of the support is never reached.
-            seg = upper < maximum(base) ?
-                m_j * (logS_lower - logccdf_ad_safe(base, upper)) : float(Inf)
-            if H + seg >= target
-                x = _invlogccdf(base, logS_lower - (target - H) / m_j)
-                return clamp(float(x), lower, upper)
-            end
-            H += seg
-        end
-        lower = upper
-    end
-    throw(
+    # The last segment that starts below the target. A segment with no hazard
+    # starts where the one after it does, so it is never the last one.
+    i = searchsortedfirst(cumhaz, -lp; lt = <) - 1
+    iszero(multipliers[i]) && throw(
         _defective_law_error(
             d, lp,
             "its log-survival plateaus above $(lp), so invlogccdf is undefined",
         )
     )
+    x = _invlogccdf(d.dist, logS[i] + (lp + cumhaz[i]) / multipliers[i])
+    lower = i == 1 ? lo : max(lo, float(breaks[i - 1]))
+    upper = i > length(breaks) ? float(Inf) : float(breaks[i])
+    return clamp(float(x), lower, upper)
 end
 
 # A gated (defective) piecewise law returns `missing` for non-occurrence, like
@@ -1524,16 +1466,6 @@ Compute the log cumulative distribution function.
 See also: [`cdf`](@ref)
 "
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
-
-pdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) = exp.(logpdf(d, xs))
-ccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) = exp.(logccdf(d, xs))
-cdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) =
-    (-).(expm1.(logccdf(d, xs)))
-logcdf(d::_PiecewiseModified, xs::AbstractVector{<:Real}) =
-    log1mexp.(logccdf(d, xs))
-function loglikelihood(d::_PiecewiseModified, xs::AbstractVector{<:Real})
-    return sum(logpdf(d, xs))
-end
 
 function quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
@@ -1959,12 +1891,18 @@ end
 # A vector observation on a modifier is per-point (the result is a vector),
 # unlike the Product{Weighted} joint-scalar convention. A continuous hazard with
 # no breaks evaluates pointwise, so a vector maps the scalar methods. The
-# discrete and piecewise paths have their own methods, which build the PMF or
-# add up the hazard of the segments once.
-_has_batched_method(f, ::Union{_DiscreteModified, _PiecewiseModified}) = true
+# discrete path has its own methods, which build the PMF once.
+_has_batched_method(f, ::_DiscreteModified) = true
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
+    # A loop, because Enzyme rejects a closure over an active law beside
+    # constant points.
     @eval function Distributions.$f(d::Modified, x::AbstractVector{<:Real})
-        return map(Base.Fix1(Distributions.$f, d), x)
+        T = float(promote_type(eltype(x), safe_partype(d)))
+        out = Vector{T}(undef, length(x))
+        for (i, xi) in enumerate(x)
+            out[i] = Distributions.$f(d, xi)
+        end
+        return out
     end
 end
 
