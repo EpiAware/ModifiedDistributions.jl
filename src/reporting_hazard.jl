@@ -25,6 +25,11 @@ the conditional probability of report at delay ``d`` given no report by delay
 not sum to one over the truncated grid is treated as fully reported by the
 maximum delay.
 
+The last hazard is always one, so its logit is infinite and
+`logit.(delay_hazard(pmf))` has a `NaN` gradient.
+To add effects on the logit scale use [`apply_hazard_effects`](@ref), or leave
+the last hazard out.
+
 The reduction is a cumulative sum and a divide, seeded from the input element
 type, so `Dual`/tracked numbers propagate and the hazard differentiates under
 AD.
