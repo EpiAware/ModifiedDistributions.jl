@@ -1197,6 +1197,16 @@ function _piecewise_segment(breaks::AbstractVector, x::Real)
     return searchsortedlast(breaks, x) + 1
 end
 
+# A loop, because Enzyme rejects a closure over breaks that are held beside
+# active multipliers.
+function _piecewise_segments(breaks, xs)
+    segments = Vector{Int}(undef, length(xs))
+    for (k, x) in enumerate(xs)
+        segments[k] = _piecewise_segment(breaks, x)
+    end
+    return segments
+end
+
 # The modified cumulative hazard H*(x) = Σ multipliers[i] * (H(segment i's
 # upper edge) - H(segment i's lower edge)), summed over segments fully below
 # `x` plus the partial contribution of `x`'s own segment. Uses
@@ -1279,6 +1289,8 @@ function logccdf(d::_PiecewiseModified, x::Real)
     return iszero(H) ? zero(H) : -H
 end
 
+_segment_start(breaks, i, m) = i == 1 ? m : breaks[i - 1]
+
 # The hazard at the start of each segment is added up once for all the points.
 function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
     dist = d.dist
@@ -1288,12 +1300,12 @@ function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
         float(eltype(xs)), typeof(m), eltype(multipliers), eltype(breaks),
         _survival_type(dist, m)
     )
-    lower(i) = i == 1 ? m : breaks[i - 1]
-    segments = [_piecewise_segment(breaks, x) for x in xs]
+    segments = _piecewise_segments(breaks, xs)
     before = zeros(T, maximum(segments; init = 1))
     for i in 2:length(before)
         before[i] = before[i - 1] + _segment_cumhazard(
-            dist, multipliers[i - 1], lower(i - 1), breaks[i - 1], T, m
+            dist, multipliers[i - 1], _segment_start(breaks, i - 1, m),
+            breaks[i - 1], T, m
         )
     end
     out = zeros(T, length(xs))
@@ -1301,7 +1313,7 @@ function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
         x = float(xs[k])
         x <= m && continue
         H = before[i] + _segment_cumhazard(
-            dist, multipliers[i], lower(i), x, T, m
+            dist, multipliers[i], _segment_start(breaks, i, m), x, T, m
         )
         iszero(H) || (out[k] = -H)
     end
@@ -1766,7 +1778,11 @@ end
 function cdf(d::_DiscreteModified, xs::AbstractVector{<:Real})
     grid = _discrete_grid(d)
     totals = cumsum(_modified_pmf(d, grid))
-    return map(x -> _cumulated(totals, d, grid, x), xs)
+    out = similar(totals, length(xs))
+    for (i, x) in enumerate(xs)
+        out[i] = _cumulated(totals, d, grid, x)
+    end
+    return out
 end
 function _cumulated(totals, d, grid, x)
     b = _discrete_bin(d, grid, x)
