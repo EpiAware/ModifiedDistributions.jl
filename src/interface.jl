@@ -84,6 +84,18 @@ function _check_base_dist(d)
     return nothing
 end
 
+# A law holds its own copy of an array, and of the support and probabilities of
+# a discrete base. A caller's constant array beside a fitted value breaks strict
+# Enzyme activity analysis.
+_own(x) = x
+_own(x::AbstractArray) = copy(x)
+function _own(d::Distributions.DiscreteNonParametric)
+    return Distributions.DiscreteNonParametric(
+        copy(Distributions.support(d)), copy(Distributions.probs(d));
+        check_args = false
+    )
+end
+
 # The verbs keep a weight on the outside (see `outer_weight.jl`), so only a
 # direct call of a constructor gets here.
 _check_unweighted(d) = d isa Weighted ? _throw_weighted_inside() : nothing

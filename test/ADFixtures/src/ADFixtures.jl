@@ -91,6 +91,9 @@ function Distributions.quantile(d::_DuckExp, q::Real)
     return -log1p(-q) / d.rate
 end
 
+const _FIXED_BREAKS = [1.0, 3.0]
+const _FIXED_EFFECTS = fill(0.1, 5)
+
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios
 
@@ -955,6 +958,35 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ), xs
         ),
         [2.0, 1.0, 0.5, 2.0, 1.2], (Constant([0.5, 1.5, 1.7, 4.0]),)
+    )
+    # A constant array of the caller's beside fitted values, as fixed break
+    # times usually are.
+    _push!(
+        "Modified piecewise_effect constant breaks loglikelihood",
+        (θ, xs) -> loglikelihood(
+            modify(
+                Gamma(θ[1], 1.0),
+                piecewise_effect(;
+                    breaks = _FIXED_BREAKS, multipliers = θ[2:4]
+                )
+            ), xs
+        ),
+        [2.0, 0.5, 2.0, 1.2], (Constant([0.5, 1.5, 4.0]),)
+    )
+    _push!(
+        "TimeThinned constant breaks logpdf",
+        (θ, x_eval) -> logpdf(
+            thin(Gamma(θ[1], 1.0), _FIXED_BREAKS, θ[2:4]), x_eval
+        ),
+        [2.0, 0.9, 0.5, 0.3], (Constant(1.5),)
+    )
+    _push!(
+        "Modified discrete constant effects logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(NegativeBinomial(θ[1], 0.4), _FIXED_EFFECTS; link = logit),
+            x_eval
+        ),
+        [5.0], (Constant(2.0),)
     )
     _push!(
         "Modified gate Weibull window occurrence_probability",

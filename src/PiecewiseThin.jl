@@ -49,7 +49,8 @@ struct PiecewiseProbability{
                     "got $(probabilities)"
             )
         )
-        return new{TB, TP}(breaks, probabilities)
+        held = _own(breaks), _own(probabilities)
+        return new{map(typeof, held)...}(held...)
     end
 end
 

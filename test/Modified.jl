@@ -1420,3 +1420,19 @@ end
     @test ForwardDiff.gradient(z -> loglikelihood(law(z), data), θ) ≈
         ForwardDiff.gradient(z -> sum(logpdf.(law(z), data)), θ)
 end
+
+@testitem "a law keeps its own copy of an array" begin
+    using Distributions
+
+    breaks, values = [1.0, 3.0], [0.5, 0.9, 0.2]
+    g = Gamma(2.0, 1.0)
+    laws = (
+        modify(g, piecewise_effect(; breaks, multipliers = values)),
+        thin(g, breaks, values),
+        modify(Poisson(1.0), values; link = ModifiedDistributions.LogitLink),
+    )
+    before = [cdf(d, 2.0) for d in laws]
+    breaks .= [0.1, 0.2]
+    values .= 0.0
+    @test [cdf(d, 2.0) for d in laws] == before
+end

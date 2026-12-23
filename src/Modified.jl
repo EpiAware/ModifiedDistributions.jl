@@ -300,7 +300,8 @@ struct PiecewiseEffect{
                     "proportional-hazards multiplier); got $(multipliers)"
             )
         )
-        return new{TB, TM}(breaks, multipliers)
+        held = _own(breaks), _own(multipliers)
+        return new{map(typeof, held)...}(held...)
     end
 end
 
@@ -485,19 +486,9 @@ struct Modified{
         # Anything else on a continuous base — a callable time-varying effect
         # (any link), or a scalar effect under a general link (neither log nor
         # identity) — takes the numeric cumulative-hazard path.
-        return new{D, E, L, S}(_own_base(dist), effect, link)
+        held = _own(effect)
+        return new{D, typeof(held), L, S}(_own(dist), held, link)
     end
-end
-
-# A discrete base stores its own copies of the support and probabilities: a
-# caller's constant arrays held next to an active per-bin effect break strict
-# Enzyme activity analysis. Other bases are stored as given.
-_own_base(d) = d
-function _own_base(d::Distributions.DiscreteNonParametric)
-    return Distributions.DiscreteNonParametric(
-        copy(Distributions.support(d)), copy(Distributions.probs(d));
-        check_args = false
-    )
 end
 
 @doc """
