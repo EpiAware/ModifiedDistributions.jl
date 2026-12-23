@@ -1378,9 +1378,12 @@ function invlogccdf(d::_PiecewiseModified, lp::Real)
         upper <= lower && continue
         m_j = multipliers[j]
         if !iszero(m_j)
-            logS_lower = logccdf(base, lower)
+            # Not evaluated at the support minimum, where it is zero but some
+            # families have a `NaN` derivative (see `_segment_cumhazard`).
+            logS_lower = lower <= lo ? zero(_survival_type(base, lo)) :
+                logccdf_ad_safe(base, lower)
             seg = isfinite(upper) ?
-                m_j * (logS_lower - logccdf(base, upper)) : float(Inf)
+                m_j * (logS_lower - logccdf_ad_safe(base, upper)) : float(Inf)
             if H + seg >= target
                 x = _invlogccdf(base, logS_lower - (target - H) / m_j)
                 return clamp(float(x), lower, upper)

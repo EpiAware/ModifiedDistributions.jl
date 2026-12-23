@@ -989,6 +989,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [5.0], (Constant(2.0),)
     )
     _push!(
+        "Modified piecewise_effect LogNormal quantile",
+        (θ, p) -> quantile(
+            modify(
+                LogNormal(θ[1], θ[2]),
+                piecewise_effect(; breaks = [θ[3]], multipliers = θ[4:5])
+            ), p
+        ),
+        [0.5, 0.5, 0.5, 0.7, 1.4], (Constant(0.5),)
+    )
+    _push!(
         "Modified gate Weibull window occurrence_probability",
         θ -> occurrence_probability(gate(Weibull(1.5, 2.0), θ[1], 3.0)),
         [1.0], ()
