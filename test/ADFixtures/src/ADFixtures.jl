@@ -15,8 +15,8 @@ using ModifiedDistributions
 import Distributions
 using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential,
     Gamma, LogNormal, MixtureModel, NegativeBinomial, Normal, Uniform, Weibull,
-    ccdf, cdf, invlogccdf, logccdf, logcdf, loglikelihood, logpdf, mean, pdf,
-    quantile, var
+    ccdf, cdf, censored, invlogccdf, logccdf, logcdf, loglikelihood, logpdf,
+    mean, pdf, quantile, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -1115,6 +1115,42 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x_eval
         ),
         [2.0, 0.4], (Constant(3.0),)
+    )
+
+    # A base with a point mass at each end, scored at both and in between.
+    for (label, wrap) in (
+            ("log", (b, a) -> modify(b, a)),
+            ("additive", (b, a) -> modify(b, a; link = identity)),
+            ("negative additive", (b, a) -> modify(b, -a; link = identity)),
+            (
+                "piecewise",
+                (b, a) -> modify(
+                    b,
+                    piecewise_effect(; breaks = [1.2], multipliers = [a, 1.4])
+                ),
+            ),
+            ("affine", (b, a) -> affine(b; scale = 1 + a)),
+            ("piecewise thin", (b, a) -> thin(b, [1.2], [a, 0.9])),
+            ("tilt", (b, a) -> tilt(b, -a)),
+        )
+        _push!(
+            "Point masses $(label) logpdf and cdf",
+            function (θ, x_eval)
+                base = censored(
+                    Normal(θ[1], θ[2]); lower = 0.0, upper = 2.5
+                )
+                d = wrap(base, θ[3])
+                return logpdf(d, minimum(d)) + logpdf(d, x_eval) +
+                    logpdf(d, maximum(d)) + cdf(d, minimum(d)) +
+                    cdf(d, x_eval)
+            end,
+            [1.0, 1.0, 0.1], (Constant(1.0),)
+        )
+    end
+    _push!(
+        "Piecewise thinned Gamma mean",
+        θ -> mean(thin(Gamma(θ[1], θ[2]), [θ[3]], [θ[4], 0.9])),
+        [2.0, 1.0, 1.2, 0.4], ()
     )
 
     # Duck-typed leaves differentiate through affine, weight and modify.

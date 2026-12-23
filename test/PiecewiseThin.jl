@@ -126,3 +126,16 @@ end
         @test is_defective(d)
     end
 end
+
+@testitem "moments of a piecewise thin" begin
+    using Distributions
+
+    # Over an exponential law the segments have moments in closed form.
+    d = thin(Exponential(1.0), [1.0], [0.2, 0.8])
+    after = exp(-1.0)
+    mass = 0.2 * (1 - after) + 0.8 * after
+    first_moment = 0.2 * (1 - 2 * after) + 0.8 * 2 * after
+    second_moment = 0.2 * (2 - 5 * after) + 0.8 * 5 * after
+    @test mean(d) ≈ first_moment / mass
+    @test var(d) ≈ second_moment / mass - (first_moment / mass)^2
+end

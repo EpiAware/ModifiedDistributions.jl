@@ -58,8 +58,9 @@ function _quadgk_plan(d::Modified, m_p::T, xf_p::T) where {T}
     ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
     xk, wk, wg = cachedrule(T, 7)
     segs = _hazard_mesh(u -> _mod_hazard(d_p, u), base, ends, xk, wk, wg)
-    hm_raw = primal(_mod_hazard(d_p, m_p))
-    hx_raw = primal(_mod_hazard(d_p, xf_p))
+    base_p = get_dist(d_p)
+    hm_raw = primal(_mod_hazard(d_p, _off_point_mass(base_p, m_p, xf_p)))
+    hx_raw = primal(_mod_hazard(d_p, _off_point_mass(base_p, xf_p, m_p)))
     hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
     hx_p = isfinite(hx_raw) ? hx_raw : zero(hx_raw)
     return (segs, xk, wk, hm_p, hx_p)
@@ -460,13 +461,22 @@ function _kronrod_weighted(dist, w, a, b, xk, wk)
     return total * s
 end
 
+# The expected value of `w(T)` for `T` in `(lo, hi]`, or in `[lo, hi]` with
+# `from_start`: an integral over the density and a sum over the point masses.
+function _weighted_integral(dist, w, lo, hi; from_start = true)
+    isempty(_point_places(dist)) && return _density_integral(dist, w, lo, hi)
+    points = _weighted_points(dist, w, lo, hi, from_start)
+    return primal(lo) < primal(hi) ?
+        points + _density_integral(dist, w, lo, hi) : points
+end
+
 # The integral of `w(t) * pdf(dist, t)` over `[lo, hi]`.
 #
 # Where the density is infinite at an end, some of the mass is closer to that
 # end than a floating point number can get. That mass is known from the `cdf`,
 # so near the end the weight there is taken out of the integral, and what is
 # left vanishes at the end.
-function _weighted_integral(dist, w, lo, hi)
+function _density_integral(dist, w, lo, hi)
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     open_lo, open_hi, near, far = _open_ends(
         _primal_dist(dist), _primal_weight(w), lo_p, hi_p
@@ -535,9 +545,13 @@ function _mesh_integral(dist, w, lo, hi)
         seg = segs[idx]
         total += _kronrod_weighted(dist, w, seg[1], seg[2], xk, wk)
     end
-    total -= (lo - lo_p) * _boundary_density(dist_p, w_p, lo_p)
+    total -= (lo - lo_p) * _boundary_density(
+        dist_p, w_p, _off_point_mass(dist_p, lo_p, hi_p)
+    )
     isfinite(hi_p) || return total
-    return total + (hi - hi_p) * _boundary_density(dist_p, w_p, hi_p)
+    return total + (hi - hi_p) * _boundary_density(
+        dist_p, w_p, _off_point_mass(dist_p, hi_p, lo_p)
+    )
 end
 
 # `log(E[exp(rate * T)])` for a base with no closed-form mgf. The density is
@@ -577,7 +591,9 @@ end
 function _numeric_tilt_ccdf(d::Tilted, x::Real)
     hi = float(maximum(d.dist))
     w = _TiltWeight(d.rate, d.logmgf)
-    return _weighted_integral(get_dist(d), w, float(x), hi)
+    return _weighted_integral(
+        get_dist(d), w, float(x), hi; from_start = false
+    )
 end
 
 # The mass and the cdf of a time-thinned law.
@@ -589,7 +605,10 @@ end
 
 function _numeric_timethin_ccdf(d::TimeThinned, x::Real)
     hi = float(maximum(d.dist))
-    return 1 - d.mass + _weighted_integral(get_dist(d), d.prob, float(x), hi)
+    after = _weighted_integral(
+        get_dist(d), d.prob, float(x), hi; from_start = false
+    )
+    return 1 - d.mass + after
 end
 
 function _numeric_timethin_cdf(d::TimeThinned, x::Real)
@@ -614,6 +633,24 @@ function _moment(d, center, power)
         base, _MomentWeight(inner, center, power),
         _finite_minimum(base), float(maximum(base))
     )
+    return total / occurrence_probability(d)
+end
+
+# The detection probability jumps at its breaks, so each segment is integrated
+# apart.
+function _moment(d::_PiecewiseThinned, center, power)
+    base, f = get_dist(d), d.prob
+    lo, hi = _finite_minimum(base), float(maximum(base))
+    w = _MomentWeight(Returns(one(lo)), center, power)
+    n = length(f.probabilities)
+    total = sum(1:n) do i
+        a = i == 1 ? lo : clamp(f.breaks[i - 1], lo, hi)
+        c = i == n ? hi : clamp(f.breaks[i], lo, hi)
+        from_start = primal(a) <= primal(lo) < primal(c)
+        return f.probabilities[i] *
+            _weighted_integral(base, w, a, c; from_start)
+    end
+    total += _move_break_masses(base, f, t -> (t - center)^power, lo, hi)
     return total / occurrence_probability(d)
 end
 

@@ -125,15 +125,34 @@ end
 _seg_lo(dist, breaks, i) = i == 1 ? minimum(dist) : breaks[i - 1]
 _seg_hi(dist, breaks, i, n) = i == n ? maximum(dist) : breaks[i]
 
+# A point mass on a break belongs to the segment that starts there, but a
+# difference of the cdf puts it in the segment before. This is what moving the
+# masses in `(lo, hi]` adds to the weighted sum. A mass where the support starts
+# is in the right segment already.
+function _move_break_masses(dist, f, w, lo, hi)
+    p, b = f.probabilities, f.breaks
+    total = zero(float(lo) * one(safe_partype(dist)) * zero(eltype(p)))
+    for at in _point_places(dist)
+        primal(max(lo, minimum(dist))) < primal(at) <= primal(hi) || continue
+        for j in eachindex(b)
+            primal(b[j]) == primal(at) || continue
+            total += (p[j + 1] - p[j]) * w(at) * pdf(dist, at)
+        end
+    end
+    return total
+end
+
 function _numeric_timethin_mass(dist, f::PiecewiseProbability)
     p = f.probabilities
     b = f.breaks
     n = length(p)
-    return sum(1:n) do i
+    mass = sum(1:n) do i
         a = _seg_lo(dist, b, i)
         c = _seg_hi(dist, b, i, n)
         return p[i] * (_base_cdf(dist, c) - _base_cdf(dist, a))
     end
+    return mass +
+        _move_break_masses(dist, f, one, minimum(dist), maximum(dist))
 end
 
 const _PiecewiseThinned = TimeThinned{<:Any, <:PiecewiseProbability}
@@ -142,11 +161,12 @@ function _numeric_timethin_cdf(d::_PiecewiseThinned, x::Real)
     p = d.prob.probabilities
     b = d.prob.breaks
     n = length(p)
-    return sum(1:n) do i
+    total = sum(1:n) do i
         a = _seg_lo(d.dist, b, i)
         c = max(a, min(_seg_hi(d.dist, b, i, n), x))
         return p[i] * (_base_cdf(d.dist, c) - _base_cdf(d.dist, a))
     end
+    return total + _move_break_masses(d.dist, d.prob, one, minimum(d), x)
 end
 
 function _numeric_timethin_ccdf(d::_PiecewiseThinned, x::Real)
@@ -158,5 +178,6 @@ function _numeric_timethin_ccdf(d::_PiecewiseThinned, x::Real)
         c = max(a, _seg_hi(d.dist, b, i, n))
         return p[i] * (_base_ccdf(d.dist, a) - _base_ccdf(d.dist, c))
     end
-    return 1 - d.mass + observed
+    moved = _move_break_masses(d.dist, d.prob, one, x, maximum(d))
+    return 1 - d.mass + observed + moved
 end

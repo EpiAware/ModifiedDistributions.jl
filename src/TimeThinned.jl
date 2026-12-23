@@ -135,7 +135,8 @@ It reaches the mass, not one, as `x` grows.
 See also: [`quantile`](@ref)
 "
 function cdf(d::TimeThinned, x::Real)
-    x <= minimum(d) && return zero(float(x) * d.mass)
+    _before_start(d.dist, x, minimum(d)) && return zero(float(x) * d.mass)
+    x == minimum(d) && return pdf(d, x)
     x >= maximum(d) && return d.mass + zero(float(x))
     return _numeric_timethin_cdf(d, x)
 end
@@ -157,7 +158,8 @@ integrated over the upper tail.
 See also: [`cdf`](@ref)
 "
 function ccdf(d::TimeThinned, x::Real)
-    x <= minimum(d) && return one(float(x) * d.mass)
+    _before_start(d.dist, x, minimum(d)) && return one(float(x) * d.mass)
+    x == minimum(d) && return 1 - pdf(d, x)
     x >= maximum(d) && return 1 - d.mass + zero(float(x))
     return _numeric_timethin_ccdf(d, x)
 end
