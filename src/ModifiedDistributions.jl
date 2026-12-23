@@ -106,6 +106,7 @@ export get_dist
 # concrete wrapper type can subtype `AbstractModifiedDistribution`.
 include("interface.jl")
 
+include("opened.jl")
 include("Affine.jl")
 include("Weighted.jl")
 include("Transformed.jl")

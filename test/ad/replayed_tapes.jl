@@ -50,27 +50,39 @@
     end
 end
 
-@testitem "A compiled tape through fitted captured values throws" tags = [
+@testitem "A compiled tape follows the values a function captured" tags = [
     :ad, :reversediff_compiled,
 ] begin
     using ForwardDiff: ForwardDiff
     using ModifiedDistributions
-    using ModifiedDistributions.Distributions: LogNormal, cdf
+    using ModifiedDistributions.Distributions: LogNormal, cdf, logpdf
     using ReverseDiff: ReverseDiff
 
+    # The whole vector of parameters, one of them, one beside a plain number,
+    # and one that a law inside another holds.
     laws = (
         θ -> modify(LogNormal(θ[1], 0.5), t -> -θ[2] * t; link = identity),
-        # Only the function has a fitted number.
-        θ -> modify(LogNormal(1.0, 0.5), t -> -θ[2] * t; link = identity),
-        θ -> thin(LogNormal(θ[1], 0.5), t -> exp(-θ[2] * t)),
+        θ -> (b = θ[2]; modify(LogNormal(1.0, 0.5), t -> b * sin(t))),
+        θ -> (
+            b = θ[2]; c = 0.7;
+            thin(LogNormal(θ[1], 0.5), t -> exp(-b * t - c))
+        ),
+        θ -> affine(
+            modify(LogNormal(θ[1], 0.5), t -> θ[2] * t; link = identity);
+            scale = 1.5
+        ),
     )
-    for law in laws
-        target(θ) = cdf(law(θ), 2.0)
-        θ = [1.0, 0.2]
-        @test ReverseDiff.gradient(target, θ) ≈ ForwardDiff.gradient(target, θ)
-        tape = ReverseDiff.compile(ReverseDiff.GradientTape(target, θ))
-        @test_throws "AutoReverseDiff(compile = false)" ReverseDiff.gradient!(
-            similar(θ), tape, [0.8, 0.4]
-        )
+    points = ([1.0, 0.2], [0.8, 0.4], [1.3, 0.1])
+    for law in laws, f in (logpdf, cdf)
+        target(θ) = f(law(θ), 2.0)
+        for recorded in points
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(target, recorded)
+            )
+            for θ in points
+                g = ReverseDiff.gradient!(similar(θ), tape, θ)
+                @test g ≈ ForwardDiff.gradient(target, θ) rtol = 1.0e-6
+            end
+        end
     end
 end

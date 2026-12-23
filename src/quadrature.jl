@@ -146,11 +146,11 @@ end
 function _primal_weight(w::_TiltWeight)
     return _TiltWeight(primal(w.rate), primal(w.logscale))
 end
-_primal_weight(w::Function) = t -> primal(w(t))
+_primal_weight(w::_Callable) = t -> primal(w(t))
 
 # The weight at `t`.
 _weight(w::_TiltWeight, t) = exp(w.rate * t - w.logscale)
-_weight(w::Function, t) = _checked_prob(w, t)
+_weight(w::_Callable, t) = _checked_prob(w, t)
 
 # The weight `(t - center)^power` of a moment, times the weight `inner` of the
 # law it belongs to.
@@ -209,7 +209,7 @@ end
 
 # The log of the largest weight on `[a, b]`, or a bound on it. A detection
 # probability is at most one, and the others are largest at an end.
-_log_bound(w::Function, a, b) = zero(a)
+_log_bound(w::_Callable, a, b) = zero(a)
 _log_bound(w::_TiltWeight, a, b) = max(w.rate * a, w.rate * b) - w.logscale
 function _log_bound(w::_MomentWeight, a, b)
     return w.power * log(max(abs(a - w.center), abs(b - w.center))) +
@@ -549,14 +549,14 @@ function _is_open(dist_p, w, t)
     return isfinite(t) && !(iszero(t) && _is_function(w)) &&
         pdf(dist_p, t) == Inf
 end
-_is_function(w::Function) = true
+_is_function(w::_Callable) = true
 _is_function(w::_MomentWeight) = _is_function(w.inner)
 _is_function(w) = false
 
 # How far the weight stays within a factor of three or so.
 _steady_width(w::_TiltWeight) = inv(abs(primal(w.rate)))
 _steady_width(w::_MomentWeight) = _steady_width(w.inner)
-_steady_width(w::Function) = Inf
+_steady_width(w::_Callable) = Inf
 
 # The same integral over a planned mesh, with first-order boundary terms for an
 # active `lo` or `hi`.
@@ -623,7 +623,7 @@ function _numeric_tilt_ccdf(d::Tilted, x::Real)
 end
 
 # The mass and the cdf of a time-thinned law.
-function _numeric_timethin_mass(dist, prob::Function)
+function _numeric_timethin_mass(dist, prob::_Callable)
     lo = _finite_minimum(dist)
     hi = float(maximum(dist))
     return _weighted_integral(dist, prob, lo, hi)

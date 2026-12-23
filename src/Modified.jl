@@ -643,7 +643,7 @@ end
 # are structure rather than parameters.
 params(d::Modified) = (params(d.dist)..., _effect_params(d.effect)...)
 
-_effect_params(::Union{Function, PiecewiseEffect}) = ()
+_effect_params(::Union{_Callable, PiecewiseEffect}) = ()
 _effect_params(effect) = (effect,)
 
 # Hazard modification of a continuous base never changes the support, so element
@@ -825,7 +825,7 @@ end
 
 # The hazard modification at `u`: a scalar effect broadcast over time, or a
 # callable evaluated at `u`.
-_effect_at(effect, u) = effect isa Function ? effect(u) : effect
+_effect_at(effect, u) = effect isa _Callable ? effect(u) : effect
 
 # The unclamped modified hazard g⁻¹(g(h(u)) + effect(u)), which can dip below
 # zero (an additive effect pushing the hazard negative); the clamp knots are
@@ -1202,7 +1202,7 @@ end
 # sets (`_LogModified`, `_IdentityModified`) are strictly more specific, so they
 # win for the log and identity links; every other continuous case falls here.
 const _NumericModified = Union{
-    Modified{<:Any, <:Function, <:HazardLink, Continuous},
+    Modified{<:Any, <:_Callable, <:HazardLink, Continuous},
     Modified{<:Any, <:Real, <:HazardLink, Continuous},
 }
 
@@ -1385,7 +1385,8 @@ function _plain_logpdf(d::_PiecewiseModified, x::Real)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     θ = d.effect.multipliers[i]
     # A zero multiplier switches the density off, whatever the base has there.
-    θ > zero(θ) || return oftype(H, -Inf)
+    # A dual number at zero can compare as greater than zero.
+    primal(θ) > 0 || return oftype(H, -Inf)
     # With no survival left the hazard is infinite. `_base_hazard` handles that.
     isfinite(here) || return log(θ * _base_hazard(d.dist, x)) - H
     return log(θ) + logpdf(d.dist, x) - here - H
@@ -1454,7 +1455,7 @@ end
 # ============================================================================
 
 const _ContinuousModified = Modified{
-    <:Any, <:Union{Real, Function, PiecewiseEffect}, <:HazardLink, Continuous,
+    <:Any, <:Union{Real, _Callable, PiecewiseEffect}, <:HazardLink, Continuous,
 }
 
 @doc "

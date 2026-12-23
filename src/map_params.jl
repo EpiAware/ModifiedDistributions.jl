@@ -36,12 +36,14 @@ end
 _map_inner(g::G, dist) where {G} = map_params(g, dist)
 _map_inner(::typeof(primal), dist) = primal_distribution(dist)
 
-# What a wrapper adds to the law inside. The numbers a function captures cannot
-# be reached, but what it returns can be made primal.
+# What a wrapper adds to the law inside. The numbers a function captures are out
+# of reach unless it is opened, but what it returns can be made primal.
 _map_own(g::G, x) where {G} = x
 _map_own(g::G, x::Real) where {G} = g(x)
 _map_own(g::G, x::AbstractVector{<:Real}) where {G} = map(g, x)
 _map_own(::typeof(primal), f::Function) = u -> primal(f(u))
+_map_own(g::G, f::_Opened{F}) where {G, F} =
+    _Opened{F}(map(x -> _map_own(g, x), f.captured))
 _map_own(g::G, op::ThinOp) where {G} = ThinOp(g(op.factor))
 function _map_own(g::G, e::PiecewiseEffect) where {G}
     return PiecewiseEffect(map(g, e.breaks), map(g, e.multipliers))
@@ -59,8 +61,16 @@ end
 # it is, because the shared rule is slower under Enzyme and Mooncake.
 function _replayed(f::F, d, args...) where {F}
     isbits((d, args...)) && return f(d, args...)
-    return forward_differentiated(f, d, args...)
+    return forward_differentiated(f, _open(d), args...)
 end
+
+# A law with its functions opened, so that the numbers they capture are
+# parameters like any other.
+_open(x) = x
+_open(f::Function) = _open_function(f)
+_open(d::AbstractModifiedDistribution) = map_params(_open, d)
+_map_inner(::typeof(_open), dist) = _open(dist)
+_map_own(::typeof(_open), f::Function) = _open(f)
 
 # With fixed breaks a point stays on its segment and there is no choice to make
 # again. The call is then recorded as it is, which is shorter than a step that
