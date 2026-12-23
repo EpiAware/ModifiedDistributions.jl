@@ -682,6 +682,7 @@ Compute the log survival function on the proportional-hazards path.
 See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_LogModified, x::Real)
+    _none_left(d.dist, x) && return oftype(float(x), -Inf)
     θ = exp(d.effect)
     return θ * logccdf_ad_safe(d.dist, x)
 end
@@ -694,6 +695,7 @@ See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_LogModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
+    _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
     θ = exp(β)
     lp = β + logpdf(d.dist, x)
@@ -1037,7 +1039,15 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         typeof(float(β)), typeof(m), typeof(xf),
         float(safe_partype(d.dist))
     )
-    xf <= m && return zero(T)
+    _before_start(d.dist, xf, m) && return zero(T)
+    start = _is_point_mass(d.dist, m) ? -logccdf_ad_safe(d.dist, m) : zero(T)
+    # A point mass is an infinite hazard, which no effect takes away.
+    xf > m || return convert(T, start)
+    finish = -_end_logccdf(d.dist, xf)
+    isfinite(finish) || return convert(T, Inf)
+    if _is_point_mass(d.dist, xf)
+        xf = oftype(xf, _just_before(d.dist, primal(xf)))
+    end
     c = -β
     # The scan runs to a deep base quantile capped at xf, independent of how
     # far out xf is, so it always resolves the active band; the summation
@@ -1045,7 +1055,7 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
     scan_hi = min(primal(xf), _scan_upper(d.dist))
     knots = _hazard_crossings(d.dist, m, scan_hi, c)
     edges = [m; knots; xf]
-    H = zero(T)
+    H = convert(T, start)
     @inbounds for i in 1:(length(edges) - 1)
         a = edges[i]
         b = edges[i + 1]
@@ -1056,7 +1066,7 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
                 β * (b - a)
         end
     end
-    return H
+    return H + finish
 end
 
 @doc "
@@ -1075,7 +1085,7 @@ function logccdf(d::_IdentityModified, x::Real)
     # No hazard accrues below the support, so survival stays at one there; above
     # it the extra hazard accrues from the support minimum.
     m = minimum(d.dist)
-    x <= m && return zero(float(typeof(x)))
+    _before_start(d.dist, x, m) && return zero(float(typeof(x)))
     return logccdf_ad_safe(d.dist, x) - β * (x - m)
 end
 
@@ -1087,6 +1097,7 @@ See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_IdentityModified, x::Real)
     insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
+    _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
     if β < zero(β)
         # Clamped hazard: the density is zero where h(x) + β <= 0, otherwise
@@ -1177,8 +1188,9 @@ See also: [`ccdf`](@ref), [`logpdf`](@ref)
 "
 function logccdf(d::_NumericModified, x::Real)
     x == Inf && return _logccdf_at_infinity(d)
-    x <= minimum(d.dist) && return zero(float(typeof(x)))
-    return _numeric_logccdf(d, x)
+    m = minimum(d.dist)
+    _before_start(d.dist, x, m) && return zero(float(typeof(x)))
+    return _numeric_logccdf(d, x) + _points_logccdf(d, x, m)
 end
 
 @doc "
@@ -1189,7 +1201,27 @@ See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_NumericModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
-    return _numeric_logpdf(d, x)
+    _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
+    return _numeric_logpdf(d, x) + _points_logccdf(d, x, minimum(d.dist))
+end
+
+# What the point masses add to the log survival at `x`. The hazard there is
+# infinite: the log link scales it and the identity link leaves it as it is.
+function _points_logccdf(d::_NumericModified, x, m)
+    isempty(_point_places(d.dist)) && return zero(float(typeof(x)))
+    d.link === LogLink || d.link === IdentityLink || throw(
+        ArgumentError(
+            "a base with a point mass, such as a censored one, can be " *
+                "modified with the log or identity link only"
+        )
+    )
+    _none_left(d.dist, x) && return oftype(float(x), -Inf)
+    start = _is_point_mass(d.dist, m) ? logccdf_ad_safe(d.dist, m) :
+        zero(float(typeof(x)))
+    finish = _end_logccdf(d.dist, x)
+    d.link === LogLink || return start + finish
+    return exp(_effect_at(d.effect, m)) * start +
+        exp(_effect_at(d.effect, maximum(d.dist))) * finish
 end
 
 # ============================================================================
@@ -1210,7 +1242,9 @@ const _PiecewiseModified = Modified{
 # the half-open `[breaks[i-1], breaks[i])` convention: a breakpoint value
 # itself belongs to the segment it opens.
 function _piecewise_segment(breaks::AbstractVector, x::Real)
-    return searchsortedlast(breaks, x) + 1
+    # The default order compares the bits of the numbers, which Enzyme cannot
+    # follow for every constant `x`.
+    return searchsortedlast(breaks, x; lt = <) + 1
 end
 
 # A loop, because Enzyme rejects a closure over breaks that are held beside
@@ -1252,12 +1286,14 @@ function _piecewise_cumhazard(dist, breaks, multipliers, x::Real)
         typeof(xf), typeof(m), eltype(multipliers),
         eltype(breaks), _survival_type(dist, m)
     )
-    xf <= m && return zero(T)
+    _before_start(dist, xf, m) && return zero(T)
     i = _piecewise_segment(breaks, xf)
     H = zero(T)
     lower = m
     @inbounds for j in 1:(i - 1)
         upper = breaks[j]
+        # A mass at `m` belongs to the segment that `m` is in.
+        upper <= m && continue
         H += _segment_cumhazard(dist, multipliers[j], lower, upper, T, m)
         lower = upper
     end
@@ -1287,6 +1323,7 @@ function _segment_cumhazard(
         dist, multiplier, lower, upper, ::Type{T}, m
     ) where {T}
     iszero(multiplier) && return zero(T)
+    _none_left(dist, upper) && return T(Inf)
     lower_logS = lower <= m ? zero(T) : logccdf_ad_safe(dist, lower)
     diff = lower_logS - logccdf_ad_safe(dist, upper)
     return isnan(diff) ? zero(T) : multiplier * diff
@@ -1319,6 +1356,7 @@ function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
     segments = _piecewise_segments(breaks, xs)
     before = zeros(T, maximum(segments; init = 1))
     for i in 2:length(before)
+        breaks[i - 1] <= m && continue
         before[i] = before[i - 1] + _segment_cumhazard(
             dist, multipliers[i - 1], _segment_start(breaks, i - 1, m),
             breaks[i - 1], T, m
@@ -1327,7 +1365,7 @@ function logccdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
     out = zeros(T, length(xs))
     for (k, i) in enumerate(segments)
         x = float(xs[k])
-        x <= m && continue
+        _before_start(dist, x, m) && continue
         H = before[i] + _segment_cumhazard(
             dist, multipliers[i], _segment_start(breaks, i, m), x, T, m
         )
@@ -1355,6 +1393,8 @@ function logpdf(d::_PiecewiseModified, xs::AbstractVector{<:Real})
 end
 function _piecewise_logpdf(d, x, logS)
     insupport(d, x) && isfinite(x) || return oftype(logS, -Inf)
+    _is_point_mass(d.dist, x) &&
+        return _logsub(logccdf(d, _just_before(d, primal(x))), logS)
     effect = d.effect
     θ = effect.multipliers[_piecewise_segment(effect.breaks, x)]
     # A zero multiplier switches this segment's hazard (and so its density)

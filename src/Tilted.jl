@@ -191,7 +191,8 @@ tilted density.
 See also: [`quantile`](@ref)
 "
 function cdf(d::Tilted, x::Real)
-    x <= minimum(d) && return zero(float(x) * d.rate * exp(d.logmgf))
+    _before_start(d.dist, x, minimum(d)) &&
+        return zero(float(x) * d.rate * exp(d.logmgf))
     x >= maximum(d) && return one(float(x) * d.rate * exp(d.logmgf))
     return _numeric_tilt_cdf(d, x)
 end
@@ -213,7 +214,8 @@ relative precision.
 See also: [`cdf`](@ref)
 "
 function ccdf(d::Tilted, x::Real)
-    x <= minimum(d) && return one(float(x) * d.rate * exp(d.logmgf))
+    _before_start(d.dist, x, minimum(d)) &&
+        return one(float(x) * d.rate * exp(d.logmgf))
     x >= maximum(d) && return zero(float(x) * d.rate * exp(d.logmgf))
     return _numeric_tilt_ccdf(d, x)
 end

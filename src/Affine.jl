@@ -71,14 +71,20 @@ function affine(dist; scale::Real = 1, shift::Real = 0)
 end
 
 # Map an observed `y` back to the inner variate `x = (y - shift) / scale`. For
-# an inner law on a grid, a point that rounding put next to a grid point is that
-# point.
+# an inner law on a grid or with a point mass, a point that rounding put next to
+# one of those points is that point.
 function _affine_inv(d::Affine, y::Real)
     x = (y - d.shift) / d.scale
-    _is_lattice(d.dist) || return x
+    places = _point_places(d.dist)
+    lattice = _is_lattice(d.dist)
+    lattice || !isempty(places) || return x
     size_y = abs(primal(y)) + abs(primal(d.shift))
     slack = 4 * eps(float(size_y)) / primal(d.scale)
-    return _snap(d.dist, x, slack)
+    lattice && return _snap(d.dist, x, slack)
+    for at in places
+        abs(primal(x) - primal(at)) <= slack && return oftype(x, at)
+    end
+    return x
 end
 
 # Parameter extraction: inner params followed by the affine pair.
@@ -131,6 +137,7 @@ end
 # interval-censored law reads a value inside a bin as that bin, so the lattice
 # is checked here rather than left to the inner law.
 function _affine_logpdf(d::Affine, x, lp)
+    _is_point_mass(d.dist, x) && return lp
     _is_lattice(d.dist) || return lp - log(d.scale)
     return _on_support_points(d.dist, x) ? lp : oftype(lp, -Inf)
 end

@@ -71,6 +71,7 @@ _bracket_root(d, p::Real, tail::Symbol) = cdf_bracket_quantile(d, p; tail)
 # the bracketed root is returned unchanged.
 function _bracketed_quantile(d, p::Real)
     q = _bracket_root(d, p, :lower)
+    _is_point_mass(d, q) && return _live_point(d, q)
     residual(x) = cdf(d, x) - p
     return _newton_step(residual, q, residual(q), pdf(d, q))
 end
@@ -79,6 +80,7 @@ end
 # negative hazard, `-exp(logpdf - logccdf)`.
 function _bracketed_invlogccdf(d, lp::Real)
     x = _bracket_root(d, lp, :logccdf)
+    _is_point_mass(d, x) && return _live_point(d, x)
     residual(x) = logccdf(d, x) - lp
     slope = -exp(logpdf(d, x) - logccdf(d, x))
     return _newton_step(residual, x, residual(x), slope)
