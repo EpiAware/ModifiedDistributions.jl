@@ -73,7 +73,8 @@ end
 # active parameters at a singular boundary `m_p = 0`.
 function _cumhazard(d::Modified, x::Real)
     m_raw = float(minimum(get_dist(d)))
-    xf_raw = max(float(x), m_raw)
+    # No hazard accrues past the end of the support.
+    xf_raw = clamp(float(x), m_raw, float(maximum(get_dist(d))))
     m_p = primal(m_raw)
     xf_p = primal(xf_raw)
     if xf_p <= m_p
