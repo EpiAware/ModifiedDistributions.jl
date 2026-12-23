@@ -286,3 +286,40 @@ end
     @test spy.nscalar[] == 0
     @test spy.nvector[] == 6
 end
+
+@testitem "a rescaled count law keeps its draws on its grid" begin
+    using Distributions, Random
+
+    # Hours to days, and two steps in a row: dividing by the scale again does
+    # not give back a whole number.
+    laws = (
+        affine(Poisson(3.0); scale = 1 / 24, shift = 0.5),
+        affine(Poisson(200.0); scale = 1 / 24),
+        affine(affine(Poisson(3.0); scale = 0.1, shift = 0.7); scale = 1 / 7),
+        affine(Skellam(2.0, 3.0); scale = 0.1),
+        affine(
+            DiscreteNonParametric([0.1, 0.2, 0.7], [0.2, 0.3, 0.5]); scale = 0.3
+        ),
+    )
+    for d in laws
+        y = rand(Xoshiro(1), d, 1000)
+        @test all(isfinite, logpdf.(d, y))
+        @test all(isfinite, logpdf(d, y))
+        @test all(insupport.(d, y))
+    end
+
+    # The cdf does not lose a step.
+    d = affine(Poisson(3.0); scale = 0.1)
+    for k in 0:10
+        @test cdf(d, 0.1 * k) == cdf(Poisson(3.0), k)
+        @test ccdf(d, k / 10) == ccdf(Poisson(3.0), k)
+        @test logpdf(d, 0.1 * k) == logpdf(Poisson(3.0), k)
+    end
+    modified = modify(d, zeros(12); link = ModifiedDistributions.LogitLink)
+    @test pdf(modified, 0.1 * 3) ≈ pdf(Poisson(3.0), 3)
+
+    # A point that is truly off the grid has no mass.
+    @test logpdf(d, 0.15) == -Inf
+    @test logpdf(d, 0.3 * (1 + 1.0e-12)) == -Inf
+    @test !insupport(d, 0.15)
+end

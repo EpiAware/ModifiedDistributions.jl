@@ -1535,6 +1535,7 @@ _is_lattice(d::_OccurrenceWrapper) = _is_lattice(get_dist(d))
 # `Distributions.support` for a finite listing, `nothing` otherwise (an
 # unbounded law has no finite listing and a duck-typed one may not define it).
 function _listed_support(dist)
+    isfinite(minimum(dist)) && isfinite(maximum(dist)) || return nothing
     s = try
         Distributions.support(dist)
     catch
@@ -1557,13 +1558,27 @@ _lattice_step(dist) = 1
 _lattice_step(d::Union{Weighted, Transformed}) = _lattice_step(get_dist(d))
 _lattice_step(d::Affine) = d.scale * _lattice_step(get_dist(d))
 
-# Whether `x` is one of the law's support points: a member of its listed
-# support, or a whole number of lattice steps from its minimum.
-function _on_support_points(dist, x::Real)
+# The law's support point nearest to `x`: a member of its listed support, or a
+# whole number of lattice steps from its minimum.
+function _nearest_point(dist, x::Real)
     s = _listed_support(dist)
-    s === nothing || return any(==(x), s)
-    m = minimum(dist)
-    return isinteger((isfinite(m) ? x - m : x) / _lattice_step(dist))
+    s === nothing || return float(argmin(point -> abs(point - x), s))
+    m, step = minimum(dist), _lattice_step(dist)
+    origin = isfinite(m) ? m : zero(m)
+    return float(max(origin + round((x - origin) / step) * step, m))
+end
+
+# `x`, or the support point that is within `slack` of it.
+function _snap(dist, x::Real, slack)
+    x_p = primal(x)
+    isfinite(x_p) || return x
+    point = primal(_nearest_point(dist, x_p))
+    return abs(point - x_p) <= slack + 4 * eps(float(x_p)) ? oftype(x, point) :
+        x
+end
+
+function _on_support_points(dist, x::Real)
+    return isfinite(x) && x == _nearest_point(dist, x)
 end
 
 # The grid, one support point per effect entry, and its first point.
@@ -1586,7 +1601,8 @@ end
 function _discrete_bin(d::_DiscreteModified, x::Real)
     grid, _ = _discrete_grid(d)
     n = length(grid)
-    b = searchsortedlast(grid, x)
+    # A point that rounding put just below a grid point is in its bin.
+    b = searchsortedlast(grid, x + 4 * eps(float(primal(x))))
     b == 0 && return 0
     width = n >= 2 ? grid[n] - grid[n - 1] : float(_lattice_step(d.dist))
     return (b == n && x >= grid[n] + width) ? 0 : b
