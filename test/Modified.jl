@@ -1491,6 +1491,36 @@ end
     end
 end
 
+@testitem "a matrix of hazard effects has a PMF for each reference date" begin
+    using ModifiedDistributions: apply_hazard_effects
+    using ForwardDiff
+
+    # The first PMF has bins with no mass, the last has nothing left at the end.
+    effects = [0.8 0.0 -1.5; 0.4 0.0 2.0; 0.0 0.0 0.3; -0.2 0.0 5.0]
+    for pmf in (
+            [0.0, 0.5, 0.0, 0.5], [0.2, 0.3, 0.3, 0.2], [0.5, 0.5, 0.0, 0.0],
+        )
+        together = apply_hazard_effects(pmf, effects)
+        @test together ≈ stack(
+            e -> apply_hazard_effects(pmf, e), eachcol(effects)
+        )
+        @test vec(sum(together; dims = 1)) ≈ ones(3)
+    end
+    # The baseline and the effects share one calculation.
+    weights = [sin(i * j) for i in 1:4, j in 1:3]
+    joint(x) = sum(
+        weights .* apply_hazard_effects(x[1:4], reshape(x[5:16], 4, 3))
+    )
+    apart(x) = sum(
+        sum(weights[:, j] .* apply_hazard_effects(x[1:4], x[(4j + 1):(4j + 4)]))
+            for j in 1:3
+    )
+    x = [0.2; 0.3; 0.3; 0.2; vec(effects)]
+    @test ForwardDiff.gradient(joint, x) ≈ ForwardDiff.gradient(apart, x)
+    @test_throws DimensionMismatch apply_hazard_effects(ones(3) / 3, effects)
+    @test size(apply_hazard_effects(ones(4) / 4, zeros(4, 0))) == (4, 0)
+end
+
 @testitem "breaks past the end of the support leave the gradient alone" begin
     using Distributions, ForwardDiff
 

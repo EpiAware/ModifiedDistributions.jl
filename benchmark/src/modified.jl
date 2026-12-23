@@ -7,6 +7,7 @@
 SUITE["Modified"] = BenchmarkGroup()
 SUITE["Modified"]["LogLink"] = BenchmarkGroup()
 SUITE["Modified"]["IdentityLink"] = BenchmarkGroup()
+SUITE["Modified"]["Hazard effects"] = BenchmarkGroup()
 
 let
     d = modify(BASE, -log(2.0); link = log)
@@ -84,4 +85,13 @@ let
     weighted, records = weight(d), (values = days, weights = fill(2.0, 110))
     SUITE["Modified"]["Piecewise"]["weighted loglikelihood"] =
         @benchmarkable loglikelihood($weighted, $records)
+end
+
+let
+    pmf = fill(1 / 15, 15)
+    effects = [0.1 * sin(d + t) for d in 1:15, t in 1:60]
+    SUITE["Modified"]["Hazard effects"]["matrix"] =
+        @benchmarkable ModifiedDistributions.apply_hazard_effects(
+        $pmf, $effects
+    )
 end
