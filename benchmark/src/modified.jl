@@ -82,6 +82,9 @@ let
         $d, $days
     )
     SUITE["Modified"]["Piecewise"]["cdf batch"] = @benchmarkable cdf($d, $days)
+    weighted, records = weight(d), (values = days, weights = fill(2.0, 110))
+    SUITE["Modified"]["Piecewise"]["weighted loglikelihood"] =
+        @benchmarkable loglikelihood($weighted, $records)
 end
 
 let

@@ -16,7 +16,7 @@ import Distributions
 using Distributions: Beta, Binomial, DiscreteNonParametric, Exponential,
     Gamma, LogNormal, MixtureModel, NegativeBinomial, Normal, Uniform, Weibull,
     ccdf, cdf, censored, invlogccdf, logccdf, logcdf, loglikelihood, logpdf,
-    mean, pdf, quantile, var
+    mean, pdf, quantile, truncated, var
 # Loading ComposedDistributions activates the package's
 # ModifiedDistributionsComposedDistributionsExt extension, whose collapse of a
 # `Sequential` chain to its observed convolved total is exercised below.
@@ -1136,6 +1136,37 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         end,
         [1.5, 2.0, 0.2, -0.4, 0.3],
         (Constant([sin(i * j) for i in 1:6, j in 1:4]),)
+    )
+
+    # Many weighted days under a hazard that changes every day.
+    _push!(
+        "Piecewise daily weighted loglikelihood",
+        (θ, days, counts) -> loglikelihood(
+            weight(
+                modify(
+                    Exponential(1.0), piecewise_effect(;
+                        breaks = collect(1.0:9.0),
+                        multipliers = θ[1] * (1 - θ[2]) .* counts
+                    )
+                )
+            ), (values = days, weights = counts)
+        ),
+        [0.2, 0.3], (Constant(collect(0.5:9.5)), Constant(collect(1.0:10.0)))
+    )
+
+    # Breaks past the end of a bounded base, where the survival is zero.
+    _push!(
+        "Piecewise far breaks truncated Normal logpdf",
+        (θ, x_eval) -> logpdf(
+            modify(
+                truncated(Normal(θ[1], θ[2]); lower = 0.0, upper = 8.0),
+                piecewise_effect(;
+                    breaks = [0.4, 9.0, 1.0e4],
+                    multipliers = [θ[3], 1.4, 1.4, 1.4]
+                )
+            ), x_eval
+        ),
+        [2.0, 1.0, 0.7], (Constant(0.6),)
     )
 
     # A function effect on a law with no lower end.
