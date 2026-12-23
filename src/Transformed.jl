@@ -232,14 +232,15 @@ for f in (
     @eval Distributions.$f(d::Transformed) = Distributions.$f(d.dist)
 end
 
-for f in (:pdf, :logpdf, :quantile)
+for f in (:pdf, :logpdf)
     @eval function Distributions.$f(d::Transformed, x::Real)
         return Distributions.$f(d.dist, x)
     end
 end
 Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
-# The cdf family goes through the AD-safe hooks so a wrapped Gamma (or any base
-# with AD-safe methods) differentiates under every AD backend.
+# The cdf family and the quantile go through the AD-safe hooks so a wrapped
+# Gamma (or any base with AD-safe methods) differentiates on every backend.
+Distributions.quantile(d::Transformed, p::Real) = quantile_ad_safe(d.dist, p)
 for f in (:cdf, :logcdf, :ccdf, :logccdf)
     hook = Symbol(f, :_ad_safe)
     @eval Distributions.$f(d::Transformed, x::Real) = $hook(d.dist, x)
@@ -274,7 +275,7 @@ function Distributions.quantile(d::_Thinned, q::Real)
     zero(q) <= q <= one(q) ||
         throw(DomainError(q, "quantile requires q in [0, 1]"))
     q <= p || throw(_thin_mass_error(q, p))
-    return quantile(d.dist, p > zero(p) ? q / p : zero(q))
+    return quantile_ad_safe(d.dist, p > zero(p) ? q / p : zero(q))
 end
 
 # Invert the log-survival `log(1 - p F)`: the survival never falls below

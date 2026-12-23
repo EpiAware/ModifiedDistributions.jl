@@ -48,7 +48,7 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 # Base functions we extend that are re-exported by Distributions.
 import Base: minimum, maximum
 # Types and constructors we use without extension.
-using Distributions: Distributions, Distribution, Gamma, Exponential,
+using Distributions: Distributions, Distribution, Beta, Gamma, Exponential,
     LogNormal, Normal, VariateForm, Univariate, Multivariate, Continuous,
     Discrete, ValueSupport, Product, product_distribution, Categorical
 import EpiAwareADTools: primal, primal_distribution
@@ -58,8 +58,8 @@ import EpiAwareADTools: primal, primal_distribution
 # imported from ConvolvedDistributions.
 import ConvolvedDistributions: get_dist, has_weight, occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile
-using EpiAwareADTools: cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
-    logccdf_ad_safe, safe_partype
+using EpiAwareADTools: nondifferentiable, quantile_ad_safe, cdf_ad_safe,
+    logcdf_ad_safe, ccdf_ad_safe, logccdf_ad_safe, safe_partype
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).

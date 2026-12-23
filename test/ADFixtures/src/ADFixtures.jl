@@ -988,6 +988,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [5.0], (Constant(2.0),)
     )
+    # A `Gamma` inverts through a special function with no derivative.
+    for (label, wrap) in (
+            ("affine", (g, e) -> affine(g; scale = e)),
+            ("Modified log-link", (g, e) -> modify(g, e)),
+        )
+        _push!(
+            "$(label) Gamma quantile",
+            (θ, p) -> quantile(wrap(Gamma(θ[1], θ[2]), θ[3]), p),
+            [2.0, 1.0, 0.7], (Constant(0.5),)
+        )
+    end
     _push!(
         "Modified piecewise_effect LogNormal quantile",
         (θ, p) -> quantile(

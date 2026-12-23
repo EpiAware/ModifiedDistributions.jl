@@ -485,7 +485,7 @@ Compute the quantile function (delegates to underlying distribution).
 See also: [`cdf`](@ref)
 "
 function quantile(d::Weighted, p::Real)
-    return quantile(get_dist(d), p)
+    return quantile_ad_safe(get_dist(d), p)
 end
 
 @doc "
