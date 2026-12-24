@@ -9,7 +9,8 @@ module ModifiedDistributionsEnzymeExt
 using Enzyme: EnzymeRules
 using ModifiedDistributions: _integral_plan, _bracket_root, _log_peak,
     _clamp_points, _hazard_crossings, _low_end, _open_ends, _batch_plan,
-    _batch_knots
+    _batch_knots, _hazard_falls, _density_falls,
+    _end_densities
 
 EnzymeRules.inactive(::typeof(_integral_plan), args...) = nothing
 EnzymeRules.inactive(::typeof(_bracket_root), args...) = nothing
@@ -20,5 +21,8 @@ EnzymeRules.inactive(::typeof(_low_end), args...) = nothing
 EnzymeRules.inactive(::typeof(_open_ends), args...) = nothing
 EnzymeRules.inactive(::typeof(_batch_plan), args...) = nothing
 EnzymeRules.inactive(::typeof(_batch_knots), args...) = nothing
+EnzymeRules.inactive(::typeof(_hazard_falls), args...) = nothing
+EnzymeRules.inactive(::typeof(_density_falls), args...) = nothing
+EnzymeRules.inactive(::typeof(_end_densities), args...) = nothing
 
 end # module

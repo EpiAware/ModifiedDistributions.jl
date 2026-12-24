@@ -7,21 +7,19 @@ density_breaks(d::Affine) =
     map(x -> d.scale * x + d.shift, density_breaks(d.dist))
 
 # The density jumps where a step changes value. The breaks are live, because
-# moving a jump moves the integral across it.
-function _with_steps(d, breaks, values)
+# moving a jump moves the integral across it. A step between two equal values is
+# listed too, as its size can have a derivative.
+function _with_steps(d, breaks)
     lo, hi = primal(minimum(d.dist)), primal(maximum(d.dist))
     inner = density_breaks(d.dist)
     places = collect(promote_type(eltype(breaks), eltype(inner)), inner)
     for i in eachindex(breaks)
-        lo < primal(breaks[i]) < hi || continue
-        values[i] == values[i + 1] || push!(places, breaks[i])
+        lo < primal(breaks[i]) < hi && push!(places, breaks[i])
     end
     return places
 end
-density_breaks(d::_PiecewiseModified) =
-    _with_steps(d, d.effect.breaks, d.effect.multipliers)
-density_breaks(d::_PiecewiseThinned) =
-    _with_steps(d, d.prob.breaks, d.prob.probabilities)
+density_breaks(d::_PiecewiseModified) = _with_steps(d, d.effect.breaks)
+density_breaks(d::_PiecewiseThinned) = _with_steps(d, d.prob.breaks)
 
 # There is a corner where an effect takes the hazard down to zero. The density
 # is continuous there, so plain values do.

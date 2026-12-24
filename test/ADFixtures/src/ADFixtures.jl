@@ -1461,6 +1461,34 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [2.0, 0.05, 0.4], ()
     )
+    # The steps and their breaks are fitted, from equal steps and from others.
+    fitted_steps(θ) = modify(
+        Gamma(2.0, 1.0), piecewise_effect(;
+            breaks = [θ[1], θ[2]], multipliers = [θ[3], θ[4], θ[5]]
+        ); link = log
+    )
+    for (kind, θ) in (
+            ("equal", [1.0, 2.0, 1.0, 1.0, 1.0]),
+            ("fitted", [1.0, 2.0, 0.5, 0.8, 0.3]),
+        )
+        _push!(
+            "Piecewise Gamma $kind steps mean",
+            θ -> mean(fitted_steps(θ)), θ, ()
+        )
+        _push!(
+            "Tilt of a piecewise Gamma $kind steps cdf",
+            (θ, x) -> cdf(tilt(fitted_steps(θ), -0.2), x), θ, (Constant(1.7),)
+        )
+        _push!(
+            "Function hazard over a piecewise Gamma $kind steps logccdf",
+            (θ, xs) -> sum(
+                logccdf(
+                    modify(fitted_steps(θ), t -> 0.1 * t; link = identity), xs
+                )
+            ),
+            θ, (Constant([0.5, 1.5, 2.7]),)
+        )
+    end
     # A fitted value at its bound still has a derivative.
     zero_steps(θ) = piecewise_effect(;
         breaks = [1.0, 2.0], multipliers = [θ[1], θ[2], θ[3]]

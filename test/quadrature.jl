@@ -539,3 +539,63 @@ end
     # No density at the end stays none.
     @test logpdf(modify(Beta(2.0, 2.0), -0.2; link = identity), 1.0) == -Inf
 end
+
+@testitem "integrals over a stepped law follow the steps and their breaks" begin
+    using Distributions, ForwardDiff
+    using ModifiedDistributions: LogLink
+
+    stepped(base, x) = modify(
+        base, piecewise_effect(; breaks = x[1:2], multipliers = x[3:5]);
+        link = LogLink
+    )
+    # Over an `Exponential(1)` the multipliers are the hazard, so the survival
+    # and its integrals are sums of exponentials.
+    function exact(x)
+        starts, rates, H = [0; x[1:2]], x[3:5], 0
+        first_moment, second_moment = 0, 0
+        for i in 1:3
+            a, r = starts[i], rates[i]
+            tail(t) = exp(-r * (t - a)) .* (1 / r, 2 * (t / r + 1 / r^2))
+            part = tail(a) .- (i == 3 ? (0, 0) : tail(starts[i + 1]))
+            first_moment += exp(-H) * part[1]
+            second_moment += exp(-H) * part[2]
+            i == 3 || (H += r * (starts[i + 1] - a))
+        end
+        return [first_moment, second_moment - first_moment^2]
+    end
+    moments(x) = [f(stepped(Exponential(1.0), x)) for f in (mean, var)]
+    all_multipliers = (
+        [1.0, 1.0, 1.0], [0.5, 0.5, 0.5], [0.5, 0.5 + 1.0e-7, 0.5],
+        [0.5, 0.8, 0.3],
+    )
+    for multipliers in all_multipliers
+        x = [1.0; 2.0; multipliers]
+        @test moments(x) ≈ exact(x) rtol = 1.0e-10
+        @test ForwardDiff.jacobian(moments, x) ≈
+            ForwardDiff.jacobian(exact, x) atol = 1.0e-6
+    end
+
+    # The same law inside other integrals.
+    shared(x) = mean(
+        thin(stepped(Gamma(2.0, 1.0), x), x[1:2], [0.3, 0.5, 0.9])
+    )
+    over = Any[
+        d -> mean(tilt(d, -0.2)), d -> cdf(tilt(d, -0.2), 1.7),
+        d -> mean(tilt(truncated(d; upper = 4.0), 0.1)),
+        d -> occurrence_probability(thin(d, t -> exp(-t))),
+        d -> mean(modify(d, -0.01; link = identity)),
+        d -> logccdf(modify(d, t -> 0.1 * t; link = identity), 2.7),
+        d -> sum(
+            logccdf(modify(d, t -> 0.1 * t; link = identity), [0.5, 1.5, 2.7])
+        ),
+    ]
+    scores = [[x -> f(stepped(Gamma(2.0, 1.0), x)) for f in over]; shared]
+    for multipliers in all_multipliers, f in scores
+        x = [1.0; 2.0; multipliers]
+        steps = map(eachindex(x)) do i
+            e = [j == i ? 1.0e-4 : 0.0 for j in eachindex(x)]
+            (f(x + e) - f(x - e)) / 2.0e-4
+        end
+        @test ForwardDiff.gradient(f, x) ≈ steps atol = 1.0e-5
+    end
+end
