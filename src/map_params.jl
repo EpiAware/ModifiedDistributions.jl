@@ -90,8 +90,12 @@ _map_own(::typeof(_open), f::Function) = _open(f)
 # With fixed breaks and a fixed support a point stays on its segment, so there
 # is no choice to make again. The call is then recorded as it is, which is
 # shorter than a step that goes through every break.
-_by_segment(f::F, d, args...) where {F} = _by_segment(f, d, _steps(d), args)
-function _by_segment(f::F, d, breaks, args::Tuple) where {F}
+# `args` stay separate: as one tuple they grow when `f` comes back here through
+# `cdf`, and Julia then gives up on the type.
+_by_segment(f::F, d, args...) where {F} = _by_steps(f, d, _steps(d), args...)
+function _by_steps(
+        f::F, d, breaks, args::Vararg{Any, N}
+    ) where {F, N}
     _is_settled(d.dist, breaks) && all(_is_fixed, args) && return f(d, args...)
     return _replayed(f, d, args...)
 end
@@ -108,5 +112,5 @@ _is_fixed(::Union{AbstractFloat, Integer, Tuple{}}) = true
 _is_fixed(::AbstractArray{<:Union{AbstractFloat, Integer}}) = true
 
 # A density checks the support alone when nothing in it has steps.
-_by_support(f::F, d, x) where {F} = _by_segment(f, d, (), (x,))
+_by_support(f::F, d, x) where {F} = _by_steps(f, d, (), x)
 _by_support(f::F, d::_PiecewiseThinned, x) where {F} = _by_segment(f, d, x)

@@ -82,6 +82,11 @@ let
         $d, $days
     )
     SUITE["Modified"]["Piecewise"]["cdf batch"] = @benchmarkable cdf($d, $days)
+    # The mass left after each day, as the score of a delay to a whole day asks.
+    left(d, days) = sum(x -> occurrence_probability(d) - cdf(d, x), days)
+    SUITE["Modified"]["Piecewise"]["mass left"] = @benchmarkable $left(
+        $d, $days
+    )
     weighted, records = weight(d), (values = days, weights = fill(2.0, 110))
     SUITE["Modified"]["Piecewise"]["weighted loglikelihood"] =
         @benchmarkable loglikelihood($weighted, $records)

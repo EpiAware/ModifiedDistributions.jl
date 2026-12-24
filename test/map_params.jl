@@ -119,3 +119,53 @@ end
         @test _open(f) === f
     end
 end
+
+# Each order needs a process of its own: a type that was worked out once stays
+# known for the rest of the session, and can hide a fault. The laws have
+# different bases, so none is helped by another.
+@testitem "types do not depend on what a session calls first" begin
+    script = raw"""
+    using ModifiedDistributions, Distributions
+    using ModifiedDistributions: LogLink
+    function stepped(d, last)
+        multipliers = [0.5, 0.8, last]
+        effect = piecewise_effect(; breaks = [1.0, 2.0], multipliers)
+        return modify(d, effect; link = LogLink)
+    end
+    function callable(d)
+        return modify(d, t -> -0.1 * exp(-t); link = identity)
+    end
+    laws = Any[
+        stepped(Exponential(1.0), 0.3), stepped(Gamma(2.0, 1.0), 0.0),
+        stepped(thin(Weibull(2.0, 1.0), 0.4), 0.3),
+        stepped(stepped(LogNormal(0.2, 0.5), 0.3), 0.3),
+        modify(stepped(Uniform(0.0, 3.0), 0.3), 0.3),
+        modify(stepped(Rayleigh(1.0), 0.3), -0.1; link = identity),
+        callable(InverseGaussian(1.0, 2.0)), callable(stepped(Chi(2.0), 0.3)),
+        thin(Frechet(3.0, 1.0), [1.0, 2.0], [0.2, 0.5, 0.4]),
+        affine(stepped(Erlang(2, 1.0), 0.3); scale = 2.0),
+        conditioned_on(stepped(Kumaraswamy(2.0, 1.0), 0.3), <(0.5); prob = 0.3),
+        tilt(Chisq(3.0), -0.2),
+    ]
+    calls = Any[
+        (occurrence_probability,), (is_defective,), (cdf, Float64),
+        (ccdf, Float64), (logccdf, Float64), (logpdf, Float64),
+        (quantile, Float64), (mean,), (var,), (logpdf, Vector{Float64}),
+    ]
+    first_call = parse(Int, only(ARGS))
+    for law in laws, (f, args...) in [calls[[first_call]]; calls]
+        types = Base.return_types(f, (typeof(law), args...))
+        # `Union{}` is a call that always throws, such as a conditioned cdf.
+        known(T) = T === Union{} || isconcretetype(T)
+        all(known, types) || println(f, " ", args, " ", law)
+    end
+    """
+    julia = `$(Base.julia_cmd()) --startup-file=no`
+    project = Base.active_project()
+    for first_call in 1:10
+        found = read(
+            `$julia --project=$project -e $script $first_call`, String
+        )
+        @test isempty(found)
+    end
+end
