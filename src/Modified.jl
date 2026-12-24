@@ -2008,16 +2008,20 @@ end
 _share(shared::_SharedKnots, i) = shared.knots
 _share(cumhaz::AbstractVector, i) = cumhaz[i]
 
-function _shared_work(d::_IdentityModified, xs)
-    m = float(minimum(d.dist))
-    d.effect < zero(d.effect) || return _SharedKnots(typeof(primal(m))[])
-    top = primal(m)
+_shared_work(d::_IdentityModified, xs) = _SharedKnots(_batch_knots(d, xs))
+_shared_work(d::_NumericModified, xs) = _cumhazards(d, xs)
+
+# The clamp knots up to the furthest point, on primal values. One function, so
+# that Enzyme sees a constant vector whether or not there are any.
+function _batch_knots(d::_IdentityModified, xs)
+    m = primal(float(minimum(d.dist)))
+    d.effect < zero(d.effect) || return typeof(m)[]
+    top = m
     for x in xs
         primal(x) < Inf && (top = max(top, primal(x)))
     end
-    return _SharedKnots(_identity_knots(d, top))
+    return _identity_knots(d, top)
 end
-_shared_work(d::_NumericModified, xs) = _cumhazards(d, xs)
 
 # ============================================================================
 # Sub-stochastic laws: occurrence_probability and is_defective

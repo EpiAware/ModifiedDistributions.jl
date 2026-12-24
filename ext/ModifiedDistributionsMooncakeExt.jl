@@ -9,7 +9,7 @@ module ModifiedDistributionsMooncakeExt
 using Mooncake: Mooncake
 using ModifiedDistributions: _integral_plan, _bracket_root, _log_peak,
     _clamp_points, _hazard_crossings, _low_end, _open_ends, _batch_plan,
-    _identity_knots
+    _batch_knots
 
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_integral_plan), Vararg}
@@ -36,7 +36,7 @@ Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_batch_plan), Vararg}
 )
 Mooncake.@zero_derivative(
-    Mooncake.DefaultCtx, Tuple{typeof(_identity_knots), Vararg}
+    Mooncake.DefaultCtx, Tuple{typeof(_batch_knots), Vararg}
 )
 
 end # module
