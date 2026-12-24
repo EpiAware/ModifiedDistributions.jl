@@ -130,35 +130,11 @@ end
     end
 end
 
-@testitem "a batched log density of the base is used once" begin
-    using Distributions
-
-    # A spy base distribution counting scalar vs batched logpdf calls. When
-    # the base declares a specialised batched logpdf, a vector observation
-    # must reach it as one batched call, never as a per-point fan-out.
-    struct SpyDist <: ContinuousUnivariateDistribution
-        dist::Normal{Float64}
-        nscalar::Base.RefValue{Int}
-        nvector::Base.RefValue{Int}
-    end
-    SpyDist() = SpyDist(Normal(2.0, 1.0), Ref(0), Ref(0))
-    function Distributions.logpdf(d::SpyDist, x::Real)
-        d.nscalar[] += 1
-        return logpdf(d.dist, x)
-    end
-    function Distributions.logpdf(d::SpyDist, x::AbstractVector{<:Real})
-        d.nvector[] += 1
-        return map(Base.Fix1(logpdf, d.dist), x)
-    end
-    function ModifiedDistributions._has_batched_method(
-            ::typeof(Distributions.logpdf), ::SpyDist
-        )
-        return true
-    end
-
-    spy = SpyDist()
-    wd = weight(spy, 2.0)
-    logpdf(wd, [1.9, 2.1, 2.3])
+@testitem "a batched log density of the base is used once" setup = [
+    SpyDistFixture,
+] begin
+    spy = SpyDist(Normal(2.0, 1.0))
+    logpdf(weight(spy, 2.0), [1.9, 2.1, 2.3])
     @test spy.nscalar[] == 0
     @test spy.nvector[] == 1
 end
