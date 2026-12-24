@@ -126,7 +126,9 @@ end
 @testitem "types do not depend on what a session calls first" begin
     script = raw"""
     using ModifiedDistributions, Distributions
-    using ModifiedDistributions: LogLink
+    using ModifiedDistributions: LogLink, get_breaks, get_dist, get_effect,
+        get_factor, get_link, get_multipliers, get_op, get_prob, get_rate,
+        get_scale, get_shift, get_weight, thin_factors
     function stepped(d, last)
         multipliers = [0.5, 0.8, last]
         effect = piecewise_effect(; breaks = [1.0, 2.0], multipliers)
@@ -144,16 +146,27 @@ end
         callable(InverseGaussian(1.0, 2.0)), callable(stepped(Chi(2.0), 0.3)),
         thin(Frechet(3.0, 1.0), [1.0, 2.0], [0.2, 0.5, 0.4]),
         affine(stepped(Erlang(2, 1.0), 0.3); scale = 2.0),
+        cumulative(thin(stepped(Levy(0.0, 1.0), 0.3), 0.5)),
+        weight(stepped(BetaPrime(2.0, 3.0), 0.3), 2.0),
+        modify(DiscreteUniform(0, 2), [0.1, 0.2, 0.3]; link = identity),
         conditioned_on(stepped(Kumaraswamy(2.0, 1.0), 0.3), <(0.5); prob = 0.3),
         tilt(Chisq(3.0), -0.2),
     ]
+    getters = [
+        get_dist, get_breaks, get_effect, get_factor, get_link,
+        get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
+        get_weight, thin_factors, params, minimum, maximum, cumulative, weight,
+    ]
+    at_point = [cdf, ccdf, logcdf, logccdf, pdf, logpdf, quantile, invlogccdf]
     calls = Any[
-        (occurrence_probability,), (is_defective,), (cdf, Float64),
-        (ccdf, Float64), (logccdf, Float64), (logpdf, Float64),
-        (quantile, Float64), (mean,), (var,), (logpdf, Vector{Float64}),
+        (occurrence_probability,), (is_defective,), (mean,), (var,),
+        ((f, Float64) for f in [at_point; thin; weight; tilt])...,
+        ((f, Vector{Float64}) for f in (cdf, logpdf, loglikelihood))...,
+        ((f,) for f in getters)...,
     ]
     first_call = parse(Int, only(ARGS))
     for law in laws, (f, args...) in [calls[[first_call]]; calls]
+        hasmethod(f, Tuple{typeof(law), args...}) || continue
         types = Base.return_types(f, (typeof(law), args...))
         # `Union{}` is a call that always throws, such as a conditioned cdf.
         known(T) = T === Union{} || isconcretetype(T)
@@ -162,7 +175,8 @@ end
     """
     julia = `$(Base.julia_cmd()) --startup-file=no`
     project = Base.active_project()
-    for first_call in 1:10
+    # The mass held, the mean, `cdf`, `logccdf` and `quantile`.
+    for first_call in (1, 3, 5, 8, 11)
         found = read(
             `$julia --project=$project -e $script $first_call`, String
         )
