@@ -291,7 +291,7 @@ end
 @testitem "a tree uses the moments of its modified leaves" setup = [
     ModifiedTrees,
 ] begin
-    using QuadGK
+    using QuadGK, Random
 
     last_step = Gamma(3.0, 1.0)
     # Half the hazard of an Exponential doubles its mean.
@@ -326,6 +326,15 @@ end
         @test parameters(tree) ==
             [:alpha, :theta, :scale, :shift, :alpha, :theta]
     end
+    @test parameters(split) == [
+        :alpha, :theta, :scale, :shift, :alpha, :theta, :recover, :die,
+    ]
+
+    # Draws of the tree have the same moments.
+    rng, tree = Xoshiro(1), Sequential(leaf, last_step)
+    totals = [sum(values(rand(rng, tree))) for _ in 1:100_000]
+    @test mean(totals) ≈ 8 rtol = 0.02
+    @test var(totals) ≈ 11 rtol = 0.03
 end
 
 @testitem "the observed total of a chain keeps its modified steps" setup = [

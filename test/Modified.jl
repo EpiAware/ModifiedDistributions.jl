@@ -81,7 +81,8 @@ end
     for (name, (d, expected, mass)) in laws
         @testset "$name" begin
             lo = minimum(d)
-            xs = lo .+ [0.5, 0.9, 1.5, 1.9]
+            # The last is past every break.
+            xs = filter(x -> insupport(d, x), lo .+ [0.5, 0.9, 1.5, 1.9, 3.5])
             current[] = expected
             for x in xs
                 # The breaks help the integral, not the law.
@@ -232,6 +233,7 @@ end
     ModifiedLaws,
 ] begin
     using Random
+    using ModifiedDistributions: apply_hazard_effects
 
     pmf = [0.1, 0.2, 0.3, 0.25, 0.15]
     base = DiscreteNonParametric(0:4, pmf)
@@ -252,6 +254,10 @@ end
         @test cdf.(d, 0:4) ≈ cumsum(expected)
         @test ccdf.(d, 0:3) ≈ 1 .- cumsum(expected)[1:4]
         @test logccdf(d, 2) ≈ log(ccdf(d, 2))
+        @test cdf.(d, (-1, 5)) == (0, 1)
+        @test pdf.(d, (-1, 5)) == (0, 0)
+        link === logit &&
+            @test apply_hazard_effects(pmf, effect) ≈ expected
         @test occurrence_probability(d) == 1 && !is_defective(d)
         same = DiscreteNonParametric(0:4, expected)
         for lp in (0.0, -0.1, -0.5, -1.5, -5.0, -Inf)
