@@ -809,7 +809,7 @@ function _moment(d, center, power)
         base, _MomentWeight(inner, center, power),
         _finite_minimum(base), float(maximum(base))
     )
-    return _share(total, occurrence_probability(d))
+    return _fraction(total, occurrence_probability(d))
 end
 
 # The detection probability jumps at its breaks, so each segment is integrated
@@ -827,7 +827,7 @@ function _moment(d::_PiecewiseThinned, center, power)
             _weighted_integral(base, w, a, c; from_start)
     end
     total += _move_break_masses(base, f, t -> (t - center)^power, lo, hi)
-    return _share(total, occurrence_probability(d))
+    return _fraction(total, occurrence_probability(d))
 end
 
 @doc "

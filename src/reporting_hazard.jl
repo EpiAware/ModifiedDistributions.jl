@@ -81,7 +81,7 @@ function _plain_delay_hazard(::_NoLaw, pmf::AbstractVector)
     d = n
     @inbounds while d > 0 && !(surv + pmf[d] > small)
         surv += pmf[d]
-        h[d] = _tiny_share(pmf[d], surv)
+        h[d] = _tiny_fraction(pmf[d], surv)
         d -= 1
     end
     @inbounds for d in d:-1:1
@@ -104,17 +104,17 @@ end
 _small(::Type{T}) where {T} = cbrt(floatmin(T))
 
 # For one division. `delay_hazard` works `small` out once for all of its own.
-function _share(part, whole)
+function _fraction(part, whole)
     small = _small(typeof(primal(whole)))
     primal(whole) > small && return part / whole
-    return _tiny_share(promote(part, whole)...)
+    return _tiny_fraction(promote(part, whole)...)
 end
 
 # `part / whole` for a tiny `whole`. Both are first scaled to an ordinary size,
 # by a power of two, so that the value stays the same to the last digit. Next to
 # the smallest number there is, the derivative is too large to hold and is left
 # out. No mass left gives a saturated hazard rather than `0 / 0`.
-@noinline function _tiny_share(part::T, whole::T) where {T}
+@noinline function _tiny_fraction(part::T, whole::T) where {T}
     size = primal(whole)
     size > 0 || return one(T)
     size < 2^20 * floatmin(typeof(size)) &&
