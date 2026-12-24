@@ -50,32 +50,53 @@
     end
 end
 
-@testitem "A compiled tape follows the end of a support past the steps" tags = [
+@testitem "A compiled tape follows a choice inside the wrapped law" tags = [
     :ad, :reversediff_compiled,
 ] begin
     using ForwardDiff: ForwardDiff
     using ModifiedDistributions
-    using ModifiedDistributions.Distributions: Uniform, cdf, logpdf
-    using ReverseDiff: ReverseDiff
+    using ModifiedDistributions.Distributions: LogNormal, MixtureModel, Normal,
+        Uniform, cdf, logccdf, logpdf, truncated
+    using ReverseDiff: ReverseDiff, DiffResults
 
     breaks = [1.0, 3.0]
     effect = piecewise_effect(; breaks, multipliers = [0.5, 1.5, 0.8])
-    laws = (
-        θ -> modify(Uniform(0.0, θ[1]), effect),
-        θ -> thin(Uniform(0.0, θ[1]), breaks, [0.2, 0.5, 0.9]),
-        θ -> thin(Uniform(0.0, θ[1]), t -> 1 / (1 + t)),
-        θ -> tilt(Uniform(0.0, θ[1]), -0.4),
+    wrappers = (
+        d -> modify(d, effect), d -> modify(d, 0.3),
+        d -> modify(d, 0.3; link = identity), d -> tilt(d, -0.4),
+        d -> thin(d, breaks, [0.2, 0.5, 0.9]), d -> thin(d, t -> 1 / (1 + t)),
+        d -> thin(d, 0.4), cumulative, d -> weight(d, 2.0),
+        d -> affine(d; scale = 1.1),
+        d -> conditioned_on(d, t -> t > 0.1; prob = 0.9),
+    )
+    # An end of the support, or the larger part of a mixture.
+    bases = (
+        θ -> Uniform(0.0, θ[1]),
+        θ -> truncated(Normal(1.0, 1.0); lower = 0.0, upper = θ[1]),
+        θ -> MixtureModel(LogNormal.([0.0, θ[1] / 3], 0.5), [0.5, 0.5]),
     )
     points = ([4.0], [2.5], [2.0], [6.0])
-    for law in laws, f in (logpdf, cdf)
-        target(θ) = f(law(θ), 2.2)
+    calls = (
+        (logpdf, 2.3), (logpdf, [0.5, 2.3]), (cdf, 2.3), (logccdf, [0.5, 2.3]),
+    )
+    for wrap in wrappers, base in bases, (f, xs) in calls
+        d = wrap(base(points[1]))
+        # Its density at one point is all it has.
+        d isa ModifiedDistributions.ConditionedOn && (f, xs) !== calls[1] &&
+            continue
+        target(θ) = sum(f(wrap(base(θ)), xs))
         for recorded in points
             tape = ReverseDiff.compile(
                 ReverseDiff.GradientTape(target, recorded)
             )
             for θ in points
-                g = ReverseDiff.gradient!(similar(θ), tape, θ)
-                @test g ≈ ForwardDiff.gradient(target, θ)
+                result = DiffResults.GradientResult(θ)
+                ReverseDiff.gradient!(result, tape, θ)
+                value = target(θ)
+                @test DiffResults.value(result) ≈ value
+                isfinite(value) || continue
+                @test DiffResults.gradient(result) ≈
+                    ForwardDiff.gradient(target, θ) rtol = 1.0e-6
             end
         end
     end

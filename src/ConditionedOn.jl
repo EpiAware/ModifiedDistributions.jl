@@ -141,7 +141,7 @@ _condition_prob(prob::Function, dist) = prob(dist)
 # record or tree from a composed law takes the `NamedTuple` or `Tuple` methods.
 function _conditioned_logpdf(d::ConditionedOn, x)
     p = _condition_prob(d.prob, d.dist)
-    lp = logpdf(d.dist, x) - log(p)
+    lp = _ask(logpdf, d.dist, x) - log(p)
     return d.pred(x) ? lp : oftype(lp, -Inf)
 end
 

@@ -72,14 +72,16 @@ end
 
 # Map an observed `y` back to the inner variate `x = (y - shift) / scale`. For
 # an inner law on a grid or with a point mass, a point that rounding put next to
-# one of those points is that point.
+# one of those points is that point. A step of 8 `eps` below a point is not
+# rounding: `_just_before` and ComposableRecurrences take one to ask for what
+# comes before the point.
 function _affine_inv(d::Affine, y::Real)
     x = (y - d.shift) / d.scale
     places = _point_places(d.dist)
     lattice = _is_lattice(d.dist)
     lattice || !isempty(places) || return x
     size_y = abs(primal(y)) + abs(primal(d.shift))
-    slack = 4 * eps(float(size_y)) / primal(d.scale)
+    slack = 3 * eps(float(size_y)) / primal(d.scale)
     lattice && return _snap(d.dist, x, slack)
     for at in places
         abs(primal(x) - primal(at)) <= slack && return oftype(x, at)
@@ -130,7 +132,7 @@ See also: [`pdf`](@ref), [`cdf`](@ref)
 "
 function logpdf(d::Affine, y::Real)
     x = _affine_inv(d, y)
-    return _affine_logpdf(d, x, logpdf(d.dist, x))
+    return _affine_logpdf(d, x, _ask(logpdf, d.dist, x))
 end
 
 # The log density at the inner point `x`, given the inner log density there. An

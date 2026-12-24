@@ -156,6 +156,20 @@ _has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
 # may share one grid across a batch), and the branch is on the
 # wrapped distribution's type, never on a sampled value, so it is AD-safe.
 function _batched_eval(f, dist, xs::AbstractVector{<:Real})
-    _has_batched_method(f, dist) || return map(Base.Fix1(f, dist), xs)
-    return f(dist, xs)
+    _has_batched_method(f, dist) && return f(dist, xs)
+    return _ask(_each_of(f), dist, xs)
+end
+_each_of(f::F) where {F} = (dist, xs) -> map(Base.Fix1(f, dist), xs)
+
+# `f(dist, x)` for the law a wrapper holds. A law from another package can
+# choose by value, such as whether `x` is in its support, and a compiled
+# ReverseDiff tape would keep the choice. The laws here see to that themselves.
+_ask(f::F, dist, x) where {F} = _replayed(f, dist, x)
+_ask(f::F, dist::AbstractModifiedDistribution, x) where {F} = f(dist, x)
+# A record is for a composed law.
+_ask(f::F, dist, x::Union{NamedTuple, Tuple}) where {F} = f(dist, x)
+function _ask(
+        f::F, dist::AbstractModifiedDistribution, x::Union{NamedTuple, Tuple}
+    ) where {F}
+    return f(dist, x)
 end
