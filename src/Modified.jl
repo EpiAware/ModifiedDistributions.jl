@@ -3,9 +3,21 @@
 # `+ effect` and its gradient finite.
 function _logit(p::Real)
     T = float(typeof(primal(p)))
-    return logit(clamp(p, floatmin(T), prevfloat(one(T))))
+    return _log_odds(clamp(p, floatmin(T), prevfloat(one(T))))
 end
-_logistic(x::Real) = inv(one(x) + exp(-x))
+# `logit` written out, because Enzyme gives the function itself an infinite
+# derivative near zero.
+_log_odds(p::Real) = logit(p)
+@inline _log_odds(p::AbstractFloat) = log(p / (one(p) - p))
+
+# A derivative of a plain number squares what it is divided by, so the `exp` in
+# there is never large.
+_logistic(x::Real) =
+    _off_tape(typeof(x)) ? inv(one(x) + exp(-x)) : logistic(x)
+@inline function _logistic(x::AbstractFloat)
+    small = exp(-abs(x))
+    return (x < 0 ? small : one(small)) / (one(small) + small)
+end
 
 # The unclamped logit, used only where `LogitLink` is applied to a continuous
 # base's hazard (the numeric cumulative-hazard path). There the hazard is a

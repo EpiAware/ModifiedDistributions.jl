@@ -58,6 +58,14 @@ round.(ModifiedDistributions.delay_hazard(pmf); digits = 4)
 - [`apply_hazard_effects`](@ref): add logit-scale per-bin effects.
 "
 function delay_hazard(pmf::AbstractVector)
+    return _replayed(_plain_delay_hazard, _NoLaw(), pmf)
+end
+
+# Stands in for the law of `_replayed` where there are only numbers.
+struct _NoLaw end
+map_params(g::G, ::_NoLaw) where {G} = _NoLaw()
+
+function _plain_delay_hazard(::_NoLaw, pmf::AbstractVector)
     n = length(pmf)
     T = eltype(pmf)
     h = zeros(T, n)
@@ -65,16 +73,58 @@ function delay_hazard(pmf::AbstractVector)
     # one loses the tail to rounding. Mass beyond the grid counts too, unless it
     # is only the rounding of a PMF that sums to one.
     beyond = one(T) - sum(pmf)
-    surv = beyond > n * eps(primal(beyond)) ? beyond : zero(T)
-    @inbounds for d in n:-1:1
+    P = typeof(primal(beyond))
+    surv = beyond > n * eps(P) ? beyond : zero(T)
+    small = _small(P)
+    # What is left only grows from the last day back, so it is tiny on the last
+    # days or not at all.
+    d = n
+    @inbounds while d > 0 && !(surv + pmf[d] > small)
         surv += pmf[d]
-        # No mass left gives a saturated hazard rather than `0 / 0`.
-        h[d] = surv > 0 ? pmf[d] / surv : one(T)
+        h[d] = _tiny_share(pmf[d], surv)
+        d -= 1
+    end
+    @inbounds for d in d:-1:1
+        surv += pmf[d]
+        h[d] = pmf[d] / surv
     end
     # Enforce the maximum-delay constraint h_D = 1: everything not yet reported
     # is reported in the final bin, so the reconstructed PMF sums to one.
     h[n] = one(T)
     return h
+end
+
+# The hazards on the scale of a link, without the last one, which is fixed.
+function _link_scale(law::_NoLaw, pmf::AbstractVector, g::G) where {G}
+    return map(g, view(_plain_delay_hazard(law, pmf), 1:(length(pmf) - 1)))
+end
+
+# A derivative of `part / whole` has powers of `whole` in it, which vanish when
+# it is below this.
+_small(::Type{T}) where {T} = cbrt(floatmin(T))
+
+# For one division. `delay_hazard` works `small` out once for all of its own.
+function _share(part, whole)
+    small = _small(typeof(primal(whole)))
+    primal(whole) > small && return part / whole
+    return _tiny_share(promote(part, whole)...)
+end
+
+# `part / whole` for a tiny `whole`. Both are first scaled to an ordinary size,
+# by a power of two, so that the value stays the same to the last digit. Next to
+# the smallest number there is, the derivative is too large to hold and is left
+# out. No mass left gives a saturated hazard rather than `0 / 0`.
+@noinline function _tiny_share(part::T, whole::T) where {T}
+    size = primal(whole)
+    size > 0 || return one(T)
+    size < 2^20 * floatmin(typeof(size)) &&
+        return convert(T, primal(part) / size)
+    scale = _to_ordinary(size)
+    return (part * scale) / (whole * scale)
+end
+# Works on a plain value, and marked inactive.
+function _to_ordinary(size::T) where {T}
+    return ldexp(one(T), min(-exponent(size), exponent(floatmax(T))))
 end
 
 @doc raw"
@@ -203,7 +253,7 @@ end
 function apply_hazard_effects(pmf::AbstractVector, effects::AbstractMatrix)
     n, dates = size(effects)
     _check_effect_count(pmf, n)
-    base = map(LogitLink.g, delay_hazard(pmf))
+    base = _replayed(_link_scale, _NoLaw(), pmf, LogitLink.g)
     T = promote_type(eltype(base), eltype(effects))
     p = Matrix{T}(undef, n, dates)
     for t in 1:dates
@@ -265,15 +315,15 @@ function _linked_hazard(
         pmf::AbstractVector, effects::AbstractVector, link::HazardLink
     )
     _check_effect_count(pmf, length(effects))
-    h = delay_hazard(pmf)
-    n = length(h)
-    T = promote_type(eltype(h), eltype(effects))
+    base = _replayed(_link_scale, _NoLaw(), pmf, link.g)
+    n = length(pmf)
+    T = float(promote_type(eltype(base), eltype(effects)))
     hstar = Vector{T}(undef, n)
     @inbounds for d in 1:n
         if d == n
             hstar[d] = one(T)
         else
-            hstar[d] = link.invlink(link.g(h[d]) + effects[d])
+            hstar[d] = link.invlink(base[d] + effects[d])
         end
     end
     return hstar

@@ -31,7 +31,7 @@ true
 module ModifiedDistributions
 
 using Random: AbstractRNG, randexp
-using LogExpFunctions: logit, log1mexp, logaddexp
+using LogExpFunctions: logistic, logit, log1mexp, logaddexp
 using PrecompileTools: @compile_workload, @setup_workload
 using QuadGK: cachedrule
 # Docstring-template machinery used by src/docstrings.jl (imports are

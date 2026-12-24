@@ -1505,6 +1505,42 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (Constant(collect(1.0:54.0)), Constant(collect(1.0:55.0)))
         )
     end
+    # The mass left falls to 1e-235, and the first hazard is 1e-170. A
+    # derivative that squares either is not a number.
+    falling(rate, last_day) = [
+        d == last_day ? exp(-rate * d) : exp(-rate * d) * -expm1(-rate)
+            for d in 0:last_day
+    ]
+    wave(i) = sin(1.7 * i)
+    _push!(
+        "delay_hazard with a tiny tail",
+        θ -> sum(
+            h * wave(i) for (i, h) in
+                enumerate(ModifiedDistributions.delay_hazard(falling(θ[1], 60)))
+        ), [9.0], ()
+    )
+    _push!(
+        "Hazard effects with a tiny tail",
+        θ -> sum(
+            log(p) * wave(i) for (i, p) in enumerate(
+                    ModifiedDistributions.apply_hazard_effects(
+                        falling(θ[1], 60), fill(θ[2], 61)
+                    )
+                ) if i < 10
+        ), [9.0, -1.0], ()
+    )
+    function late(θ)
+        p = [exp(-abs2((d - 10) * θ)) for d in 0:19]
+        return p ./ sum(p)
+    end
+    _push!(
+        "Hazard effects with a tiny first hazard",
+        θ -> sum(
+            log, ModifiedDistributions.apply_hazard_effects(
+                late(θ[1]), fill(θ[2], 20)
+            )[1:12]
+        ), [1.98, -0.5], ()
+    )
     # A fitted value at its bound still has a derivative.
     zero_steps(θ) = piecewise_effect(;
         breaks = [1.0, 2.0], multipliers = [θ[1], θ[2], θ[3]]
