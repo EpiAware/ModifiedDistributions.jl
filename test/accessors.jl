@@ -185,6 +185,12 @@ end
     on_break = ModifiedDistributions.shift_effect(e, 6.0)
     @test isempty(on_break.breaks)
     @test on_break.multipliers == [0.5]
+    # What is left of a gate keeps its multipliers fixed, as any copy does.
+    window = ModifiedDistributions.get_effect(gate(Gamma(2.0, 1.0), 4.0, 6.0))
+    held = window.multipliers
+    late = ModifiedDistributions.shift_effect(window, 5.0)
+    @test late.multipliers == [1.0, 0.0]
+    @test typeof(late.multipliers) == typeof(held) != typeof(e.multipliers)
     @test_throws "needs an origin" ModifiedDistributions.shift_effect(e, -1.0)
 
     # Age `a` after an origin at `s` sees the calendar effect at `a + s`.

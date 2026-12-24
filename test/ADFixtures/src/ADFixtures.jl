@@ -25,7 +25,7 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # ConvolvedDistributions is a dependency of ModifiedDistributions; its
 # AD-safe Modified survival and primal window reconstruction are exercised
 # below.
-using ConvolvedDistributions: convolved
+using ConvolvedDistributions: convolved, logmass, mass
 using CensoredDistributions: primary_censored, interval_censored
 using EpiAwareADTools: cdf_ad_safe, truncated_ad_safe
 using LogExpFunctions: logit
@@ -797,10 +797,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (θ, x_eval) -> logpdf(
             set_extra_leaf_params(
                 gate(Weibull(1.5, 2.0), 1.0, 3.0),
-                (breaks_1 = θ[1], breaks_2 = θ[2], multiplier_1 = θ[3])
+                (breaks_1 = θ[1], breaks_2 = θ[2])
             ), x_eval
         ),
-        [0.8, 3.2, 1.1], (Constant(2.2),)
+        [0.8, 3.2], (Constant(2.2),)
     )
     _push!(
         "Extras piecewise thin breaks and probabilities cdf",
@@ -1487,6 +1487,21 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 )
             ),
             θ, (Constant([0.5, 1.5, 2.7]),)
+        )
+    end
+    # The probability of each day under a hazard with a step a day.
+    for (name, f) in (("mass", mass), ("logmass", logmass))
+        _push!(
+            "Daily $name of a stepped hazard over an Exponential",
+            (θ, breaks, days) -> begin
+                d = modify(
+                    Exponential(1.0),
+                    piecewise_effect(; breaks, multipliers = θ)
+                )
+                sum(x -> f(d, x - 1, x), days)
+            end,
+            [0.01 + 0.01 * sin(t / 8) for t in 1:55],
+            (Constant(collect(1.0:54.0)), Constant(collect(1.0:55.0)))
         )
     end
     # A fitted value at its bound still has a derivative.

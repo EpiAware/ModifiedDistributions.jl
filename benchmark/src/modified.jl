@@ -93,6 +93,23 @@ let
         @benchmarkable loglikelihood($weighted, $records)
 end
 
+# The probability of each day, one call at a time, as ConvolvedDistributions
+# works it out. The gradients are in the `AD gradients` group.
+let
+    d = modify(
+        Exponential(1.0), piecewise_effect(;
+            breaks = collect(1.0:54.0),
+            multipliers = [0.01 + 0.01 * sin(t / 8) for t in 1:55]
+        )
+    )
+    days = collect(1.0:55.0)
+    for (name, f) in (("mass", mass), ("logmass", logmass))
+        each_day(d, days) = sum(x -> f(d, x - 1, x), days)
+        SUITE["Modified"]["Piecewise"]["daily $name"] =
+            @benchmarkable $each_day($d, $days)
+    end
+end
+
 let
     pmf = fill(1 / 15, 15)
     effects = [0.1 * sin(d + t) for d in 1:15, t in 1:60]
