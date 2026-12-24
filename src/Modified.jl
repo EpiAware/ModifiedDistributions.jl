@@ -1031,9 +1031,18 @@ function _nearest_zero(f, a, b)
     return (a + b) / 2
 end
 
+# The clamp knots below `x`. A heavy tail can lose its hazard far past the bulk
+# of the base, so the scan runs all the way.
+function _identity_knots(d::_IdentityModified, x)
+    return _hazard_crossings(d.dist, float(minimum(d.dist)), x, -d.effect)
+end
+
 # The clamped additive cumulative hazard H*(x) = ∫ₘˣ max(h(u) + β, 0) du,
 # summed exactly over the active panels between the clamp knots.
-function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
+# `knots` are those up to `x` or beyond it, when a batch has found them.
+function _identity_cumhazard_clamped(
+        d::_IdentityModified, x::Real, knots = nothing
+    )
     β = d.effect
     m = float(minimum(d.dist))
     xf = float(x)
@@ -1053,10 +1062,8 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         xf = oftype(xf, _just_before(d.dist, primal(xf)))
     end
     c = -β
-    # A heavy tail can lose its hazard far past the bulk of the base, so the
-    # scan runs all the way to `x`.
-    knots = _hazard_crossings(d.dist, m, primal(xf), c)
-    edges = [m; knots; xf]
+    found = isnothing(knots) ? _identity_knots(d, primal(xf)) : knots
+    edges = [m; filter(<(primal(xf)), found); xf]
     H = convert(T, start)
     @inbounds for i in 1:(length(edges) - 1)
         a = edges[i]
@@ -1081,13 +1088,13 @@ function logccdf(d::_IdentityModified, x::Real)
     return _replayed(_plain_logccdf, d, x)
 end
 
-function _plain_logccdf(d::_IdentityModified, x::Real)
+function _plain_logccdf(d::_IdentityModified, x::Real, knots = nothing)
     x == Inf && return _logccdf_at_infinity(d)
     β = d.effect
     # Negative effect: the hazard can dip below zero, so the survival is the
     # exponential of the clamped cumulative hazard (which is zero at or below
     # the support minimum).
-    β < zero(β) && return -_identity_cumhazard_clamped(d, x)
+    β < zero(β) && return -_identity_cumhazard_clamped(d, x, knots)
     # The extra hazard accrues over the support alone.
     m = minimum(d.dist)
     _before_start(d.dist, x, m) && return zero(float(typeof(x)))
@@ -1104,7 +1111,7 @@ function logpdf(d::_IdentityModified, x::Real)
     return _replayed(_plain_logpdf, d, x)
 end
 
-function _plain_logpdf(d::_IdentityModified, x::Real)
+function _plain_logpdf(d::_IdentityModified, x::Real, knots = nothing)
     insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
@@ -1114,7 +1121,7 @@ function _plain_logpdf(d::_IdentityModified, x::Real)
         # log h*(x) - H*(x) with the clamped cumulative hazard.
         hstar = _base_hazard(d.dist, x) + β
         hstar > zero(hstar) || return oftype(float(x), -Inf)
-        return log(hstar) - _identity_cumhazard_clamped(d, x)
+        return log(hstar) - _identity_cumhazard_clamped(d, x, knots)
     end
     m = minimum(d.dist)
     # The added hazard is then all there is.
@@ -1209,11 +1216,11 @@ function logccdf(d::_NumericModified, x::Real)
     return _replayed(_plain_logccdf, d, x)
 end
 
-function _plain_logccdf(d::_NumericModified, x::Real)
+function _plain_logccdf(d::_NumericModified, x::Real, cumhaz = nothing)
     x == Inf && return _logccdf_at_infinity(d)
     m = minimum(d.dist)
     _before_start(d.dist, x, m) && return zero(float(typeof(x)))
-    return _numeric_logccdf(d, x) + _points_logccdf(d, x, m)
+    return _numeric_logccdf(d, x, cumhaz) + _points_logccdf(d, x, m)
 end
 
 @doc "
@@ -1226,11 +1233,12 @@ function logpdf(d::_NumericModified, x::Real)
     return _replayed(_plain_logpdf, d, x)
 end
 
-function _plain_logpdf(d::_NumericModified, x::Real)
+function _plain_logpdf(d::_NumericModified, x::Real, cumhaz = nothing)
     insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     _spent(d.dist, x) && return _logpdf_at_end(d, x)
-    return _numeric_logpdf(d, x) + _points_logccdf(d, x, minimum(d.dist))
+    return _numeric_logpdf(d, x, cumhaz) +
+        _points_logccdf(d, x, minimum(d.dist))
 end
 
 # Whether `x` is the end of the support, where the hazard is infinite and
@@ -1943,22 +1951,67 @@ end
 # ============================================================================
 #
 # A vector observation on a modifier is per-point (the result is a vector),
-# unlike the Product{Weighted} joint-scalar convention. A continuous hazard with
-# no breaks evaluates pointwise, so a vector maps the scalar methods. The
-# discrete path has its own methods, which build the PMF once.
+# unlike the Product{Weighted} joint-scalar convention. A closed form maps the
+# scalar methods. The discrete path has its own methods, which build the PMF
+# once, and a law whose hazard is integrated or scanned does that once.
 _has_batched_method(f, ::_DiscreteModified) = true
+_has_batched_method(f, d::Modified) = _shares_work(d)
+_shares_work(d) = false
+_shares_work(::Union{_NumericModified, _IdentityModified}) = true
+_shares_work(::_LogModified) = false
+
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
-    # A loop, because Enzyme rejects a closure over an active law beside
-    # constant points.
     @eval function Distributions.$f(d::Modified, x::AbstractVector{<:Real})
-        T = float(promote_type(eltype(x), safe_partype(d)))
-        out = Vector{T}(undef, length(x))
-        for (i, xi) in enumerate(x)
-            out[i] = Distributions.$f(d, xi)
-        end
-        return out
+        _shares_work(d) && return _in_one_pass(Distributions.$f, d, x)
+        return _each_point(Distributions.$f, d, x)
     end
 end
+
+function loglikelihood(
+        d::Union{_NumericModified, _IdentityModified},
+        xs::AbstractVector{<:Real}
+    )
+    return sum(logpdf(d, xs))
+end
+
+# A loop, because Enzyme rejects a closure over an active law beside constant
+# points.
+function _each_point(f::F, d, xs, shared = nothing) where {F}
+    T = float(promote_type(eltype(xs), safe_partype(d)))
+    out = Vector{T}(undef, length(xs))
+    for (i, x) in enumerate(xs)
+        out[i] = isnothing(shared) ? f(d, x) : f(d, x, _share(shared, i))
+    end
+    return out
+end
+
+_in_one_pass(::typeof(logpdf), d, xs) = _replayed(_plain_logpdfs, d, xs)
+_in_one_pass(::typeof(logccdf), d, xs) = _replayed(_plain_logccdfs, d, xs)
+_in_one_pass(::typeof(pdf), d, xs) = exp.(logpdf(d, xs))
+_in_one_pass(::typeof(ccdf), d, xs) = exp.(logccdf(d, xs))
+_in_one_pass(::typeof(cdf), d, xs) = -expm1.(logccdf(d, xs))
+_in_one_pass(::typeof(logcdf), d, xs) = log1mexp.(logccdf(d, xs))
+
+_plain_logpdfs(d, xs) = _each_point(_plain_logpdf, d, xs, _shared_work(d, xs))
+_plain_logccdfs(d, xs) = _each_point(_plain_logccdf, d, xs, _shared_work(d, xs))
+
+# The clamp knots up to the furthest point serve every point.
+struct _SharedKnots{T}
+    knots::Vector{T}
+end
+_share(shared::_SharedKnots, i) = shared.knots
+_share(cumhaz::AbstractVector, i) = cumhaz[i]
+
+function _shared_work(d::_IdentityModified, xs)
+    m = float(minimum(d.dist))
+    d.effect < zero(d.effect) || return _SharedKnots(typeof(primal(m))[])
+    top = primal(m)
+    for x in xs
+        primal(x) < Inf && (top = max(top, primal(x)))
+    end
+    return _SharedKnots(_identity_knots(d, top))
+end
+_shared_work(d::_NumericModified, xs) = _cumhazards(d, xs)
 
 # ============================================================================
 # Sub-stochastic laws: occurrence_probability and is_defective

@@ -113,23 +113,90 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
     return total + (xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p
 end
 
+# The cumulative hazard at each of `xs`. One mesh runs to the furthest point
+# and has an edge at every point, so each value is a running total along it.
+function _cumhazards(d::Modified, xs)
+    m = float(minimum(get_dist(d)))
+    # With no lower end each point has its own start.
+    isfinite(primal(m)) || return _each_point(_cumhazard, d, xs)
+    top = float(maximum(get_dist(d)))
+    segs, xk, wk, below, hm_p, hxs_p = _batch_plan(
+        d, primal(m), map(primal, xs), primal(top)
+    )
+    isempty(segs) && return _each_point(_cumhazard, d, xs)
+    total = _kronrod_segment(d, segs[1][1], segs[1][2], xk, wk)
+    totals = [zero(total), total]
+    for idx in 2:length(segs)
+        total += _kronrod_segment(d, segs[idx][1], segs[idx][2], xk, wk)
+        push!(totals, total)
+    end
+    T = promote_type(typeof(total), typeof(m), typeof(top), float(eltype(xs)))
+    out = Vector{T}(undef, length(xs))
+    for i in eachindex(out)
+        x = clamp(float(xs[i]), m, top)
+        out[i] = totals[below[i] + 1]
+        # The same boundary terms as for one point.
+        if below[i] > 0 && isfinite(x)
+            out[i] += (x - primal(x)) * hxs_p[i] - (m - primal(m)) * hm_p
+        end
+    end
+    return out
+end
+
+# The segments up to the furthest of `xs`, split at every point, how many lie
+# below each point, and the hazard at the start and at each point.
+function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
+    d_p = primal_distribution(d)
+    base = get_dist(d_p)
+    points = map(x -> T(clamp(x, m_p, top_p)), xs)
+    edges = unique!(sort!(filter(t -> m_p < t < Inf, points)))
+    segs = Tuple{T, T}[]
+    xk, wk, _ = cachedrule(T, 7)
+    hm_p = zero(T)
+    if !isempty(edges)
+        whole, _, _, hm_p, _ = _integral_plan(d, m_p, last(edges))
+        for (a, b) in sort!(whole)
+            inside = edges[searchsortedfirst(edges, a, lt = <=):end]
+            for t in Iterators.takewhile(<(b), inside)
+                push!(segs, (a, t))
+                a = t
+            end
+            push!(segs, (a, b))
+        end
+    end
+    ends = map(last, segs)
+    below = map(t -> searchsortedlast(ends, t), points)
+    hxs_p = map(points) do t
+        h = m_p < t < Inf ?
+            primal(_mod_hazard(d_p, _off_point_mass(base, t, m_p))) : zero(T)
+        isfinite(h) ? T(h) : zero(T)
+    end
+    return segs, xk, wk, below, T(hm_p), hxs_p
+end
+
 # logS*(x) = -H*(x). The caller (`logccdf`) has already returned 0 at or below
 # the support minimum, so `x` is strictly inside the support here.
-_numeric_logccdf(d::_NumericModified, x::Real) = -_cumhazard(d, x)
+function _numeric_logccdf(d::_NumericModified, x::Real, cumhaz)
+    return -_accrued(cumhaz, d, x)
+end
+
+# The cumulative hazard at `x`, unless a batch has worked it out.
+_accrued(::Nothing, d, x) = _cumhazard(d, x)
+_accrued(cumhaz::Real, d, x) = cumhaz
 
 # logf*(x) = log h*(x) - H*(x). Where the clamped hazard is zero the density is
 # zero (log-density -Inf). The caller (`logpdf`) already screened `insupport`.
 # The -Inf sentinel is typed from the cumulative hazard so it carries the same
 # AD tag as the non-zero branch (keeping the return type stable).
-function _numeric_logpdf(d::_NumericModified, x::Real)
+function _numeric_logpdf(d::_NumericModified, x::Real, known)
     if d.link === LogLink
         # The log of the hazard is finite where the hazard rounds to zero.
-        cumhaz = _cumhazard(d, x)
+        cumhaz = _accrued(known, d, x)
         isfinite(cumhaz) || return oftype(cumhaz, -Inf)
         return _effect_at(d.effect, x) + _base_loghazard(d.dist, x) - cumhaz
     end
     hstar = _mod_hazard(d, x)
-    cumhaz = _cumhazard(d, x)
+    cumhaz = _accrued(known, d, x)
     (hstar > zero(hstar) && isfinite(cumhaz)) || return oftype(cumhaz, -Inf)
     return log(hstar) - cumhaz
 end

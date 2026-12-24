@@ -95,3 +95,20 @@ let
         $pmf, $effects
     )
 end
+
+# Hazards that are integrated, or searched for where they are cut off, once for
+# a whole batch.
+SUITE["Modified"]["Numeric"] = BenchmarkGroup()
+
+let
+    xs = collect(range(0.1, 12.0; length = 100))
+    for (name, effect) in (
+            ("function", t -> -0.2 * exp(-t)), ("negative", -0.2),
+        )
+        d = modify(Gamma(2.0, 1.5), effect; link = identity)
+        SUITE["Modified"]["Numeric"]["$name logpdf"] =
+            @benchmarkable logpdf($d, 3.0)
+        SUITE["Modified"]["Numeric"]["$name logpdf batch"] =
+            @benchmarkable logpdf($d, $xs)
+    end
+end
