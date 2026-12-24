@@ -195,3 +195,42 @@ end
         end
     end
 end
+
+@testitem "A compiled tape follows a law to the edge of its range" tags = [
+    :ad, :reversediff_compiled,
+] begin
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions
+    using ModifiedDistributions.Distributions: Gamma, LogNormal, Normal,
+        censored, logpdf, pdf, truncated
+    using ReverseDiff: ReverseDiff, DiffResults
+
+    # The mass at the upper end is in the far tail at the second point.
+    mass(θ) = censored(Normal(θ[1], θ[2]); lower = 0.0, upper = 2.5)
+    # The normaliser of the truncated law rounds differently on the tape.
+    cut(θ) = truncated(LogNormal(θ[1], θ[2]); upper = 4.0)
+    steps(θ) = modify(
+        Gamma(2.0, 1.0), piecewise_effect(;
+            breaks = [1.0, 2.0], multipliers = [θ[1], θ[2], θ[3]]
+        )
+    )
+    far = ([2.5, 1.0, 0.1], [0.1, 0.1, 0.01])
+    zeros = ([0.5, 0.2, 0.3], [0.5, 0.0, 0.0], [0.0, 0.0, 0.0])
+    cases = [
+        (θ -> logpdf(tilt(mass(θ), -θ[3]), 2.5), far),
+        (θ -> logpdf(thin(mass(θ), [1.2], [θ[3], 0.9]), 2.5), far),
+        (
+            θ -> logpdf(modify(cut(θ), -θ[3]; link = identity), 4.0),
+            ([3.0, 1.5, 0.6], [0.1, 0.05, 0.02]),
+        ),
+        ((θ -> pdf(steps(θ), x), zeros) for x in (0.5, 1.5, 2.5))...,
+    ]
+    for (target, points) in cases, recorded in points, θ in points
+        tape = ReverseDiff.compile(ReverseDiff.GradientTape(target, recorded))
+        result = ReverseDiff.gradient!(
+            DiffResults.GradientResult(θ), tape, θ
+        )
+        @test DiffResults.value(result) ≈ target(θ)
+        @test DiffResults.gradient(result) ≈ ForwardDiff.gradient(target, θ)
+    end
+end

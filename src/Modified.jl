@@ -1468,20 +1468,14 @@ end
 
 pdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_pdf, d, x)
 
+# Not the exponential of the log density, which has no derivative where the
+# multiplier is zero.
 function _plain_pdf(d::_PiecewiseModified, x::Real)
-    lp = _plain_logpdf(d, x)
-    return primal(lp) == -Inf ? _switched_off_pdf(d, x, exp(lp)) : exp(lp)
-end
-
-# A fitted multiplier of zero has no density, but the density grows with it, and
-# the exponential of a log density of `-Inf`, here `none`, does not say so. Kept
-# out of line, as it is rare.
-@noinline function _switched_off_pdf(d, x, none)
-    insupport(d, x) && isfinite(x) && !_is_point_mass(d.dist, x) || return none
     i, here, H = _segment_hazard(d, x)
-    θ = d.effect.multipliers[i]
-    (primal(θ) > 0 || !isfinite(here)) && return none
-    return θ * exp(logpdf(d.dist, x) - here - H)
+    inside = insupport(d, x) && isfinite(x) && isfinite(here) &&
+        !_is_point_mass(d.dist, x) && !_spent(d.dist, x)
+    inside || return exp(_plain_logpdf(d, x))
+    return d.effect.multipliers[i] * exp(logpdf(d.dist, x) - here - H)
 end
 
 @doc "
@@ -1581,6 +1575,25 @@ Compute the log cumulative distribution function.
 See also: [`cdf`](@ref)
 "
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
+
+# The log survival has no derivative past the end of a law that is certain to
+# occur, though the survival does, so these start from the survival there.
+ccdf(d::_IdentityModified, x::Real) =
+    _replayed(_from_survival, d, x, identity, exp)
+cdf(d::_IdentityModified, x::Real) =
+    _replayed(_from_survival, d, x, S -> 1 - S, l -> -expm1(l))
+logcdf(d::_IdentityModified, x::Real) =
+    _replayed(_from_survival, d, x, S -> log1p(-S), log1mexp)
+
+# `f` of the survival where it is a product, and `g` of its log elsewhere.
+function _from_survival(d::_IdentityModified, x::Real, f::F, g::G) where {F, G}
+    β = d.effect
+    top = maximum(d.dist)
+    past = _may_not_occur(typeof(d.dist)) && x >= top && isfinite(top) &&
+        β >= zero(β)
+    past || return g(_plain_logccdf(d, x))
+    return f(ccdf(d.dist, x) * exp(-β * (top - minimum(d.dist))))
+end
 
 function quantile(d::_NumericModified, p::Real)
     return _replayed(_plain_quantile, d, p)

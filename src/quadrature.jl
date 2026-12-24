@@ -86,7 +86,7 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk, wg) where {T}
     # divides by it.
     noise(a, b) = min(_MASS_NOISE / ccdf(base, b), 1)
     function missed(a, b, total)
-        exact = logccdf(base, a) - logccdf(base, b)
+        exact = logccdf_ad_safe(base, a) - logccdf_ad_safe(base, b)
         gap = abs(exact - _kronrod(t -> _base_hazard(base, t), a, b, xk, wk))
         allowed = max(
             _MASS_NOISE, _MESH_TOL * total, (_NOISE + noise(a, b)) * exact

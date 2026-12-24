@@ -112,6 +112,12 @@ _is_fixed(x) = false
 _is_fixed(::Union{AbstractFloat, Integer, Tuple{}}) = true
 _is_fixed(::AbstractArray{<:Union{AbstractFloat, Integer}}) = true
 
-# A density checks the support alone when nothing in it has steps.
-_by_support(f::F, d, x) where {F} = _by_steps(f, d, (), x)
-_by_support(f::F, d::_PiecewiseThinned, x) where {F} = _by_segment(f, d, x)
+# A density checks the support alone when nothing in it has steps. A point mass
+# is the exception, as its log is found one way in the bulk and another in the
+# tail.
+function _by_support(f::F, d, x) where {F}
+    isempty(_point_places(d.dist)) || return _replayed(f, d, x)
+    return _by_steps(f, d, _own_steps(d), x)
+end
+_own_steps(d) = ()
+_own_steps(d::_PiecewiseThinned) = d.prob.breaks

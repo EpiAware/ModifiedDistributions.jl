@@ -930,9 +930,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.5], ()
     )
     _push!(
-        "Modified numeric quadrature clamped additive Gamma logccdf at " *
+        "Modified numeric quadrature clamped additive Gamma logccdf from " *
             "the minimum",
-        θ -> logccdf(modify(Gamma(θ[1], 1.0), _ -> -0.1; link = identity), 0.0),
+        θ -> sum(
+            x -> logccdf(
+                modify(Gamma(θ[1], 1.0), _ -> -0.1; link = identity), x
+            ),
+            (0.0, 1.5)
+        ),
         [0.5], ()
     )
 
@@ -1529,8 +1534,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 ) if i < 10
         ), [9.0, -1.0], ()
     )
+    # The rate is held below 2, as the hazard of a steeper law is too small for
+    # its log to have a derivative.
     function late(θ)
-        p = [exp(-abs2((d - 10) * θ)) for d in 0:19]
+        rate = 1.5 + 0.49 * sin(θ)
+        p = [exp(-abs2((d - 10) * rate)) for d in 0:19]
         return p ./ sum(p)
     end
     _push!(
@@ -1539,7 +1547,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             log, ModifiedDistributions.apply_hazard_effects(
                 late(θ[1]), fill(θ[2], 20)
             )[1:12]
-        ), [1.98, -0.5], ()
+        ), [1.3, -0.5], ()
     )
     # A fitted value at its bound still has a derivative.
     zero_steps(θ) = piecewise_effect(;
