@@ -1697,8 +1697,7 @@ backend_broken_scenarios() = Dict{String, Set{String}}()
 backend_skip_scenarios() = Dict{String, Set{String}}()
 
 # Scenarios with a parameter at the end of its range. Central differences step
-# past the end, where there is no law, so the function is continued there by the
-# cubic through its values inside.
+# past the end, where there is no law.
 const _AT_AN_END = r"(of zero (pdf|ccdf|logccdf|mean)|a probability of [01] )"
 
 "What finite differences are taken of, for a scenario at the end of a range."
@@ -1710,6 +1709,9 @@ function reference_function_overrides()
     )
 end
 
+# `f`, continued past an end by the cubic through its values at the end and
+# inside. Only values of the law itself are used, so this is a one-sided
+# difference by another name, and still checks the reference against the law.
 function _continued(f, start, θ, contexts...)
     i = findfirst(eachindex(θ)) do i
         (start[i] == 0 && θ[i] < 0) || (start[i] == 1 && θ[i] > 1)
