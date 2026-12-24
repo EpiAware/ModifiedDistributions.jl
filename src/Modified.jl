@@ -725,6 +725,10 @@ Compute the log probability density on the proportional-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_LogModified, x::Real)
+    return _replayed(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_LogModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect

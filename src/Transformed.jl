@@ -234,7 +234,7 @@ end
 
 for f in (:pdf, :logpdf)
     @eval function Distributions.$f(d::Transformed, x::Real)
-        return Distributions.$f(d.dist, x)
+        return _ask(Distributions.$f, d.dist, x)
     end
 end
 Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
@@ -253,9 +253,9 @@ const _Thinned = Transformed{<:Any, <:ThinOp}
 
 _thin_prob(d::_Thinned) = d.op.factor
 
-Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * pdf(d.dist, x)
+Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * _ask(pdf, d.dist, x)
 function Distributions.logpdf(d::_Thinned, x::Real)
-    return log(_thin_prob(d)) + logpdf(d.dist, x)
+    return log(_thin_prob(d)) + _ask(logpdf, d.dist, x)
 end
 Distributions.cdf(d::_Thinned, x::Real) = _thin_prob(d) * cdf_ad_safe(d.dist, x)
 function Distributions.logcdf(d::_Thinned, x::Real)
@@ -268,6 +268,9 @@ end
 # A log survival of `-Inf` in the base has no derivative, so from the end of its
 # support on the survival is summed before the log is taken.
 function Distributions.logccdf(d::_Thinned, x::Real)
+    return _replayed(_plain_logccdf, d, x)
+end
+function _plain_logccdf(d::_Thinned, x::Real)
     x >= maximum(d.dist) && return log(ccdf(d, x))
     p = _thin_prob(d)
     return logaddexp(log1p(-p), log(p) + logccdf_ad_safe(d.dist, x))
@@ -317,6 +320,9 @@ function Distributions.ccdf(d::_Thinned, x::AbstractVector{<:Real})
     return (one(p) - p) .+ p .* _batched_eval(Distributions.ccdf, d.dist, x)
 end
 function Distributions.logccdf(d::_Thinned, x::AbstractVector{<:Real})
+    return _replayed(_plain_logccdfs, d, x)
+end
+function _plain_logccdfs(d::_Thinned, x::AbstractVector{<:Real})
     any(>=(maximum(d.dist)), x) && return log.(ccdf(d, x))
     p = _thin_prob(d)
     lccdf = _batched_eval(Distributions.logccdf, d.dist, x)

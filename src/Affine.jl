@@ -130,7 +130,7 @@ See also: [`pdf`](@ref), [`cdf`](@ref)
 "
 function logpdf(d::Affine, y::Real)
     x = _affine_inv(d, y)
-    return _affine_logpdf(d, x, logpdf(d.dist, x))
+    return _affine_logpdf(d, x, _ask(logpdf, d.dist, x))
 end
 
 # The log density at the inner point `x`, given the inner log density there. An
