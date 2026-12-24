@@ -95,27 +95,18 @@ function thin(
     return TimeThinned(dist, PiecewiseProbability(breaks, probabilities))
 end
 
-# The number type of a distribution's parameters, so a result keeps a dual or
-# tracked type that the time `t` alone does not carry.
-_param_type(x::Number) = typeof(float(x))
-_param_type(x::AbstractArray{<:Number}) = typeof(float(zero(eltype(x))))
-function _param_type(x::Tuple)
-    return isempty(x) ? Float64 : promote_type(map(_param_type, x)...)
-end
-_param_type(_) = Float64
-
 # The base cdf and ccdf with the support edges taken as exact, so an edge is
 # never evaluated, and with one result type so the sums below stay stable. A
 # base that may never happen stops short of one.
 function _base_cdf(dist, t)
-    T = promote_type(typeof(float(t)), _param_type(params(dist)))
+    T = promote_type(typeof(float(t)), float(safe_partype(dist)))
     t <= minimum(dist) && return zero(T)
     t >= maximum(dist) && return convert(T, occurrence_probability(dist))
     return convert(T, cdf_ad_safe(dist, t))
 end
 
 function _base_ccdf(dist, t)
-    T = promote_type(typeof(float(t)), _param_type(params(dist)))
+    T = promote_type(typeof(float(t)), float(safe_partype(dist)))
     t <= minimum(dist) && return one(T)
     t >= maximum(dist) && return convert(T, 1 - occurrence_probability(dist))
     return convert(T, ccdf_ad_safe(dist, t))

@@ -164,4 +164,14 @@ end
     @test logpdf(d, 0.15) == -Inf
     @test logpdf(d, 0.3 * (1 + 1.0e-12)) == -Inf
     @test !insupport(d, 0.15)
+
+    # Just below a point is not the point.
+    for scale in (0.1, 1 / 7, 1.0, 2.0, 3.0, 7.0), shift in (0.0, 1.0)
+        d = affine(DiscreteUniform(0, 60); scale, shift)
+        for k in 1:60
+            y = scale * k + shift
+            @test cdf(d, y - 8 * eps(y)) ≈ k / 61
+            @test cdf(d, y) ≈ (k + 1) / 61
+        end
+    end
 end

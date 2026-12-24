@@ -185,7 +185,7 @@ Return the probability density from the underlying distribution (unweighted).
 See also: [`logpdf`](@ref)
 "
 function pdf(d::Weighted, x::Real)
-    return pdf(get_dist(d), x)
+    return _ask(pdf, get_dist(d), x)
 end
 
 # The `-Inf` sentinel for a missing or zero weight, seeded from the promoted
@@ -203,7 +203,7 @@ function _logpdf(dist, value, weight)
     if ismissing(weight) || weight == 0
         return _weight_sentinel(dist, weight)
     end
-    return weight * logpdf(dist, value)
+    return weight * _ask(logpdf, dist, value)
 end
 
 @doc "
@@ -304,7 +304,7 @@ function _weighted_term(components, values, lps, obs_weights, i)
     return w * lp
 end
 
-_base_logpdf(wd, v, ::Nothing, i) = logpdf(wd.dist, v)
+_base_logpdf(wd, v, ::Nothing, i) = _ask(logpdf, wd.dist, v)
 _base_logpdf(wd, v, lps, i) = lps[i]
 
 _obs_weight(::Missing, i) = missing

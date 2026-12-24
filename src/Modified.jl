@@ -725,6 +725,10 @@ Compute the log probability density on the proportional-hazards path.
 See also: [`pdf`](@ref), [`ccdf`](@ref)
 "
 function logpdf(d::_LogModified, x::Real)
+    return _replayed(_plain_logpdf, d, x)
+end
+
+function _plain_logpdf(d::_LogModified, x::Real)
     insupport(d, x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
@@ -1729,13 +1733,18 @@ function _nearest_point(dist, x::Real)
     return float(max(origin + round((x - origin) / step) * step, m))
 end
 
-# `x`, or the support point that is within `slack` of it.
+# `x`, or the support point that is within `slack` of it. A value just further
+# off is moved to `16 * slack` from the point, on its own side: the law inside
+# may allow for rounding too and read it as the point. Nothing changes between
+# two support points.
 function _snap(dist, x::Real, slack)
     x_p = primal(x)
     isfinite(x_p) || return x
     point = primal(_nearest_point(dist, x_p))
-    return abs(point - x_p) <= slack + 4 * eps(float(x_p)) ? oftype(x, point) :
-        x
+    gap = x_p - point
+    abs(gap) <= slack && return oftype(x, point)
+    abs(gap) < 16 * slack || return x
+    return oftype(x, point + copysign(16 * slack, gap))
 end
 
 function _on_support_points(dist, x::Real)

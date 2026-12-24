@@ -109,11 +109,12 @@ ambiguity" begin
     @test delay_masses(ModifiedDistributions.weight(Gamma(2.0, 1.0)), 6) ≈
         delay_masses(Gamma(2.0, 1.0), 6)
 
-    # A thin leaf in a Recurrence (lag 1 onwards).
+    # A thin leaf in a Recurrence halves the growth.
     g = Gamma(2.0, 1.0)
     r = Recurrence(thin(g, 0.5); lags = 5)
     r_full = Recurrence(g; lags = 5)
-    @test r.kernel ≈ 0.5 .* r_full.kernel
+    history = [1.0, 3.0, 2.0, 4.0]
+    @test r(ones(6); history) ≈ r_full(fill(0.5, 6); history)
 
     # No `delay_masses` method ambiguities between the two packages (other
     # ambiguities in the test environment come from unrelated packages).
@@ -275,5 +276,30 @@ end
         @test pdf(r, t) ≈ mixture rtol = 1.0e-8
         h = 1.0e-5
         @test pdf(r, t) ≈ (cdf(r, t + h) - cdf(r, t - h)) / (2h) rtol = 1.0e-4
+    end
+end
+
+@testitem "ComposableRecurrences: a rescaled count delay keeps its lags" begin
+    using ModifiedDistributions, Distributions
+    using ComposableRecurrences, CensoredDistributions
+    using ComposableRecurrences: delay_masses
+
+    # Each value's mass is in the lag that holds it, worked out by hand.
+    points = 0:60
+    laws = (
+        (DiscreteUniform(0, 60), (1, 2, 3, 7)),
+        # Its masses can be on any width.
+        (interval_censored(Uniform(0.0, 61.0), 1.0), (1, 3, 1 // 2, 3 // 2)),
+    )
+    for (inner, widths) in laws, scale in (1, 2, 3, 7), shift in (0, 1, 5),
+            width in widths
+
+        d = affine(inner; scale, shift)
+        expected = zeros(100)
+        for k in points
+            lag = fld(scale * k + shift, width) + 1
+            lag <= 100 && (expected[lag] += 1 / 61)
+        end
+        @test delay_masses(d, 100; width = float(width)) ≈ expected
     end
 end
