@@ -121,7 +121,9 @@ Compute the log probability density, `log(p(x)) + logpdf(dist, x)`.
 
 See also: [`pdf`](@ref)
 "
-function logpdf(d::TimeThinned, x::Real)
+logpdf(d::TimeThinned, x::Real) = _by_support(_plain_logpdf, d, x)
+
+function _plain_logpdf(d::TimeThinned, x::Real)
     insupport(d, x) || return oftype(float(logpdf(d.dist, x)), -Inf)
     return log(_checked_prob(d.prob, x)) + logpdf(d.dist, x)
 end

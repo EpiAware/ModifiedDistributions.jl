@@ -87,16 +87,26 @@ _open(d::AbstractModifiedDistribution) = map_params(_open, d)
 _map_inner(::typeof(_open), dist) = _open(dist)
 _map_own(::typeof(_open), f::Function) = _open(f)
 
-# With fixed breaks a point stays on its segment and there is no choice to make
-# again. The call is then recorded as it is, which is shorter than a step that
-# goes through every break.
-function _by_segment(f::F, d, args...) where {F}
-    _is_fixed(_steps(d)) && all(_is_fixed, args) && return f(d, args...)
+# With fixed breaks and a fixed support a point stays on its segment, so there
+# is no choice to make again. The call is then recorded as it is, which is
+# shorter than a step that goes through every break.
+_by_segment(f::F, d, args...) where {F} = _by_segment(f, d, _steps(d), args)
+function _by_segment(f::F, d, breaks, args::Tuple) where {F}
+    _is_settled(d.dist, breaks) && all(_is_fixed, args) && return f(d, args...)
     return _replayed(f, d, args...)
 end
 _steps(d::_PiecewiseModified) = d.effect.breaks
 _steps(d::_PiecewiseThinned) = d.prob.breaks
 _steps(d) = nothing
+
+function _is_settled(dist, breaks)
+    return _is_fixed(breaks) && _is_fixed(minimum(dist)) &&
+        _is_fixed(maximum(dist))
+end
 _is_fixed(x) = false
-_is_fixed(::Union{AbstractFloat, Integer}) = true
+_is_fixed(::Union{AbstractFloat, Integer, Tuple{}}) = true
 _is_fixed(::AbstractArray{<:Union{AbstractFloat, Integer}}) = true
+
+# A density checks the support alone when nothing in it has steps.
+_by_support(f::F, d, x) where {F} = _by_segment(f, d, (), (x,))
+_by_support(f::F, d::_PiecewiseThinned, x) where {F} = _by_segment(f, d, x)

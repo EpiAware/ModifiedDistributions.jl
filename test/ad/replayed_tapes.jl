@@ -50,6 +50,37 @@
     end
 end
 
+@testitem "A compiled tape follows the end of a support past the steps" tags = [
+    :ad, :reversediff_compiled,
+] begin
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions
+    using ModifiedDistributions.Distributions: Uniform, cdf, logpdf
+    using ReverseDiff: ReverseDiff
+
+    breaks = [1.0, 3.0]
+    effect = piecewise_effect(; breaks, multipliers = [0.5, 1.5, 0.8])
+    laws = (
+        θ -> modify(Uniform(0.0, θ[1]), effect),
+        θ -> thin(Uniform(0.0, θ[1]), breaks, [0.2, 0.5, 0.9]),
+        θ -> thin(Uniform(0.0, θ[1]), t -> 1 / (1 + t)),
+        θ -> tilt(Uniform(0.0, θ[1]), -0.4),
+    )
+    points = ([4.0], [2.5], [2.0], [6.0])
+    for law in laws, f in (logpdf, cdf)
+        target(θ) = f(law(θ), 2.2)
+        for recorded in points
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(target, recorded)
+            )
+            for θ in points
+                g = ReverseDiff.gradient!(similar(θ), tape, θ)
+                @test g ≈ ForwardDiff.gradient(target, θ)
+            end
+        end
+    end
+end
+
 @testitem "A compiled tape follows the values a function captured" tags = [
     :ad, :reversediff_compiled,
 ] begin
