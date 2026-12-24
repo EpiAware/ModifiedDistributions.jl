@@ -425,3 +425,81 @@ end
         )
     end
 end
+
+@testitem "a hazard that fades far past the bulk of its base" begin
+    using Distributions
+
+    # The hazard of each base falls below the effect where almost none of the
+    # base is left, and more of the slower law is.
+    for (base, effect) in (
+            (LogNormal(1.0, 0.3), -1.0), (LogNormal(1.0, 0.3), -0.7),
+            (LogNormal(1.0, 0.3), -0.2), (InverseGamma(6.0, 5.0), -0.1),
+        )
+        ts = exp.(range(-6, 8; length = 200_001))
+        rates = max.(exp.(logpdf.(base, ts) .- logccdf.(base, ts)) .+ effect, 0)
+        steps = (rates[1:(end - 1)] .+ rates[2:end]) .* diff(ts) ./ 2
+        total = sum(steps)
+        for d in (
+                modify(base, effect; link = identity),
+                modify(base, t -> effect; link = identity),
+            )
+            @test occurrence_probability(d) ≈ -expm1(-total) rtol = 1.0e-7
+            for i in (120_001, 140_001, 200_001)
+                @test logccdf(d, ts[i]) ≈ -sum(steps[1:(i - 1)]) rtol = 1.0e-5
+            end
+            @test logpdf(d, last(ts)) == logpdf(d, Inf) == -Inf
+        end
+    end
+end
+
+@testitem "every event happens under a function effect with no lower end" begin
+    using Distributions, Random
+
+    d = modify(Normal(1.0, 1.0), t -> 0.1)
+    @test occurrence_probability(d) ≈ 1
+    @test cdf(d, Inf) ≈ 1
+    @test rand(Xoshiro(1), d, 100) isa Vector{Float64}
+end
+
+@testitem "the density at the end of a bounded support" begin
+    using Distributions
+
+    # Nothing is left there and the hazard is infinite, but the density under an
+    # added hazard is finite. It is the limit from inside.
+    for base in (Uniform(0.0, 2.0), truncated(LogNormal(1.0, 0.5); upper = 4.0))
+        x = maximum(base)
+        for effect in (0.2, -0.2, t -> 0.2 * exp(-t), t -> -0.2)
+            d = modify(base, effect; link = identity)
+            @test logpdf(d, x) ≈ logpdf(d, x - 1.0e-6) rtol = 1.0e-4
+            @test logpdf(d, [x]) ≈ [logpdf(d, x)]
+        end
+        # A scaled hazard takes the density to zero or to infinity.
+        for effect in (0.3, t -> 0.3)
+            @test logpdf(modify(base, effect), x) == -Inf
+        end
+        for effect in (-0.3, t -> -0.3)
+            @test logpdf(modify(base, effect), x) == Inf
+        end
+        same = piecewise_effect(; breaks = [1.0], multipliers = [2.0, 1.0])
+        for effect in (0.0, t -> 0.0, same)
+            d = modify(base, effect)
+            @test logpdf(d, x) ≈ logpdf(d, x - 1.0e-6) rtol = 1.0e-4
+        end
+        for (last_step, expected) in ((0.5, Inf), (2.0, -Inf), (0.0, -Inf))
+            steps = piecewise_effect(;
+                breaks = [1.0], multipliers = [1.0, last_step]
+            )
+            @test logpdf(modify(base, steps), x) == expected
+        end
+    end
+    # The survival at the end of some of these rounds to more than zero.
+    for shift in -20:20
+        base = truncated(LogNormal(1 + 1.0e-5 * shift, 0.5); upper = 4.0)
+        for effect in (-0.2, t -> 0.2)
+            d = modify(base, effect; link = identity)
+            @test logpdf(d, 4.0) ≈ logpdf(d, 4.0 - 1.0e-6) rtol = 1.0e-4
+        end
+    end
+    # No density at the end stays none.
+    @test logpdf(modify(Beta(2.0, 2.0), -0.2; link = identity), 1.0) == -Inf
+end

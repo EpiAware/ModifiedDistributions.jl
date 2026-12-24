@@ -54,7 +54,7 @@ end
 function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
     d_p = primal_distribution(d)
     base = get_dist(d_p)
-    knots = _clamp_knots(d_p, m_p, T(min(xf_p, _scan_upper(base))))
+    knots = _clamp_knots(d_p, m_p, xf_p)
     ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
     xk, wk, wg = cachedrule(T, 7)
     segs = _hazard_mesh(u -> _mod_hazard(d_p, u), base, ends, xk, wk, wg)

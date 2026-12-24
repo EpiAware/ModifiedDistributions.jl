@@ -891,6 +891,36 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [3.0, 1.0, -0.4], (Constant(obs_ga),)
     )
+    # The hazard of this base falls below the effect far past its bulk.
+    for (name, effect) in (
+            ("negative additive", β -> β), ("function additive", β -> (_ -> β)),
+        )
+        _push!(
+            "Modified $name LogNormal logccdf past the bulk of the base",
+            (θ, x) -> logccdf(
+                modify(
+                    LogNormal(θ[1], θ[2]), effect(θ[3]); link = identity
+                ), x
+            ),
+            [1.0, 0.3, -1.0], (Constant(50.0),)
+        )
+    end
+    # The density at a fixed end of the support is the limit from inside.
+    for (name, effect) in (
+            ("negative additive", β -> -β),
+            ("function additive", β -> (_ -> β)),
+        )
+        _push!(
+            "Modified $name truncated LogNormal logpdf at the end",
+            (θ, x) -> logpdf(
+                modify(
+                    truncated(LogNormal(θ[1], θ[2]); upper = 4.0), effect(θ[3]);
+                    link = identity
+                ), x
+            ),
+            [1.0, 0.5, 0.2], (Constant(4.0),)
+        )
+    end
     # A singular base hazard at the support minimum must not give `0 * Inf`.
     _push!(
         "Modified numeric quadrature clamped additive singular Gamma " *

@@ -726,6 +726,7 @@ function logpdf(d::_LogModified, x::Real)
     lp = β + logpdf(d.dist, x)
     # Far out both terms are infinite, with opposite signs when θ < 1.
     lp == -Inf && return lp
+    _spent(d.dist, x) && return _logpdf_at_end(d, x)
     return lp + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
 end
 
@@ -1030,21 +1031,6 @@ function _nearest_zero(f, a, b)
     return (a + b) / 2
 end
 
-# An upper limit for a clamp-knot scan, tied to the base's own scale (a deep
-# upper quantile) rather than to a query point, so a far-out query cannot
-# coarsen the scan grid past the (bounded) active band. Beyond the base's
-# bulk the hazard is either exhausted or (for an additive clamp) clamped to
-# zero, so there are no knots to find there. Shared by the identity closed
-# form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on
-# `primal_distribution` so AD parameters neither enter `quantile` nor taint the
-# scan endpoint, falling back to +Inf if the deep quantile overflows.
-function _scan_upper(dist)
-    dist_p = primal_distribution(dist)
-    q = float(_event_quantile(dist_p, 1 - 1.0e-8))
-    T = float(safe_partype(dist_p))
-    return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
-end
-
 # The clamped additive cumulative hazard H*(x) = ∫ₘˣ max(h(u) + β, 0) du,
 # summed exactly over the active panels between the clamp knots.
 function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
@@ -1067,11 +1053,9 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         xf = oftype(xf, _just_before(d.dist, primal(xf)))
     end
     c = -β
-    # The scan runs to a deep base quantile capped at xf, independent of how
-    # far out xf is, so it always resolves the active band; the summation
-    # below still integrates the panels exactly up to xf.
-    scan_hi = min(primal(xf), _scan_upper(d.dist))
-    knots = _hazard_crossings(d.dist, m, scan_hi, c)
+    # A heavy tail can lose its hazard far past the bulk of the base, so the
+    # scan runs all the way to `x`.
+    knots = _hazard_crossings(d.dist, m, primal(xf), c)
     edges = [m; knots; xf]
     H = convert(T, start)
     @inbounds for i in 1:(length(edges) - 1)
@@ -1125,6 +1109,7 @@ function _plain_logpdf(d::_IdentityModified, x::Real)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
     if β < zero(β)
+        _spent(d.dist, x) && return _logpdf_at_end(d, x)
         # Clamped hazard: the density is zero where h(x) + β <= 0, otherwise
         # log h*(x) - H*(x) with the clamped cumulative hazard.
         hstar = _base_hazard(d.dist, x) + β
@@ -1242,9 +1227,39 @@ function logpdf(d::_NumericModified, x::Real)
 end
 
 function _plain_logpdf(d::_NumericModified, x::Real)
-    insupport(d, x) || return oftype(float(x), -Inf)
+    insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
+    _spent(d.dist, x) && return _logpdf_at_end(d, x)
     return _numeric_logpdf(d, x) + _points_logccdf(d, x, minimum(d.dist))
+end
+
+# Whether `x` is the end of the support, where the hazard is infinite and
+# nothing is left. The survival worked out there can round to more than zero, so
+# it does not tell. The density is the limit of their product.
+function _spent(dist, x)
+    top = primal(maximum(dist))
+    primal(x) == top && isfinite(top) || return false
+    _may_not_occur(typeof(dist)) || return true
+    return !is_defective(primal_distribution(dist))
+end
+
+function _logpdf_at_end(d::Modified, x)
+    lp = logpdf(d.dist, x)
+    isfinite(lp) || return lp
+    if d.link === LogLink
+        # The density goes as the survival to the power `exp(effect) - 1`.
+        effect = primal(_log_effect_at(d.effect, x))
+        iszero(effect) || return oftype(lp, -effect * Inf)
+    end
+    # Carried on from two points inside. An integral over the hazard is less
+    # accurate right beside the end.
+    base = primal_distribution(d.dist)
+    step = 1.0e-5 * (primal(x) - _event_quantile(base, 0.5))
+    return 2 * logpdf(d, x - step) - logpdf(d, x - 2 * step)
+end
+_log_effect_at(effect, x) = _effect_at(effect, x)
+function _log_effect_at(effect::PiecewiseEffect, x)
+    return log(effect.multipliers[_piecewise_segment(effect.breaks, x)])
 end
 
 # What the point masses add to the log survival at `x`. The hazard there is
@@ -1396,6 +1411,7 @@ function _plain_logpdf(d::_PiecewiseModified, x::Real)
     # A zero multiplier switches the density off, whatever the base has there.
     # A dual number at zero can compare as greater than zero.
     primal(θ) > 0 || return oftype(H, -Inf)
+    _spent(d.dist, x) && return convert(typeof(H), _logpdf_at_end(d, x))
     # With no survival left the hazard is infinite. `_base_hazard` handles that.
     isfinite(here) || return log(θ * _base_hazard(d.dist, x)) - H
     return log(θ) + logpdf(d.dist, x) - here - H
@@ -2096,6 +2112,7 @@ function _defective_occurrence_probability(d)
     # The range is a search window, so it is found on primal values.
     dist_p = primal_distribution(d.dist)
     lo = float(minimum(dist_p))
+    isfinite(lo) || (lo = _low_end(dist_p))
     width = max(float(_event_quantile(dist_p, 1 - 1.0e-12)) - lo, one(lo))
     mass = cdf(d, lo + width)
     while isfinite(2 * width)
