@@ -480,9 +480,24 @@ end
         for effect in (-0.3, t -> -0.3)
             @test logpdf(modify(base, effect), x) == Inf
         end
-        for effect in (0.0, t -> 0.0)
-            @test logpdf(modify(base, effect), x) ≈ logpdf(base, x) rtol =
-                1.0e-4
+        same = piecewise_effect(; breaks = [1.0], multipliers = [2.0, 1.0])
+        for effect in (0.0, t -> 0.0, same)
+            d = modify(base, effect)
+            @test logpdf(d, x) ≈ logpdf(d, x - 1.0e-6) rtol = 1.0e-4
+        end
+        for (last_step, expected) in ((0.5, Inf), (2.0, -Inf), (0.0, -Inf))
+            steps = piecewise_effect(;
+                breaks = [1.0], multipliers = [1.0, last_step]
+            )
+            @test logpdf(modify(base, steps), x) == expected
+        end
+    end
+    # The survival at the end of some of these rounds to more than zero.
+    for shift in -20:20
+        base = truncated(LogNormal(1 + 1.0e-5 * shift, 0.5); upper = 4.0)
+        for effect in (-0.2, t -> 0.2)
+            d = modify(base, effect; link = identity)
+            @test logpdf(d, 4.0) ≈ logpdf(d, 4.0 - 1.0e-6) rtol = 1.0e-4
         end
     end
     # No density at the end stays none.

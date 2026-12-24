@@ -1234,11 +1234,13 @@ function _plain_logpdf(d::_NumericModified, x::Real)
 end
 
 # Whether `x` is the end of the support, where the hazard is infinite and
-# nothing is left. The density is the limit of their product.
+# nothing is left. The survival worked out there can round to more than zero, so
+# it does not tell. The density is the limit of their product.
 function _spent(dist, x)
     top = primal(maximum(dist))
-    return primal(x) == top &&
-        logccdf(primal_distribution(dist), top) == -Inf
+    primal(x) == top && isfinite(top) || return false
+    _may_not_occur(typeof(dist)) || return true
+    return !is_defective(primal_distribution(dist))
 end
 
 function _logpdf_at_end(d::Modified, x)
@@ -1246,12 +1248,16 @@ function _logpdf_at_end(d::Modified, x)
     isfinite(lp) || return lp
     if d.link === LogLink
         # The density goes as the survival to the power `exp(effect) - 1`.
-        effect = primal(_effect_at(d.effect, x))
+        effect = primal(_log_effect_at(d.effect, x))
         iszero(effect) || return oftype(lp, -effect * Inf)
     end
     base = primal_distribution(d.dist)
     top = primal(x)
     return logpdf(d, x - 1.0e-8 * (top - _event_quantile(base, 0.5)))
+end
+_log_effect_at(effect, x) = _effect_at(effect, x)
+function _log_effect_at(effect::PiecewiseEffect, x)
+    return log(effect.multipliers[_piecewise_segment(effect.breaks, x)])
 end
 
 # What the point masses add to the log survival at `x`. The hazard there is
@@ -1403,6 +1409,7 @@ function _plain_logpdf(d::_PiecewiseModified, x::Real)
     # A zero multiplier switches the density off, whatever the base has there.
     # A dual number at zero can compare as greater than zero.
     primal(θ) > 0 || return oftype(H, -Inf)
+    _spent(d.dist, x) && return convert(typeof(H), _logpdf_at_end(d, x))
     # With no survival left the hazard is infinite. `_base_hazard` handles that.
     isfinite(here) || return log(θ * _base_hazard(d.dist, x)) - H
     return log(θ) + logpdf(d.dist, x) - here - H
