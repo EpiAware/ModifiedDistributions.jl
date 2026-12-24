@@ -785,6 +785,14 @@ end
     @test held([0.5, 0.8]) < 1
     @test ForwardDiff.gradient(held, [0.5, 0.8]) ≈
         ForwardDiff.gradient(m -> cdf(stepped([m; 0.3]), 2.0), [0.5, 0.8])
+    # The value is the same when the last one is differentiated.
+    seen = Ref(0.0)
+    ForwardDiff.gradient([0.5, 0.8, 0.0]) do m
+        mass = occurrence_probability(stepped(m))
+        seen[] = ForwardDiff.value(mass)
+        return mass
+    end
+    @test seen[] == held([0.5, 0.8])
     # A tail too small for a plain number stays exact.
     @test logccdf(thin(base, 1.0), 900.0) == logccdf(base, 900.0)
     @test logccdf(thin(base, 0.0), 900.0) == 0
