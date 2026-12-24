@@ -23,8 +23,8 @@
     end
 
     # A rate at or above 1 / scale has no finite moment generating function.
-    @test_throws DomainError tilt(Gamma(2.5, 2.0), 0.5)
-    @test_throws DomainError tilt(Exponential(2.0), 0.5)
+    @test_throws "only for a rate below" tilt(Gamma(2.5, 2.0), 0.5)
+    @test_throws "only for a rate below" tilt(Exponential(2.0), 0.5)
 end
 
 @testitem "Tilted: agrees with the closed form it generalises" begin
@@ -75,8 +75,7 @@ numerically" begin
         # precision where `1 - cdf` has none left.
         far = quantile(d, 1 - 1.0e-9)
         @test ccdf(d, far) ≈ quadgk(y -> pdf(d, y), far, Inf)[1] rtol = 1.0e-5
-        @test ccdf(d, 4 * far) > 0
-        @test isfinite(logccdf(d, 4 * far))
+        @test logccdf(d, 4 * far) ≈ log(ccdf(d, 4 * far)) > -Inf
         @test invlogccdf(d, log(0.3)) ≈ quantile(d, 0.7)
 
         # Draws follow the tilted law.
@@ -89,12 +88,16 @@ end
     using ModifiedDistributions, Distributions
 
     # A rate that makes E[exp(rate * T)] infinite.
-    @test_throws DomainError tilt(LogNormal(1.0, 0.5), 0.1)
-    @test_throws DomainError tilt(Weibull(0.5, 1.0), 0.1)
+    @test_throws "does not decay" tilt(LogNormal(1.0, 0.5), 0.1)
+    @test_throws "does not decay" tilt(Weibull(0.5, 1.0), 0.1)
 
     # A discrete base is not tilted.
-    @test_throws ArgumentError ModifiedDistributions.Tilted(Poisson(3.0), 0.1)
-    @test_throws ArgumentError ModifiedDistributions.Tilted(3.0, 0.1)
+    for (bad, message) in (
+            (Poisson(3.0), "defined for a continuous distribution"),
+            (3.0, "cannot be a Number"),
+        )
+        @test_throws message ModifiedDistributions.Tilted(bad, 0.1)
+    end
 end
 
 @testitem "Tilted: interface" begin
@@ -134,7 +137,7 @@ end
         @test mean(d) ≈ sum(xs .* f) / sum(f) rtol = 1.0e-7
         @test cdf(d, 2000.0) ≈ 1.0
     end
-    @test_throws DomainError tilt(base, 0.9)
+    @test_throws "does not decay" tilt(base, 0.9)
 end
 
 @testitem "a tilted Uniform at any rate and place" begin
@@ -246,5 +249,7 @@ end
     @test logpdf(shifted, 6.0) ≈ logpdf(Gamma(0.3, 1.0), 1.0) - 0.1 +
         0.3 * log(1.1) atol = 1.0e-9
     # A parameter that is not a number is not hidden by this.
-    @test_throws DomainError tilt(LogNormal(NaN, 1.0; check_args = false), -1.0)
+    @test_throws "finite moment generating function" tilt(
+        LogNormal(NaN, 1.0; check_args = false), -1.0
+    )
 end

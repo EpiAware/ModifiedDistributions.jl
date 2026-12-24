@@ -57,7 +57,7 @@ end
     # Events come later than in the base, so the search looks further.
     @test quantile(d, 0.9 * total) > quantile(base, 0.9 * total)
     # Past the total mass there is no quantile.
-    @test_throws DomainError quantile(d, min(total + 0.3, 0.999))
+    @test_throws "is undefined" quantile(d, min(total + 0.3, 0.999))
 end
 
 @testitem "numeric hazard: time-varying effect is a proper law" begin
@@ -93,8 +93,8 @@ end
     # numeric path must reject it rather than pin every out-of-domain rate to
     # the same clamped logit value.
     d = modify(LogNormal(0.0, 0.3), 0.5; link = logit)
-    @test_throws DomainError logccdf(d, 5.0)
-    @test_throws DomainError logpdf(d, 5.0)
+    @test_throws "hazard between 0 and 1" logccdf(d, 5.0)
+    @test_throws "hazard between 0 and 1" logpdf(d, 5.0)
 
     # A regime where the base hazard genuinely stays below one still
     # evaluates, and matches a from-scratch numeric cumulative hazard built

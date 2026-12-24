@@ -275,8 +275,7 @@ end
 
 function Distributions.quantile(d::_Thinned, q::Real)
     p = _thin_prob(d)
-    zero(q) <= q <= one(q) ||
-        throw(DomainError(q, "quantile requires q in [0, 1]"))
+    _check_quantile_arg(q)
     q <= p || throw(_thin_mass_error(q, p))
     return quantile_ad_safe(d.dist, p > zero(p) ? q / p : zero(q))
 end

@@ -62,7 +62,7 @@ end
     @test each isa Product
     @test logpdf(each, [3.0, 3.5]) ≈
         2 * logpdf(total, 3.0) + 3 * logpdf(total, 3.5)
-    @test_throws ArgumentError thin(chain, 1.5)
+    @test_throws "must be in [0, 1]" thin(chain, 1.5)
 
     # A node with one observed time is a law already.
     split = resolve(:death => (delay, 0.3), :disch => other)
@@ -88,7 +88,7 @@ end
     @test logpdf(weight(pair, 5.0), [3.0, 2.5]) ≈
         5 * (logpdf(delay, 3.0) + logpdf(other, 2.5))
     # Weights for each record have no single branch to go to.
-    @test_throws ArgumentError weight(pair, [2.0, 3.0])
+    @test_throws "not defined for a Parallel" weight(pair, [2.0, 3.0])
 end
 
 @testitem "a modified leaf is taken apart and put back" setup = [
@@ -320,7 +320,7 @@ end
         t -> ccdf(leaf, t) * ccdf(last_step, t), 0, 1, Inf
     )[1] rtol = 1.0e-3
     pick = choose(:a => leaf, :b => last_step)
-    @test_throws ArgumentError mean(pick)
+    @test_throws "needs a selection" mean(pick)
     @test mean(event(pick, :a)) == 5
     for tree in (both, race, pick)
         @test parameters(tree) ==
@@ -343,7 +343,7 @@ end
         end
     end
     # The total would drop the weight of one step.
-    @test_throws ArgumentError observed_distribution(
+    @test_throws "put the weight outside" observed_distribution(
         Sequential(weight(delay, 0.5), other)
     )
     # A chance of being seen is part of the density of a branch and of a chain.
@@ -396,9 +396,11 @@ end
         )
         @test effective_intensity(tree, path) ≈ expected
     end
-    for (tree, path) in (
-            (split, (:disch,)), (never, (:none,)), (split, (:nope,)),
+    for (tree, path, message) in (
+            (split, (:disch,), "no declared intensity"),
+            (never, (:none,), "no declared intensity"),
+            (split, (:nope,), "no child named"),
         )
-        @test_throws ArgumentError effective_intensity(tree, path)
+        @test_throws message effective_intensity(tree, path)
     end
 end

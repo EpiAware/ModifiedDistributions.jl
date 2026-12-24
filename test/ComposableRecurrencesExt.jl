@@ -62,9 +62,11 @@ end
     using ComposableRecurrences: delay_masses
 
     g = Gamma(2.0, 1.0)
-    @test_throws ArgumentError delay_masses(cumulative(g), 5)
-    @test_throws ArgumentError delay_masses(thin(cumulative(g), 0.5), 5)
-    @test_throws ArgumentError delay_masses(
+    @test_throws "only `thin` has a meaning" delay_masses(cumulative(g), 5)
+    @test_throws "only `thin` has a meaning" delay_masses(
+        thin(cumulative(g), 0.5), 5
+    )
+    @test_throws "only `thin` has a meaning" delay_masses(
         affine(cumulative(g); scale = 2.0), 5
     )
 end
@@ -92,7 +94,9 @@ ambiguity" begin
     a = affine(p; scale = 2.0, shift = 1.0)
     @test delay_masses(thin(a, 0.5), 8) ≈ 0.5 .* delay_masses(a, 8)
     # A non-integer scale would drop mass off the lags, so it errors.
-    @test_throws ArgumentError delay_masses(affine(p; scale = 1.5), 6)
+    @test_throws "needs an integer scale" delay_masses(
+        affine(p; scale = 1.5), 6
+    )
 
     # A per-bin modified discrete delay under a thin.
     dm = modify(DiscreteUniform(0, 4), [0.3, -0.2, 0.1, 0.0, 0.0]; link = logit)

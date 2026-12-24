@@ -174,12 +174,12 @@ end
     using Distributions
 
     pair = product_distribution(weight.([Normal(), Normal()], [1.0, 2.0]))
-    @test_throws DimensionMismatch logpdf(pair, [0.0, 0.0, 100.0])
+    @test_throws "expected 2 value(s)" logpdf(pair, [0.0, 0.0, 100.0])
     one = weight(Normal(), 1.0)
-    @test_throws DimensionMismatch loglikelihood(
+    @test_throws "3 value(s) and 1 weight(s)" loglikelihood(
         one, (values = [0.0, 1.0, 2.0], weights = [1.0])
     )
-    @test_throws DimensionMismatch loglikelihood(
+    @test_throws "2 value(s) and 1 weight(s)" loglikelihood(
         pair, (values = [0.0, 1.0], weights = [1.0])
     )
 end
@@ -255,8 +255,8 @@ end
         0.4 * pdf(modified[1], 1.3) + 0.6 * pdf(modified[2], 1.3)
     @test_throws "weight the result" OrderStatistic(w, 3, 2)
     for combine in (convolved, difference)
-        @test_throws ArgumentError combine(w, Exponential(1.0))
-        @test_throws ArgumentError combine(g, affine(w; scale = 2.0))
+        @test_throws "put the weight outside" combine(w, Exponential(1.0))
+        @test_throws "put the weight outside" combine(g, affine(w; scale = 2.0))
         @test combine(modify(g, 0.1), g) isa Distribution
     end
     @test_throws "weight the result" JointOrderStatistics(w, 3)

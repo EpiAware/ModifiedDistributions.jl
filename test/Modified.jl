@@ -118,16 +118,19 @@ end
             end
             @test quantile(d, 0.0) == invlogccdf(d, 0.0) == minimum(d)
             for p in (-0.1, 1.1)
-                @test_throws DomainError quantile(d, p)
+                @test_throws "in [0, 1]" quantile(d, p)
             end
             for lp in (0.1, NaN)
-                @test_throws DomainError invlogccdf(d, lp)
+                @test_throws "in (-Inf, 0]" invlogccdf(d, lp)
             end
             if mass < 1
-                @test_throws DomainError quantile(d, (1 + mass) / 2)
-                @test_throws DomainError quantile(d, 1.0)
-                @test_throws DomainError invlogccdf(d, log1p(-mass) - 0.5)
-                @test_throws DomainError invlogccdf(d, -Inf)
+                never = r"is undefined|cannot be reached|is never reached"
+                for p in ((1 + mass) / 2, 1.0)
+                    @test_throws never quantile(d, p)
+                end
+                for lp in (log1p(-mass) - 0.5, -Inf)
+                    @test_throws never invlogccdf(d, lp)
+                end
                 continue
             end
             @test quantile(d, 1.0) == invlogccdf(d, -Inf) == maximum(d)
@@ -211,7 +214,7 @@ end
     narrow = modify(Gamma(2.0, 0.2), 0.5; link = logit)
     @test isfinite(logpdf(narrow, 0.02))
     @test_throws "hazard between 0 and 1" logpdf(narrow, 3.0)
-    @test_throws DomainError cdf(narrow, 3.0)
+    @test_throws "hazard between 0 and 1" cdf(narrow, 3.0)
 
     for (breaks, multipliers, message) in (
             ([1.0], [1.0], "one more multiplier than"),
@@ -254,7 +257,7 @@ end
         for lp in (0.0, -0.1, -0.5, -1.5, -5.0, -Inf)
             @test invlogccdf(d, lp) == invlogccdf(same, lp)
         end
-        @test_throws DomainError invlogccdf(d, 0.05)
+        @test_throws "requires lp in" invlogccdf(d, 0.05)
         @test rand(Xoshiro(1), d) in 0:4
         draws = rand(Xoshiro(1), d, 10_000)
         @test [count(==(x), draws) for x in 0:4] ./ 10_000 ≈ expected atol =
@@ -272,7 +275,7 @@ end
     @test delay_hazard(pmf) ≈ [0.2, 0.375, 0.6, 1.0]
     @test hazard_to_pmf(delay_hazard(pmf)) ≈ pmf
     @test apply_hazard_effects(pmf, zeros(4)) ≈ pmf
-    @test_throws DimensionMismatch apply_hazard_effects(pmf, [0.1, 0.2])
+    @test_throws "one entry per delay" apply_hazard_effects(pmf, [0.1, 0.2])
 end
 
 @testitem "a cut off law far past the hazard it has" setup = [
@@ -345,7 +348,7 @@ end
     # A thin has a survival of at least 0.6 here.
     @test invlogccdf(thin(m, 0.4), -0.2) ≈
         invlogccdf(m, log((exp(-0.2) - 0.6) / 0.4))
-    @test_throws DomainError invlogccdf(thin(m, 0.4), -50.0)
+    @test_throws "is never reached" invlogccdf(thin(m, 0.4), -50.0)
 end
 
 @testitem "additive hazards: the density and its slope at a zero effect" begin
@@ -443,7 +446,7 @@ end
     for q in (0.0, 0.1, 0.2, 0.3, 0.9, 1.0)
         @test quantile(d, q) == quantile(base, q)
     end
-    @test_throws DomainError quantile(d, 1.1)
+    @test_throws "requires p in [0, 1]" quantile(d, 1.1)
 end
 
 @testitem "a discrete effect that gives an impossible hazard is refused" begin
@@ -522,7 +525,8 @@ end
         @test minimum(d) == first(points)
         for x in points
             @test insupport(d, x)
-            @test isfinite(logpdf(d, x))
+            @test logpdf(d, x) ≈ log(pdf(d, x))
+            @test pdf(d, x) > 0
         end
         for x in (points[2] + 0.03, last(points) + 0.03, last(points) + 1, -1.0)
             @test !insupport(d, x)
@@ -707,7 +711,9 @@ end
     )
     x = [0.2; 0.3; 0.3; 0.2; vec(effects)]
     @test ForwardDiff.gradient(joint, x) ≈ ForwardDiff.gradient(apart, x)
-    @test_throws DimensionMismatch apply_hazard_effects(ones(3) / 3, effects)
+    @test_throws "one entry per delay" apply_hazard_effects(
+        ones(3) / 3, effects
+    )
     @test size(apply_hazard_effects(ones(4) / 4, zeros(4, 0))) == (4, 0)
 end
 

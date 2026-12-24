@@ -86,11 +86,11 @@ end
 
     # The quantile exists up to the mass.
     @test quantile(d, 0.1) ≈ quantile(inner, 0.1 / p)
-    @test_throws DomainError quantile(d, 0.5)
+    @test_throws "never reached" quantile(d, 0.5)
     for lp in (-0.05, -0.2)
         @test logccdf(d, invlogccdf(d, lp)) ≈ lp
     end
-    @test_throws DomainError invlogccdf(d, log1p(-p))
+    @test_throws "never reached" invlogccdf(d, log1p(-p))
     @test invlogccdf(thin(inner, 1.0), -1.0) == invlogccdf(inner, -1.0)
 
     # The statistics are those of the event given that it occurs.
