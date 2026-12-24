@@ -1157,7 +1157,7 @@ function _plain_quantile(d::_IdentityModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
-    p == one(p) && return float(maximum(d))
+    p == one(p) && return _plain_invlogccdf(d, oftype(float(p), -Inf))
     return _cdf_quantile(d, p)
 end
 
@@ -1500,7 +1500,7 @@ function _plain_quantile(d::_NumericModified, p::Real)
     zero(p) <= p <= one(p) ||
         throw(DomainError(p, "quantile requires p in [0, 1]"))
     p == zero(p) && return float(minimum(d))
-    p == one(p) && return float(maximum(d))
+    p == one(p) && return _plain_invlogccdf(d, oftype(float(p), -Inf))
     return _cdf_quantile(d, p)
 end
 
