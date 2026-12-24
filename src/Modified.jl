@@ -537,6 +537,12 @@ chosen by dispatch:
   of the base can be missed, so use [`piecewise_effect`](@ref) for a short
   window.
 
+With the `log` link the density at the end of a bounded support is zero for an
+effect above zero and infinite for one below, so a record at a truncation bound
+has a `logpdf` of `-Inf` or `Inf`. An added hazard keeps it finite.
+
+A vector of points shares its work, so score many points in one call.
+
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
 same numeric path. The `logit` link is a probability link for a discrete base;
 on a continuous base, whose hazard is a rate that can exceed one, use a rate
