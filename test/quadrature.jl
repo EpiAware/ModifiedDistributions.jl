@@ -480,3 +480,29 @@ end
         )
     end
 end
+
+@testitem "a hazard that fades far past the bulk of its base" begin
+    using Distributions
+
+    # The hazard of each base falls below the effect where almost none of the
+    # base is left, and more of the slower law is.
+    for (base, effect) in (
+            (LogNormal(1.0, 0.3), -1.0), (LogNormal(1.0, 0.3), -0.7),
+            (LogNormal(1.0, 0.3), -0.2), (InverseGamma(6.0, 5.0), -0.1),
+        )
+        ts = exp.(range(-6, 8; length = 200_001))
+        rates = max.(exp.(logpdf.(base, ts) .- logccdf.(base, ts)) .+ effect, 0)
+        steps = (rates[1:(end - 1)] .+ rates[2:end]) .* diff(ts) ./ 2
+        total = sum(steps)
+        for d in (
+                modify(base, effect; link = identity),
+                modify(base, t -> effect; link = identity),
+            )
+            @test occurrence_probability(d) ≈ -expm1(-total) rtol = 1.0e-7
+            for i in (120_001, 140_001, 200_001)
+                @test logccdf(d, ts[i]) ≈ -sum(steps[1:(i - 1)]) rtol = 1.0e-5
+            end
+            @test logpdf(d, last(ts)) == logpdf(d, Inf) == -Inf
+        end
+    end
+end

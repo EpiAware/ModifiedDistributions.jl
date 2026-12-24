@@ -33,9 +33,12 @@ end
 _can_clamp(d::_IdentityModified) = d.effect < zero(d.effect)
 _can_clamp(d::_NumericModified) = d.link !== LogLink
 
+# The corners up to a deep quantile of the base. One further out has next to no
+# density beside it.
 function _clamp_points(d)
     d_p = primal_distribution(d)
     base = get_dist(d_p)
     lo, hi = promote(float(minimum(base)), float(maximum(base)))
-    return _clamp_knots(d_p, lo, min(hi, oftype(hi, _scan_upper(base))))
+    top = oftype(hi, _event_quantile(base, 1 - 1.0e-8))
+    return _clamp_knots(d_p, lo, min(hi, top))
 end

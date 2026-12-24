@@ -1021,21 +1021,6 @@ function _nearest_zero(f, a, b)
     return (a + b) / 2
 end
 
-# An upper limit for a clamp-knot scan, tied to the base's own scale (a deep
-# upper quantile) rather than to a query point, so a far-out query cannot
-# coarsen the scan grid past the (bounded) active band. Beyond the base's
-# bulk the hazard is either exhausted or (for an additive clamp) clamped to
-# zero, so there are no knots to find there. Shared by the identity closed
-# form (`_identity_cumhazard_clamped`) and the numeric path. Evaluated on
-# `primal_distribution` so AD parameters neither enter `quantile` nor taint the
-# scan endpoint, falling back to +Inf if the deep quantile overflows.
-function _scan_upper(dist)
-    dist_p = primal_distribution(dist)
-    q = float(_event_quantile(dist_p, 1 - 1.0e-8))
-    T = float(safe_partype(dist_p))
-    return isfinite(q) ? oftype(zero(T), q) : oftype(zero(T), Inf)
-end
-
 # The clamped additive cumulative hazard H*(x) = ∫ₘˣ max(h(u) + β, 0) du,
 # summed exactly over the active panels between the clamp knots.
 function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
@@ -1058,11 +1043,9 @@ function _identity_cumhazard_clamped(d::_IdentityModified, x::Real)
         xf = oftype(xf, _just_before(d.dist, primal(xf)))
     end
     c = -β
-    # The scan runs to a deep base quantile capped at xf, independent of how
-    # far out xf is, so it always resolves the active band; the summation
-    # below still integrates the panels exactly up to xf.
-    scan_hi = min(primal(xf), _scan_upper(d.dist))
-    knots = _hazard_crossings(d.dist, m, scan_hi, c)
+    # A heavy tail can lose its hazard far past the bulk of the base, so the
+    # scan runs all the way to `x`.
+    knots = _hazard_crossings(d.dist, m, primal(xf), c)
     edges = [m; knots; xf]
     H = convert(T, start)
     @inbounds for i in 1:(length(edges) - 1)
@@ -1234,7 +1217,7 @@ function logpdf(d::_NumericModified, x::Real)
 end
 
 function _plain_logpdf(d::_NumericModified, x::Real)
-    insupport(d, x) || return oftype(float(x), -Inf)
+    insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     return _numeric_logpdf(d, x) + _points_logccdf(d, x, minimum(d.dist))
 end
