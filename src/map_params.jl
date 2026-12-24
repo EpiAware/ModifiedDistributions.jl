@@ -48,8 +48,9 @@ _map_own(g::G, f::_Opened{F}) where {G, F} =
     _Opened{F}(map(x -> _map_own(g, x), f.captured))
 _map_own(g::G, op::ThinOp) where {G} = ThinOp(g(op.factor))
 function _map_own(g::G, e::PiecewiseEffect) where {G}
-    return PiecewiseEffect(map(g, e.breaks), map(g, e.multipliers))
+    return PiecewiseEffect(map(g, e.breaks), _map_own(g, e.multipliers))
 end
+_map_own(g::G, h::_Held) where {G} = h
 function _map_own(g::G, s::_SegmentStarts) where {G}
     return _SegmentStarts(map(g, s.cumhaz), map(g, s.logS))
 end

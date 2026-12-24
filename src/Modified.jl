@@ -307,6 +307,18 @@ struct PiecewiseEffect{
     end
 end
 
+# Multipliers that are part of the shape of a law and not parameters, as those
+# of a `gate`. The type says so, because a fitted multiplier can be zero too.
+struct _Held <: AbstractVector{Float64}
+    values::Vector{Float64}
+end
+Base.size(h::_Held) = size(h.values)
+Base.@propagate_inbounds Base.getindex(h::_Held, i::Int) = h.values[i]
+Base.getindex(h::_Held, r::AbstractUnitRange{Int}) = _Held(h.values[r])
+_own(h::_Held) = _Held(copy(h.values))
+
+_has_held(effect::PiecewiseEffect) = effect.multipliers isa _Held
+
 @doc "
 
 Build a [`PiecewiseEffect`](@ref): a piecewise-constant proportional-hazards
@@ -601,10 +613,12 @@ A [`piecewise_effect`](@ref) special case (breaks at `opens`/`closes`,
 multipliers `0`/`1`/`0` under the log link): the hazard is off before
 `opens` (survival stays at one), the base hazard runs unmodified inside the
 window, and it switches off again at `closes` (survival flattens there
-forever). The flattened residual survival is the probability the event
-never occurs, making the result a deliberately sub-stochastic (defective)
-law: query it with [`occurrence_probability`](@ref)/[`is_defective`](@ref), the same
-accessor any other defective wrapper reads through.
+forever). The multipliers are fixed, so only the window can be fitted. Use a
+`piecewise_effect` to fit a multiplier. The flattened residual survival is the
+probability the event never occurs, making the result a deliberately
+sub-stochastic (defective) law: query it with
+[`occurrence_probability`](@ref)/[`is_defective`](@ref), the same accessor any
+other defective wrapper reads through.
 
 # Arguments
 - `dist`: the base distribution to gate.
@@ -636,7 +650,7 @@ function gate(dist, opens::Real, closes::Real)
         )
     )
     effect = piecewise_effect(;
-        breaks = [opens, closes], multipliers = [0.0, 1.0, 0.0]
+        breaks = [opens, closes], multipliers = _Held([0.0, 1.0, 0.0])
     )
     return modify(dist, effect; link = LogLink)
 end
@@ -1440,14 +1454,19 @@ end
 
 pdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_pdf, d, x)
 
-# A fitted multiplier of zero has no density, but the density grows with it, and
-# the exponential of a log density of `-Inf` does not say so.
 function _plain_pdf(d::_PiecewiseModified, x::Real)
+    lp = _plain_logpdf(d, x)
+    return primal(lp) == -Inf ? _switched_off_pdf(d, x, exp(lp)) : exp(lp)
+end
+
+# A fitted multiplier of zero has no density, but the density grows with it, and
+# the exponential of a log density of `-Inf`, here `none`, does not say so. Kept
+# out of line, as it is rare.
+@noinline function _switched_off_pdf(d, x, none)
+    insupport(d, x) && isfinite(x) && !_is_point_mass(d.dist, x) || return none
     i, here, H = _segment_hazard(d, x)
     θ = d.effect.multipliers[i]
-    primal(θ) > 0 && return exp(_plain_logpdf(d, x))
-    insupport(d, x) && isfinite(x) && isfinite(here) || return zero(H)
-    _is_point_mass(d.dist, x) && return exp(_point_logpdf(d, x))
+    (primal(θ) > 0 || !isfinite(here)) && return none
     return θ * exp(logpdf(d.dist, x) - here - H)
 end
 

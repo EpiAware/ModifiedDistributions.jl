@@ -47,6 +47,7 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
 import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, AbstractModifiedDistribution, Affine,
+    _has_held,
     Weighted, Transformed, Modified, TimeThinned, Tilted, ThinOp,
     PiecewiseEffect, PiecewiseProbability, get_prob, get_scale, get_shift,
     get_weight, get_effect, get_link, get_op, get_factor, get_rate
@@ -261,11 +262,11 @@ leaf_var(d::AbstractModifiedDistribution) = var(d)
 #   `tilt`                   `rate`
 #   `modify`, scalar effect  `effect`
 #   `modify`, per-bin effect `effect_1`, `effect_2`, ...
-#   `modify`, piecewise      `breaks_1`, ..., and the non-zero `multiplier_i`
+#   `modify`, piecewise      `breaks_1`, ..., `multiplier_1`, ...
+#   `gate`                   `breaks_1`, `breaks_2`
 #
-# A function effect or thin probability carries no parameters, and a zero
-# multiplier is structure (a `gate` is zero outside its window), so neither is
-# listed.
+# A function effect or thin probability carries no parameters, so it is not
+# listed. A multiplier is numbered by its segment, whatever its value.
 
 _extra(value, support) = (; value, support)
 
@@ -292,10 +293,9 @@ _effect_names(::Real) = [:effect]
 _effect_names(::Function) = Symbol[]
 _effect_names(effect::AbstractVector) = _numbered(:effect, length(effect))
 function _effect_names(effect::PiecewiseEffect)
-    return vcat(
-        _numbered(:breaks, length(effect.breaks)),
-        _numbered(:multiplier, count(!iszero, effect.multipliers))
-    )
+    breaks = _numbered(:breaks, length(effect.breaks))
+    _has_held(effect) && return breaks
+    return vcat(breaks, _numbered(:multiplier, length(effect.multipliers)))
 end
 
 function _own_params(d::Affine)
@@ -323,10 +323,8 @@ function _effect_params(effect::AbstractVector)
 end
 function _effect_params(effect::PiecewiseEffect)
     breaks = [_extra(b, (-Inf, Inf)) for b in effect.breaks]
-    multipliers = [
-        _extra(m, (0.0, Inf)) for m in effect.multipliers if !iszero(m)
-    ]
-    return vcat(breaks, multipliers)
+    _has_held(effect) && return breaks
+    return vcat(breaks, [_extra(m, (0.0, Inf)) for m in effect.multipliers])
 end
 
 # The layers of a modifier stack, outermost first, and the leaf under them.
@@ -395,18 +393,9 @@ _effect_with(::AbstractVector, vals, ks) = [vals[k] for k in ks]
 function _effect_with(effect::PiecewiseEffect, vals, ks)
     nbreaks = length(effect.breaks)
     breaks = [vals[ks[i]] for i in 1:nbreaks]
-    free = [vals[ks[i]] for i in (nbreaks + 1):length(ks)]
-    return PiecewiseEffect(breaks, _fill_multipliers(effect.multipliers, free))
-end
-
-# The multipliers with each non-zero entry replaced, in order, by `free`.
-function _fill_multipliers(old, free)
-    out = similar(old, promote_type(eltype(old), eltype(free)))
-    next = 0
-    for i in eachindex(old)
-        out[i] = iszero(old[i]) ? zero(eltype(out)) : free[next += 1]
-    end
-    return out
+    _has_held(effect) && return PiecewiseEffect(breaks, effect.multipliers)
+    multipliers = [vals[ks[i]] for i in (nbreaks + 1):length(ks)]
+    return PiecewiseEffect(breaks, multipliers)
 end
 
 # The empty-`NamedTuple` method disambiguates this from the core's generic

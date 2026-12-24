@@ -12,6 +12,9 @@
     steps = piecewise_effect(;
         breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]
     )
+    starts_shut = piecewise_effect(;
+        breaks = [1.0, 3.0], multipliers = [0.0, 2.0, 0.0]
+    )
     shifted(d) = affine(d; scale = 2.0, shift = 1.0)
     # Each modifier, and the names of its own parameters on a leaf.
     modifiers = (
@@ -103,8 +106,11 @@ end
         modify(delay, steps) => (
             :breaks_1, :breaks_2, :multiplier_1, :multiplier_2, :multiplier_3,
         ),
-        # The zero multipliers of a gate are not parameters.
-        gate(delay, 1.0, 3.0) => (:breaks_1, :breaks_2, :multiplier_1),
+        modify(delay, starts_shut) => (
+            :breaks_1, :breaks_2, :multiplier_1, :multiplier_2, :multiplier_3,
+        ),
+        # A gate has only its window.
+        gate(delay, 1.0, 3.0) => (:breaks_1, :breaks_2),
         ModifiedDistributions.Tilted(delay, 0.2) => (:rate,),
         thin(thin(delay, 0.4), 0.7) => (:thin_1, :thin_2),
         shifted(thin(thin(thin(delay, 0.2), 0.4), 0.7)) =>
@@ -194,6 +200,10 @@ end
     prior = Uniform(0.0, 4.0)
     share = Beta(2.0, 2.0)
     window = gate(delay, 1.0, 3.0)
+    stepped(m) = modify(
+        delay,
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = collect(m))
+    )
     bins = modify(
         Binomial(4, 0.5), [0.1, 0.2, -0.1, 0.3, 0.0]; link = LogitLink
     )
@@ -242,6 +252,15 @@ end
             modify(delay, steps), (; multiplier_2 = prior), [1.5],
             get_multipliers, [1.0, 1.5, 0.5],
         ),
+        # A multiplier keeps the number of its segment when one of them is zero.
+        (
+            (
+                stepped(k == zero_at ? 0.0 : Float64(k) for k in 1:3),
+                NamedTuple{(Symbol(:multiplier_, i),)}((prior,)), [1.5],
+                get_multipliers,
+                [k == i ? 1.5 : k == zero_at ? 0.0 : Float64(k) for k in 1:3],
+            ) for zero_at in 1:3 for i in 1:3
+        )...,
         (
             thin(delay, [1.0, 3.0], [0.2, 0.8, 0.5]),
             (; thin_breaks_1 = prior, thin_prob_2 = share), [1.2, 0.6],
