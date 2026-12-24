@@ -989,6 +989,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [2.0, 1.0, 0.5, 2.0, 1.2], (Constant([0.5, 1.5, 1.7, 4.0]),)
     )
+    # A batch shares one mesh, or one search for where the hazard is cut off.
+    for (name, link, effect) in (
+            ("function", log, β -> (t -> β * exp(-t))),
+            ("function additive", identity, β -> (t -> -β * exp(-t))),
+            ("negative additive", identity, β -> -β),
+        )
+        _push!(
+            "Modified $name effect Gamma batch loglikelihood",
+            (θ, xs) -> loglikelihood(
+                modify(Gamma(θ[1], θ[2]), effect(θ[3]); link), xs
+            ),
+            [2.0, 1.5, 0.1], (Constant([0.5, 4.0, 1.5, 1.5]),)
+        )
+    end
     # A constant array of the caller's beside fitted values, as fixed break
     # times usually are.
     _push!(

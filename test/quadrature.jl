@@ -452,6 +452,42 @@ end
     end
 end
 
+@testitem "a batch on one mesh scores each point as on its own" begin
+    using Distributions, ForwardDiff
+
+    bases = (
+        Gamma(2.0, 1.5), Weibull(0.7, 2.0), Uniform(1.0, 3.0), Normal(1.0, 1.0),
+        censored(Normal(1.0, 1.0); lower = 0.0, upper = 2.5),
+        MixtureModel(LogNormal.(log.([1.0, 300.0]), 0.02), [0.5, 0.5]),
+    )
+    effects = (
+        (log, t -> 0.2 * exp(-t)), (identity, t -> -0.2 * exp(-t)),
+        (identity, -0.2), (identity, 0.2),
+    )
+    for base in bases, (link, effect) in effects
+        link === identity && minimum(base) == -Inf && continue
+        d = modify(base, effect; link)
+        @test ModifiedDistributions._has_batched_method(logpdf, d) ==
+            (effect !== 0.2)
+        # Out of order, repeated, outside the support, at its ends and far out.
+        xs = [
+            quantile.(base, [0.6, 0.1, 0.95, 0.1]); -1.0; 0.0; 2.5; 3.0; 400.0;
+            Inf
+        ]
+        for f in (logpdf, pdf, logccdf, ccdf, cdf, logcdf)
+            @test f(d, xs) ≈ [f(d, x) for x in xs] rtol = 1.0e-7
+            @test f(d, xs) isa Vector{Float64}
+        end
+        @test loglikelihood(d, xs[1:4]) ≈ sum(logpdf(d, x) for x in xs[1:4])
+        @test isempty(logpdf(d, Float64[]))
+        @test logpdf(d, xs[1:1]) == [logpdf(d, xs[1])]
+        # The points can be fitted too.
+        ys = xs[1:4]
+        @test ForwardDiff.gradient(y -> loglikelihood(d, y), ys) ≈
+            [ForwardDiff.derivative(y -> logpdf(d, y), y) for y in ys]
+    end
+end
+
 @testitem "every event happens under a function effect with no lower end" begin
     using Distributions, Random
 
