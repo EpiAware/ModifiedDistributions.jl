@@ -191,7 +191,7 @@ function _cumhazards(d::Modified, xs)
     falls = isempty(breaks) ? () : _hazard_falls(d, segs[1][1], segs[end][2])
     T = promote_type(
         typeof(total), typeof(m), typeof(top), float(eltype(xs)),
-        float(eltype(breaks))
+        eltype(breaks)
     )
     out = Vector{T}(undef, length(xs))
     for i in eachindex(out)
@@ -809,7 +809,7 @@ function _moment(d, center, power)
         base, _MomentWeight(inner, center, power),
         _finite_minimum(base), float(maximum(base))
     )
-    return total / occurrence_probability(d)
+    return _fraction(total, occurrence_probability(d))
 end
 
 # The detection probability jumps at its breaks, so each segment is integrated
@@ -827,7 +827,7 @@ function _moment(d::_PiecewiseThinned, center, power)
             _weighted_integral(base, w, a, c; from_start)
     end
     total += _move_break_masses(base, f, t -> (t - center)^power, lo, hi)
-    return total / occurrence_probability(d)
+    return _fraction(total, occurrence_probability(d))
 end
 
 @doc "

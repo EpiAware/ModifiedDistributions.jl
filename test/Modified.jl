@@ -797,3 +797,70 @@ end
     @test logccdf(thin(base, 1.0), 900.0) == logccdf(base, 900.0)
     @test logccdf(thin(base, 0.0), 900.0) == 0
 end
+
+@testitem "a hazard stays exact when hardly anything is left" begin
+    using Distributions, ForwardDiff
+    using ModifiedDistributions: apply_hazard_effects, delay_hazard
+
+    # The same sums in enough digits to hold every term.
+    function exact(f, x)
+        return setprecision(BigFloat, 4_000) do
+            Float64.(f(big.(x)))
+        end
+    end
+    # Falls by a factor `exp(-rate)` a day, with the rest on the last day.
+    function falling(rate, last_day)
+        return [
+            d == last_day ? exp(-rate * d) : exp(-rate * d) * -expm1(-rate)
+                for d in 0:last_day
+        ]
+    end
+    # With nothing left the hazard is one.
+    function plain(pmf)
+        return map(eachindex(pmf)) do d
+            left = sum(pmf[d:end])
+            left > 0 ? pmf[d] / left : one(left)
+        end
+    end
+
+    # Rounding in the sum of a PMF is not mass beyond the grid.
+    normal_days(μ, σ) = (p = pdf.(Normal(μ, σ), 0:19); p ./ sum(p))
+    for μ in 1.0:0.7:6.0, σ in 0.3:0.1:1.0
+        pmf = normal_days(μ, σ)
+        @test delay_hazard(pmf) ≈ exact(plain, pmf) rtol = 1.0e-12
+    end
+    # Real mass beyond it still is.
+    @test delay_hazard([0.5, 0.25]) == [0.5, 1.0]
+    @test delay_hazard([0.5, 0.2, 0.1])[2] ≈ 0.4
+
+    # The mass left runs through every size there is, and there is no jump
+    # where the way it is worked out changes.
+    for (T, rate, last_day) in ((Float64, 9.0, 90), (Float32, 1.0f0, 110))
+        hazard = delay_hazard(T.(falling(rate, last_day)))
+        left = T.(exp.(-rate .* (0:last_day)))
+        ordinary = left .> floatmin(T) / eps(T)
+        ordinary[end] = false
+        @test hazard[ordinary] ≈ fill(T(-expm1(-rate)), count(ordinary))
+        @test all(h -> 0 <= h <= 1, hazard)
+        @test last(hazard) == 1
+    end
+
+    # First and second derivatives, with the mass left on the last day at an
+    # ordinary size and on both sides of each change.
+    wave(h) = sum(x * sin(1.7i) for (i, x) in enumerate(h))
+    for last_day in (5, 25, 26, 42, 60, 77)
+        score(r) = wave(delay_hazard(falling(r, last_day)))
+        slope(r) = ForwardDiff.derivative(score, r)
+        # The same hazard on every day but the last, where it is one.
+        reference(r) = wave([fill(-expm1(-r), last_day); 1])
+        reference_slope(r) = ForwardDiff.derivative(reference, r)
+        @test slope(9.0) ≈ reference_slope(9.0) rtol = 1.0e-7
+        @test ForwardDiff.derivative(slope, 9.0) ≈
+            ForwardDiff.derivative(reference_slope, 9.0) rtol = 1.0e-5
+    end
+
+    # A count on a day with next to no mass before or after it still scores.
+    pmf = falling(9.0, 60)
+    moved = apply_hazard_effects(pmf, zeros(61))
+    @test log.(moved[1:60]) ≈ log.(pmf[1:60]) rtol = 1.0e-10
+end

@@ -167,3 +167,31 @@ end
         similar(θ), tape, [0.8, 0.4]
     )
 end
+
+@testitem "A compiled tape follows a hazard with nothing left" tags = [
+    :ad, :reversediff_compiled,
+] begin
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions: apply_hazard_effects, delay_hazard
+    using ReverseDiff: ReverseDiff
+
+    # At the last rate the final days have a probability of zero.
+    points = ([0.5, -1.0], [9.0, 0.3], [60.0, -2.0])
+    pmf(rate) = [exp(-rate * d) * -expm1(-rate) for d in 0:20]
+    wave(v) = sum(x * sin(1.7i) for (i, x) in enumerate(v))
+    for target in (
+            θ -> wave(delay_hazard(pmf(θ[1]))),
+            θ -> wave(apply_hazard_effects(pmf(θ[1]), fill(θ[2], 21))),
+        )
+        for recorded in points
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(target, recorded)
+            )
+            for θ in points
+                g = ReverseDiff.gradient!(similar(θ), tape, θ)
+                @test g ≈ ForwardDiff.gradient(target, θ) rtol = 1.0e-6 atol =
+                    1.0e-12
+            end
+        end
+    end
+end
