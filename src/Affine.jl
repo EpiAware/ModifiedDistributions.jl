@@ -65,7 +65,10 @@ round(logpdf(d, 5.0); digits = 4)
 # See also
 - [`Affine`](@ref): the wrapped type
 "
-function affine(dist; scale::Real = 1, shift::Real = 0)
+@inline function affine(dist; scale::Real = 1, shift::Real = 0)
+    # Inlined because Enzyme forward gives a wrong gradient, with no error, when
+    # an untyped global goes by keyword into a call that is not. The same goes
+    # for each `@inline` on a function with keywords.
     s, h = promote(float(scale), float(shift))
     return Affine(dist, s, h)
 end

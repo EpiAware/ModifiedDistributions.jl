@@ -96,7 +96,7 @@ round(logpdf(d, 2.0), digits = 4)
 
 See also: [`ConditionedOn`](@ref)
 "
-function conditioned_on(
+@inline function conditioned_on(
         dist, pred::Function; prob = nothing, max_tries::Integer = 1000
     )
     return ConditionedOn(dist, pred, prob, max_tries)

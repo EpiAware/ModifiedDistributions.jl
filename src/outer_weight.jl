@@ -4,9 +4,14 @@
 
 _reweight(d::Weighted, law) = Weighted(law, d.weight)
 
-affine(d::Weighted; kwargs...) = _reweight(d, affine(d.dist; kwargs...))
-modify(d::Weighted, effect; kwargs...) =
-    _reweight(d, modify(d.dist, effect; kwargs...))
+# The keywords are named and `affine` is written out for the sake of Enzyme
+# forward (see `affine`).
+@inline function affine(d::Weighted; scale::Real = 1, shift::Real = 0)
+    s, h = promote(float(scale), float(shift))
+    return Weighted(Affine(d.dist, s, h), d.weight)
+end
+@inline modify(d::Weighted, effect; link = log) =
+    _reweight(d, modify(d.dist, effect; link))
 tilt(d::Weighted, rate::Real) = _reweight(d, tilt(d.dist, rate))
 thin(d::Weighted, p::Real) = _reweight(d, thin(d.dist, p))
 thin(d::Weighted, p::Function) = _reweight(d, thin(d.dist, p))
@@ -18,8 +23,11 @@ function thin(
 end
 series_transform(d::Weighted, op) = _reweight(d, series_transform(d.dist, op))
 cumulative(d::Weighted) = _reweight(d, cumulative(d.dist))
-conditioned_on(d::Weighted, pred::Function; kwargs...) =
-    _reweight(d, conditioned_on(d.dist, pred; kwargs...))
+@inline function conditioned_on(
+        d::Weighted, pred::Function; prob = nothing, max_tries::Integer = 1000
+    )
+    return _reweight(d, conditioned_on(d.dist, pred; prob, max_tries))
+end
 
 # The wrappers of Distributions read the `logpdf` as the log density too. The
 # method for bounds of one type settles an ambiguity with Distributions.
