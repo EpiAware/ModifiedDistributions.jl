@@ -10,13 +10,15 @@ end
 _log_odds(p::Real) = logit(p)
 @inline _log_odds(p::AbstractFloat) = log(p / (one(p) - p))
 
-# A derivative of a plain number squares what it is divided by, so the `exp` in
-# there is never large.
-_logistic(x::Real) =
-    _off_tape(typeof(x)) ? inv(one(x) + exp(-x)) : logistic(x)
-@inline function _logistic(x::AbstractFloat)
-    small = exp(-abs(x))
-    return (x < 0 ? small : one(small)) / (one(small) + small)
+# A derivative squares what it is divided by, so the `exp` in there is never
+# large. A number on a tape can change sign when used again, and has a rule.
+@inline function _logistic(x::Real)
+    _off_tape(typeof(x)) || return logistic(x)
+    if x < 0
+        small = exp(x)
+        return small / (one(small) + small)
+    end
+    return inv(one(x) + exp(-x))
 end
 
 # The unclamped logit, used only where `LogitLink` is applied to a continuous

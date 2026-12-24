@@ -191,7 +191,7 @@ function _cumhazards(d::Modified, xs)
     falls = isempty(breaks) ? () : _hazard_falls(d, segs[1][1], segs[end][2])
     T = promote_type(
         typeof(total), typeof(m), typeof(top), float(eltype(xs)),
-        float(eltype(breaks))
+        eltype(breaks)
     )
     out = Vector{T}(undef, length(xs))
     for i in eachindex(out)
