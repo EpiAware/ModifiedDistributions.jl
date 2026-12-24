@@ -1738,8 +1738,7 @@ function _snap(dist, x::Real, slack)
     x_p = primal(x)
     isfinite(x_p) || return x
     point = primal(_nearest_point(dist, x_p))
-    return abs(point - x_p) <= slack + 4 * eps(float(x_p)) ? oftype(x, point) :
-        x
+    return abs(point - x_p) <= slack ? oftype(x, point) : x
 end
 
 function _on_support_points(dist, x::Real)

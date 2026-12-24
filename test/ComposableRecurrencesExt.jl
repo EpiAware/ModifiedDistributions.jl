@@ -109,11 +109,12 @@ ambiguity" begin
     @test delay_masses(ModifiedDistributions.weight(Gamma(2.0, 1.0)), 6) ≈
         delay_masses(Gamma(2.0, 1.0), 6)
 
-    # A thin leaf in a Recurrence (lag 1 onwards).
+    # A thin leaf in a Recurrence halves the growth.
     g = Gamma(2.0, 1.0)
     r = Recurrence(thin(g, 0.5); lags = 5)
     r_full = Recurrence(g; lags = 5)
-    @test r.kernel ≈ 0.5 .* r_full.kernel
+    history = [1.0, 3.0, 2.0, 4.0]
+    @test r(ones(6); history) ≈ r_full(fill(0.5, 6); history)
 
     # No `delay_masses` method ambiguities between the two packages (other
     # ambiguities in the test environment come from unrelated packages).
