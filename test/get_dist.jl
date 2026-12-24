@@ -3,18 +3,16 @@
     using ConvolvedDistributions: get_dist_recursive
 
     base = LogNormal(1.5, 0.75)
-    for wrapped in (
-            affine(base; scale = 2.0, shift = 1.0), weight(base, 2.5),
-            thin(base, 0.3), cumulative(base), modify(base, 0.3),
+    inner = affine(base; scale = 3.0)
+    for wrap in (
+            d -> affine(d; scale = 2.0, shift = 1.0), d -> weight(d, 2.5),
+            d -> thin(d, 0.3), cumulative, d -> modify(d, 0.3),
+            d -> tilt(d, -0.1), d -> thin(d, t -> exp(-t)),
         )
-        @test @inferred(get_dist(wrapped)) === base
-        @test @inferred(get_dist_recursive(wrapped)) === base
-    end
-
-    inner = affine(base; scale = 2.0, shift = 1.0)
-    for nested in (thin(inner, 0.5), weight(inner, 3.0))
-        @test get_dist(nested) === inner
-        @test @inferred(get_dist_recursive(nested)) === base
+        for d in (base, inner)
+            @test @inferred(get_dist(wrap(d))) === d
+            @test @inferred(get_dist_recursive(wrap(d))) === base
+        end
     end
     @test get_dist_recursive(thin(weight(base, 1.5), 0.4)) === base
 
