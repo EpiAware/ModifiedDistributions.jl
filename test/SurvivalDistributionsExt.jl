@@ -34,7 +34,6 @@ on Modified" begin
     dexp = modify(Exponential(2.0), 0.3; link = log)
     t_tail = 5_000.0
     @test ccdf(dexp, t_tail) == 0.0
-    @test isfinite(cumhazard(dexp, t_tail))
     @test cumhazard(dexp, t_tail) ≈ exp(0.3) * (t_tail / 2.0) rtol = 1.0e-12
     @test hazard(dexp, t_tail) ≈ exp(0.3) / 2.0 rtol = 1.0e-12
     @test loghazard(dexp, t_tail) ≈ 0.3 - log(2.0) rtol = 1.0e-12

@@ -44,24 +44,27 @@ end
 
     # No probability of the event, no density.
     d = conditioned_on(base, x -> x > 1.0)
-    @test_throws ArgumentError logpdf(d, 2.0)
-    @test_throws ArgumentError pdf(d, 2.0)
+    @test_throws "pass `prob`" logpdf(d, 2.0)
+    @test_throws "pass `prob`" pdf(d, 2.0)
 
     # The conditional cdf and quantile are not available.
     full = conditioned_on(base, x -> x > 1.0; prob = 0.6)
     for f in (cdf, logcdf, ccdf, logccdf, quantile, invlogccdf)
-        @test_throws ArgumentError f(full, 2.0)
+        @test_throws "use `rand` and `logpdf`" f(full, 2.0)
     end
 
     # A condition that is too rare for the number of tries is an error.
     rare = conditioned_on(base, x -> x > 1.0e6; max_tries = 20)
-    @test_throws ErrorException rand(Xoshiro(1), rare)
+    @test_throws "tries" rand(Xoshiro(1), rare)
 
     # Bad arguments.
-    @test_throws ArgumentError conditioned_on(base, x -> x > 1.0; prob = 0.0)
-    @test_throws ArgumentError conditioned_on(base, x -> x > 1.0; prob = 1.5)
-    @test_throws ArgumentError conditioned_on(base, x -> x > 1.0; prob = "half")
-    @test_throws ArgumentError conditioned_on(base, x -> x > 1.0; max_tries = 0)
+    for (prob, message) in (
+            (0.0, "must lie in (0, 1]"), (1.5, "must lie in (0, 1]"),
+            ("half", "must be a probability"),
+        )
+        @test_throws message conditioned_on(base, x -> x > 1.0; prob)
+    end
+    @test_throws "at least 1" conditioned_on(base, x -> x > 1.0; max_tries = 0)
 end
 
 @testitem "conditioned_on works for a discrete base" begin
@@ -89,7 +92,7 @@ end
 
     # Without `prob` the density is refused; with it, it is the base density
     # over the probability of the event.
-    @test_throws ArgumentError logpdf(d, first(draws))
+    @test_throws "pass `prob`" logpdf(d, first(draws))
     scored = conditioned_on(chain, r -> r.a + r.b > 6.0; prob = 0.3)
     x = first(draws)
     @test logpdf(scored, x) ≈ logpdf(chain, x) - log(0.3)

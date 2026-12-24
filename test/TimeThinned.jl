@@ -32,7 +32,7 @@
         @test cdf(d, quantile(d, q)) ≈ q atol = 1.0e-7
     end
     @test invlogccdf(d, log(0.6)) ≈ quantile(d, 0.4)
-    @test_throws DomainError quantile(d, 0.95)
+    @test_throws "quantile is undefined" quantile(d, 0.95)
 
     # A draw is missing when the event is not observed.
     xs = rand(MersenneTwister(1), d, 20_000)
@@ -60,11 +60,11 @@ end
     using ModifiedDistributions, Distributions
 
     # A probability outside [0, 1] is rejected where it is evaluated.
-    @test_throws DomainError thin(Exponential(1.0), t -> 2.0)
-    @test_throws DomainError thin(Exponential(1.0), t -> -0.1)
+    @test_throws "must lie in [0, 1]" thin(Exponential(1.0), t -> 2.0)
+    @test_throws "must lie in [0, 1]" thin(Exponential(1.0), t -> -0.1)
 
     # A discrete base is not thinned by time.
-    @test_throws ArgumentError thin(Poisson(3.0), t -> 0.5)
+    @test_throws "defined for a continuous" thin(Poisson(3.0), t -> 0.5)
 
     d = thin(Exponential(2.0), t -> 0.5)
     @test params(d) == params(Exponential(2.0))

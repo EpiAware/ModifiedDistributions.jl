@@ -30,14 +30,16 @@ end
 @testitem "a piecewise thin rejects bad breaks and probabilities" begin
     using ModifiedDistributions, Distributions
 
-    @test_throws ArgumentError thin(Exponential(2.0), [1.0, 2.0], [0.5, 0.5])
+    @test_throws "one more probability than" thin(
+        Exponential(2.0), [1.0, 2.0], [0.5, 0.5]
+    )
     three = [0.5, 0.5, 0.5]
-    @test_throws ArgumentError thin(Exponential(2.0), [2.0, 1.0], three)
-    @test_throws ArgumentError thin(Exponential(2.0), [1.0, 1.0], three)
-    @test_throws ArgumentError thin(Exponential(2.0), [1.0], [0.5, 1.5])
-    @test_throws ArgumentError thin(Exponential(2.0), [1.0], [-0.1, 0.5])
+    @test_throws "strictly increasing" thin(Exponential(2.0), [2.0, 1.0], three)
+    @test_throws "strictly increasing" thin(Exponential(2.0), [1.0, 1.0], three)
+    @test_throws "must lie in [0, 1]" thin(Exponential(2.0), [1.0], [0.5, 1.5])
+    @test_throws "must lie in [0, 1]" thin(Exponential(2.0), [1.0], [-0.1, 0.5])
     dnp = DiscreteNonParametric([1, 2], [0.5, 0.5])
-    @test_throws ArgumentError thin(dnp, [1.5], [0.5, 0.5])
+    @test_throws "defined for a continuous" thin(dnp, [1.5], [0.5, 0.5])
 end
 
 @testitem "the piecewise thin has exact mass, cdf and ccdf" begin
@@ -81,7 +83,7 @@ end
     for p in (0.1, 0.3, 0.5)
         @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-6
     end
-    @test_throws DomainError quantile(d, mass + 0.05)
+    @test_throws "is undefined" quantile(d, mass + 0.05)
 
     # The share of draws that are observed is the occurrence probability.
     draws = rand(Xoshiro(1), d, 20_000)

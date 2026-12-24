@@ -1,1141 +1,360 @@
-@testitem "Modified constructor and link normalisation" begin
+# Laws with a modified hazard: how one is built, and that it has the hazard it
+# should.
+
+@testsnippet ModifiedLaws begin
     using Distributions
-    using LogExpFunctions: logit
+    using LogExpFunctions: logit, logistic
+    using ModifiedDistributions: hazard_link
 
-    base = LogNormal(1.5, 0.5)
-
-    # Default link is the log (proportional hazards) link.
-    d = modify(base, 0.5)
-    @test d isa ModifiedDistributions.Modified
-    @test d.link === ModifiedDistributions.LogLink
-    @test d.effect == 0.5
-
-    # The functions `log`, `identity` and `logit` normalise onto the named
-    # links.
-    @test modify(base, 0.5; link = log).link ===
-        ModifiedDistributions.LogLink
-    @test modify(base, 0.5; link = identity).link ===
-        ModifiedDistributions.IdentityLink
-    @test modify(
-        base, 0.5; link = ModifiedDistributions.LogLink
-    ).link ===
-        ModifiedDistributions.LogLink
-
-    # Anything else is not a link and throws, symbols included.
-    @test_throws "ArgumentError: unknown link cloglog" modify(
-        base, 0.5; link = :cloglog
+    hazard(d, t) = exp(logpdf(d, t) - logccdf(d, t))
+    lognormal, weibull = LogNormal(1.5, 0.5), Weibull(1.5, 2.0)
+    steps = piecewise_effect(;
+        breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]
     )
-    @test_throws "ArgumentError: unknown link log" modify(
-        base, 0.5; link = :log
+    level(t) = t < 1 ? 1.0 : t < 3 ? 2.0 : 0.5
+    cloglog = hazard_link(h -> log(-log1p(-h)), η -> -expm1(-exp(η)))
+
+    # Each law with the hazard it should have and the share of events that
+    # happen.
+    laws = (
+        "log" => (
+            modify(lognormal, 0.5), t -> exp(0.5) * hazard(lognormal, t), 1.0,
+        ),
+        "log, less" => (
+            modify(Gamma(2.0, 1.5), -0.7),
+            t -> exp(-0.7) * hazard(Gamma(2.0, 1.5), t), 1.0,
+        ),
+        "additive" => (
+            modify(weibull, 0.3; link = identity),
+            t -> hazard(weibull, t) + 0.3, 1.0,
+        ),
+        "additive from 1 to 3" => (
+            modify(Uniform(1.0, 3.0), 0.4; link = identity),
+            t -> 1 / (3 - t) + 0.4, 1.0,
+        ),
+        "additive, less" => (
+            modify(Weibull(2.0, 3.0), -0.1; link = identity),
+            t -> max(2t / 9 - 0.1, 0), 1.0,
+        ),
+        "additive, cut off" => (
+            modify(lognormal, -0.4; link = identity),
+            t -> max(hazard(lognormal, t) - 0.4, 0), 0.042346,
+        ),
+        "function" => (
+            modify(lognormal, t -> 0.1t),
+            t -> exp(0.1t) * hazard(lognormal, t), 1.0,
+        ),
+        "additive function" => (
+            modify(lognormal, t -> 0.1t; link = identity),
+            t -> hazard(lognormal, t) + 0.1t, 1.0,
+        ),
+        "additive function, cut off" => (
+            modify(lognormal, t -> -0.4; link = identity),
+            t -> max(hazard(lognormal, t) - 0.4, 0), 0.042346,
+        ),
+        "logit" => (
+            modify(Exponential(5.0), 0.5; link = logit),
+            t -> logistic(logit(0.2) + 0.5), 1.0,
+        ),
+        "own link" => (
+            modify(Exponential(5.0), 0.5; link = cloglog),
+            t -> cloglog.invlink(cloglog.g(0.2) + 0.5), 1.0,
+        ),
+        "steps" => (
+            modify(weibull, steps), t -> level(t) * hazard(weibull, t), 1.0,
+        ),
+        "gate" => (
+            gate(weibull, 1.0, 3.0),
+            t -> (1 <= t < 3) * hazard(weibull, t),
+            1 - ccdf(weibull, 3.0) / ccdf(weibull, 1.0),
+        ),
     )
-
-    # A discrete base with a scalar effect is rejected: the discrete path needs
-    # a per-bin vector effect.
-    @test_throws "ArgumentError: a discrete base distribution requires" modify(
-        Poisson(3.0), 0.5
-    )
-
-    # A per-bin vector effect on a continuous base is rejected.
-    @test_throws "ArgumentError: a per-bin vector effect requires" modify(
-        base, [0.1, 0.2, 0.3]
-    )
-
-    # A continuous base needs a scalar `Real` or a callable effect; any other
-    # type (here a tuple) is rejected clearly at construction.
-    @test_throws "got effect::Tuple{Float64, Float64}" modify(base, (0.1, 0.2))
-
-    # Negative additive (identity link) effects take the clamped closed form.
-    dneg = modify(base, -0.1; link = identity)
-    @test dneg isa ModifiedDistributions.Modified
-    @test ModifiedDistributions.get_effect(dneg) == -0.1
-
-    # A callable effect on a continuous base constructs (its evaluation is the
-    # numeric quadrature path); get_effect returns the callable.
-    fx = t -> 0.1 * t
-    dcall = modify(base, fx)
-    @test dcall isa ModifiedDistributions.Modified
-    @test ModifiedDistributions.get_effect(dcall) === fx
-
-    # General links on a continuous base take the
-    # numeric cumulative-hazard path.
-    @test modify(base, 0.5; link = logit) isa ModifiedDistributions.Modified
-    @test modify(base, 0.5; link = ModifiedDistributions.LogitLink) isa
-        ModifiedDistributions.Modified
-    cloglog = ModifiedDistributions.hazard_link(
-        h -> log(-log1p(-h)), eta -> -expm1(-exp(eta))
-    )
-    @test cloglog isa ModifiedDistributions.HazardLink
-    # The wrapped pair is a genuine link/inverse: it round-trips.
-    for h in (0.1, 0.3, 0.6, 0.9)
-        @test cloglog.invlink(cloglog.g(h)) ≈ h
-    end
-    @test modify(base, 0.5; link = cloglog) isa ModifiedDistributions.Modified
-
-    # A discrete base accepts a per-bin vector effect under ANY link (the
-    # per-bin reconstruction is link-agnostic and needs no numeric integration).
-    disc = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
-    for lk in (logit, log, identity, cloglog)
-        @test modify(disc, fill(0.1, 5); link = lk) isa
-            ModifiedDistributions.Modified
-    end
-
-    # A per-bin vector on a discrete base makes the Modified a discrete
-    # univariate distribution (value support propagates from the base).
-    @test modify(disc, fill(0.1, 5)) isa UnivariateDistribution{Discrete}
-    @test modify(base, 0.5) isa UnivariateDistribution{Continuous}
 end
 
-@testitem "Modified support, params, get_dist and nothing passthrough" begin
-    using Distributions
-    using ConvolvedDistributions: get_dist_recursive
+@testitem "a modified law has the hazard it should" setup = [ModifiedLaws] begin
+    using QuadGK
 
-    base = LogNormal(1.5, 0.5)
-    d = modify(base, 0.5)
+    # One integrand for every law, so that `quadgk` is compiled once.
+    current = Ref{Function}(identity)
+    integrand(t) = Float64(current[](t))
 
-    @test get_dist(d) === base
-    @test get_dist_recursive(d) === base
-    @test minimum(d) == minimum(base)
-    @test maximum(d) == maximum(base)
-    @test insupport(d, 1.0)
-    @test !insupport(d, -1.0)
-    @test params(d) == (params(base)..., 0.5)
-    @test eltype(d) == Float64
-
-    # `nothing` means "no modification": the base flows through unchanged.
-end
-
-@testitem "Modified log link proportional-hazards identities" begin
-    using Distributions
-
-    bases = (LogNormal(1.5, 0.5), Gamma(2.0, 1.5), Weibull(1.5, 2.0))
-    for base in bases, beta in (-0.7, 0.5, 1.2)
-
-        theta = exp(beta)
-        d = modify(base, beta)
-        for x in (0.5, 1.0, 2.0, 4.0, 8.0)
-            @test ccdf(d, x) ≈ ccdf(base, x)^theta
-            @test logccdf(d, x) ≈ theta * logccdf(base, x)
-            @test logpdf(d, x) ≈
-                beta + logpdf(base, x) +
-                (theta - 1) * logccdf(base, x)
-            @test pdf(d, x) ≈ exp(logpdf(d, x))
-            @test cdf(d, x) + ccdf(d, x) ≈ 1.0
-            # atol guards the deep upper tail where logcdf is ~ -1e-12 and
-            # the two routes differ only in floating-point cancellation.
-            @test logcdf(d, x) ≈ log(cdf(d, x)) atol = 1.0e-10
-        end
-    end
-end
-
-@testitem "Modified zero effect reproduces the base" begin
-    using Distributions
-
-    base = Gamma(2.0, 1.5)
-    for link in (log, identity)
-        d = modify(base, 0.0; link = link)
-        @test d isa ModifiedDistributions.Modified
-        for x in (0.5, 1.0, 2.5, 6.0)
-            @test logpdf(d, x) ≈ logpdf(base, x)
-            @test logccdf(d, x) ≈ logccdf(base, x)
-            @test cdf(d, x) ≈ cdf(base, x)
-        end
-    end
-end
-
-@testitem "Modified identity link additive-hazards identities" begin
-    using Distributions
-
-    for base in (LogNormal(1.0, 0.5), Weibull(1.5, 2.0))
-        for beta in (0.1, 0.3, 1.0)
-            d = modify(base, beta; link = identity)
-            for x in (0.5, 1.0, 2.0, 4.0)
-                @test logccdf(d, x) ≈ logccdf(base, x) - beta * x
-                h = exp(logpdf(base, x) - logccdf(base, x))
-                @test logpdf(d, x) ≈
-                    log(h + beta) + logccdf(base, x) - beta * x
+    for (name, (d, expected, mass)) in laws
+        @testset "$name" begin
+            lo = minimum(d)
+            # The last is past every break.
+            xs = filter(x -> insupport(d, x), lo .+ [0.5, 0.9, 1.5, 1.9, 3.5])
+            current[] = expected
+            for x in xs
+                # The breaks help the integral, not the law.
+                ends = [lo; filter(t -> lo < t < x, [1.0, 3.0]); x]
+                H, _ = quadgk(integrand, ends...; rtol = 1.0e-9)
+                @test logccdf(d, x) ≈ -H atol = 1.0e-7
+                @test logpdf(d, x) ≈ log(expected(x)) - H atol = 1.0e-7
+                @test cdf(d, x) ≈ -expm1(-H) atol = 1.0e-7
+                @test ccdf(d, x) ≈ 1 - cdf(d, x)
+                @test logcdf(d, x) ≈ log(cdf(d, x))
                 @test pdf(d, x) ≈ exp(logpdf(d, x))
-                @test cdf(d, x) + ccdf(d, x) ≈ 1.0
+            end
+            for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
+                @test f(d, xs) isa Vector{Float64}
+                @test f(d, xs) ≈ [f(d, x) for x in xs]
+            end
+            @test insupport(d, lo + 1) && !insupport(d, lo - 1)
+            @test (logpdf(d, lo - 1), logccdf(d, lo - 1)) == (-Inf, 0.0)
+            @test cdf(d, lo) == 0
+            @test occurrence_probability(d) ≈ mass atol = 1.0e-6
+            @test cdf(d, 1.0e6) ≈ mass atol = 1.0e-6
+            @test is_defective(d) == (mass < 1)
+        end
+    end
+end
+
+@testitem "a modified law inverts" setup = [ModifiedLaws] begin
+    for (name, (d, _, mass)) in laws
+        @testset "$name" begin
+            for p in mass .* (0.05, 0.5, 0.95)
+                @test cdf(d, quantile(d, p)) ≈ p rtol = 1.0e-6
+                @test logccdf(d, invlogccdf(d, log1p(-p))) ≈ log1p(-p) rtol =
+                    1.0e-6
+            end
+            @test quantile(d, 0.0) == invlogccdf(d, 0.0) == minimum(d)
+            for p in (-0.1, 1.1)
+                @test_throws "in [0, 1]" quantile(d, p)
+            end
+            for lp in (0.1, NaN)
+                @test_throws "in (-Inf, 0]" invlogccdf(d, lp)
+            end
+            if mass < 1
+                never = r"is undefined|cannot be reached|is never reached"
+                for p in ((1 + mass) / 2, 1.0)
+                    @test_throws never quantile(d, p)
+                end
+                for lp in (log1p(-mass) - 0.5, -Inf)
+                    @test_throws never invlogccdf(d, lp)
+                end
+                continue
+            end
+            @test quantile(d, 1.0) == invlogccdf(d, -Inf) == maximum(d)
+            # `1 - exp(lp)` is one to every digit from about -37.
+            for lp in (-10.0, -50.0, -1000.0)
+                isfinite(maximum(d)) && lp < -10 && continue
+                @test logccdf(d, invlogccdf(d, lp)) ≈ lp rtol = 1.0e-6
             end
         end
     end
 end
 
-@testitem "Modified identity link accrues hazard from support minimum" begin
-    using Distributions
-
-    # A base whose support starts above zero: the additive hazard accrues
-    # from the support minimum m, logccdf*(x) = logccdf(x) - beta * (x - m),
-    # so survival is continuous at m and the density integrates to one.
-    base = Uniform(1.0, 3.0)
-    beta = 0.4
-    d = modify(base, beta; link = identity)
-    @test ccdf(d, 1.0 + 1.0e-10) ≈ 1.0 atol = 1.0e-8
-    @test logccdf(d, 2.0) ≈ logccdf(base, 2.0) - beta * (2.0 - 1.0)
-    @test cdf(d, 3.0) ≈ 1.0
-    xs = range(1.0, 3.0; length = 21)
-    @test issorted(cdf.(d, xs))
-    for p in (0.05, 0.25, 0.5, 0.75, 0.95)
-        @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-8
-    end
-
-    # The density integrates to one over the support.
-    ts = range(1.0, 3.0; length = 200_000)
-    h = step(ts)
-    integral = sum(pdf(d, t) for t in ts) * h
-    @test isapprox(integral, 1.0; atol = 1.0e-3)
-
-    # Bases without a finite lower support bound are rejected.
-    @test_throws "finite lower support bound" modify(
-        Normal(0.0, 1.0), 0.5; link = identity
-    )
-
-    # Regression: for a base with minimum zero the accrual reduces to
-    # beta * x, anchoring the m = 0 specialisation.
-    e = Exponential(2.0)
-    de = modify(e, 0.3; link = identity)
-    for x in (0.5, 1.0, 2.0)
-        @test logccdf(de, x) ≈ logccdf(e, x) - 0.3 * x
-    end
-end
-
-@testitem "Modified quantile and cdf round trip" begin
-    using Distributions
-
-    base = Weibull(1.5, 2.0)
-    cases = (
-        (log, 0.8), (log, -0.5), (log, 0.0),
-        (identity, 0.4), (identity, 0.0),
-    )
-    for (link, beta) in cases
-        d = modify(base, beta; link = link)
-        for p in (0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
-            @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-8
-        end
-    end
-end
-
-@testitem "Modified rand matches cdf empirically" begin
-    using Distributions, Random, Statistics
-
-    rng = MersenneTwister(42)
-    d = modify(LogNormal(1.0, 0.5), 0.7)
-    xs = rand(rng, d, 50_000)
-    for q in (1.0, 2.0, 3.0, 5.0)
-        @test isapprox(mean(xs .<= q), cdf(d, q); atol = 0.01)
-    end
-
-    di = modify(LogNormal(1.0, 0.5), 0.3; link = identity)
-    ys = rand(rng, di, 20_000)
-    for q in (1.0, 2.0, 4.0)
-        @test isapprox(mean(ys .<= q), cdf(di, q); atol = 0.015)
-    end
-end
-
-@testitem "Modified batched vector observations" begin
-    using Distributions
-
-    xs = [0.5, 1.5, 3.0]
-
-    # Per-point results equal the scalar map on both analytic paths, with a
-    # stable eltype. A vector observation on a modifier is per-point (vector
-    # result), unlike the Product{Weighted} joint-scalar convention.
-    for d in (
-            modify(LogNormal(1.5, 0.5), -log(2.0)),
-            modify(Exponential(1.0), 0.2; link = identity),
-        )
-        for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
-            batched = f(d, xs)
-            @test batched ≈ map(x -> f(d, x), xs)
-            @test batched isa Vector{Float64}
-        end
-    end
-end
-
-@testitem "Modified callable effect evaluates via the numeric path" begin
-    using Distributions
-
-    base = LogNormal(1.5, 0.5)
-    effect = t -> 0.1 * t
-
-    # The base hazard h(u) = f(u)/S(u), computed independently of the
-    # package's own `_base_hazard`.
-    function ref_hazard(dist, u)
-        logS = logccdf(dist, u)
-        return isfinite(logS) ? exp(logpdf(dist, u) - logS) : Inf
-    end
-
-    # A brute-force trapezoidal reference for the modified log-survival,
-    # matching the general formula in the `Modified` docstring,
-    # H*(t) = ∫ₘᵗ max(g⁻¹(g(h(u)) + effect(u)), 0) du, with plain arithmetic
-    # rather than the package's own quadrature path.
-    function brute_logccdf(dist, eff, g, ginv, x; n = 200_000)
-        m = minimum(dist)
-        x <= m && return 0.0
-        us = range(m, x; length = n)
-        du = step(us)
-        acc = 0.0
-        for u in us
-            hstar = max(ginv(g(ref_hazard(dist, u)) + eff(u)), 0.0)
-            acc += hstar * du
-        end
-        return -acc
-    end
-
-    # A callable effect on a continuous base is a time-varying hazard whose
-    # cumulative-hazard integral has no closed form, so it takes the numeric
-    # path. Construction succeeds;
-    # get_effect returns the callable; params drops it (a callable carries no
-    # numeric parameters).
-    for (link, g, ginv) in ((log, log, exp), (identity, identity, identity))
-        d = modify(base, effect; link = link)
-        @test d isa ModifiedDistributions.Modified
-        @test ModifiedDistributions.get_effect(d)(2.0) ≈ 0.2
-        @test params(d) == params(base)
-        # Below the support survival is one; in-support evaluation matches the
-        # brute-force reference, and the identity pdf(x) = h*(x) S*(x) holds
-        # exactly by the definition of the hazard.
-        @test logccdf(d, 0.0) == 0.0
-        ref = brute_logccdf(base, effect, g, ginv, 2.0)
-        @test logccdf(d, 2.0) ≈ ref atol = 1.0e-4
-        @test cdf(d, 2.0) ≈ 1 - ccdf(d, 2.0)
-        hstar2 = max(ginv(g(ref_hazard(base, 2.0)) + effect(2.0)), 0.0)
-        @test pdf(d, 2.0) ≈ hstar2 * ccdf(d, 2.0)
-    end
-end
-
-@testitem "Modified negative additive effect stays a valid clamped law" begin
-    using Distributions
-
-    # An additive-hazard model is only valid where h(t) + β >= 0. For a negative
-    # β the raw hazard can go below zero near the origin, so the modified hazard
-    # is clamped to max(h + β, 0). logpdf, logccdf and cdf must use that clamped
-    # hazard and stay mutually consistent and monotone.
-    bases = (LogNormal(1.5, 0.5), Weibull(2.0, 3.0))
-    betas = (-0.1, -0.4, 0.2)
-    grid = collect(0.0:0.25:12.0)
-
-    for b in bases, beta in betas
-
-        d = modify(b, beta; link = identity)
-        cdfs = cdf.(Ref(d), grid)
-        @test all(c -> -1.0e-10 <= c <= 1 + 1.0e-10, cdfs)
-        @test all(diff(cdfs) .>= -1.0e-10)
-        for x in grid
-            @test cdf(d, x) + ccdf(d, x) ≈ 1
-            @test pdf(d, x) >= -1.0e-12
-        end
-    end
-
-    # The closed-form clamped cumulative hazard matches a fine brute-force
-    # trapezoidal integral of max(h(u) + β, 0), so the survival is exact.
-    function brute_cumhazard(base, beta, x; n = 400_000)
-        m = minimum(base)
-        x <= m && return 0.0
-        us = range(m, x; length = n)
-        du = step(us)
-        acc = 0.0
-        for u in us
-            logS = logccdf(base, u)
-            h = isfinite(logS) ? exp(logpdf(base, u) - logS) : Inf
-            acc += max(h + beta, 0.0) * du
-        end
-        return acc
-    end
-    for (b, beta) in ((LogNormal(1.5, 0.5), -0.2), (Weibull(2.0, 3.0), -0.3))
-        d = modify(b, beta; link = identity)
-        for x in (1.0, 2.0, 4.0, 6.0)
-            @test -logccdf(d, x) ≈ brute_cumhazard(b, beta, x) atol = 3.0e-3
-        end
-    end
-end
-
-@testitem "Modified identity closed form cdf stays monotone far past the \
-active clamp band" begin
-    using Distributions
-
-    # The clamp-knot scan stops at a deep base quantile, so a far-out x does not
-    # make its step too coarse to find the band where the hazard clears the
-    # clamp level.
-    d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    c500 = cdf(d, 500.0)
-    @test c500 ≈ 0.042346 atol = 1.0e-5
-    @test cdf(d, 1.0e4) ≈ c500 atol = 1.0e-8
-    @test cdf(d, 1.0e6) ≈ c500 atol = 1.0e-8
-    @test cdf(d, 1.0e4) >= c500 - 1.0e-10
-    @test cdf(d, 1.0e6) >= c500 - 1.0e-10
-end
-
-@testitem "Modified negative additive defective law quantile throws" begin
-    using Distributions
-
-    # A LogNormal hazard peaks then decays, so a strong negative additive effect
-    # clamps most of the hazard away and leaves the law sub-stochastic: its cdf
-    # converges below one, so a high-probability quantile is undefined and must
-    # throw rather than return a garbage bracket.
-    d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    total = cdf(d, 500.0)
-    @test 0.0 < total < 1.0
-    @test_throws DomainError quantile(d, 0.99)
-    @test_throws DomainError quantile(d, min(total + 0.2, 0.999))
-
-    # Below the total mass the quantile is well defined and round-trips against
-    # the same clamped cdf.
-    plo = total / 2
-    @test cdf(d, quantile(d, plo)) ≈ plo atol = 1.0e-6
-
-    # A proper (non-defective) negative-additive law round-trips at all p.
-    dp = modify(Weibull(2.0, 3.0), -0.1; link = identity)
-    for p in (0.1, 0.25, 0.5, 0.75, 0.9)
-        @test cdf(dp, quantile(dp, p)) ≈ p atol = 1.0e-6
-    end
-end
-
-@testitem "Modified discrete per-bin reporting-hazard reconstruction" begin
-    using Distributions
-    using LogExpFunctions: logit
-
-    # A discretised, truncated LogNormal delay as a plain discrete distribution
-    # over the integer grid 0:(n-1).
-    n = 11
-    trunc = truncated(LogNormal(1.5, 0.5); upper = Float64(n) - 0.5)
-    raw = [pdf(trunc, Float64(g)) for g in 0:(n - 1)]
-    probs = raw ./ sum(raw)
-    ic = DiscreteNonParametric(collect(0:(n - 1)), probs)
-    base_pmf = [pdf(ic, Float64(g)) for g in 0:(n - 1)]
-    effects = collect(range(-0.5, 0.5; length = n))
-
-    # The logit-link discrete path equals `apply_hazard_effects` lifted onto the
-    # distribution.
-    m = modify(ic, effects; link = logit)
-    mpmf = [pdf(m, Float64(b)) for b in 0:(n - 1)]
-    ref = ModifiedDistributions.apply_hazard_effects(base_pmf, effects)
-    @test mpmf ≈ ref
-    @test sum(mpmf) ≈ 1.0
-
-    # The reconstruction sums to one for ANY link (the final-bin hazard is
-    # pinned to one, so the reconstructed masses telescope to one), and the cdf
-    # accumulates the pmf and is complementary. An additive effect has to leave
-    # room in each bin.
-    room = 0.2 .* (1 .- ModifiedDistributions.delay_hazard(base_pmf))
-    for (link, change) in (
-            (logit, effects), (log, effects), (identity, room),
-            (ModifiedDistributions.hazard_link(h -> h, e -> e), room),
-        )
-        mm = modify(ic, change; link = link)
-        @test sum(pdf(mm, Float64(b)) for b in 0:(n - 1)) ≈ 1.0
-        @test cdf(mm, 4.0) + ccdf(mm, 4.0) ≈ 1.0
-        @test cdf(mm, 4.0) ≈ sum(pdf(mm, Float64(b)) for b in 0:4)
-        # Outside the grid: pdf zero, cdf saturates.
-        @test pdf(mm, -1.0) == 0.0
-        @test cdf(mm, -1.0) == 0.0
-        @test cdf(mm, Float64(n)) ≈ 1.0
-    end
-
-    # The logit link keeps each bin's hazard between 0 and 1 for any effect, so
-    # logpdf and logccdf are the logs of the pmf and survival.
-    ml = modify(ic, effects; link = logit)
-    for b in 0:(n - 1)
-        @test pdf(ml, Float64(b)) >= 0
-    end
-    @test logpdf(ml, 2.0) ≈ log(pdf(ml, 2.0))
-    @test logccdf(ml, 3.0) ≈ log(ccdf(ml, 3.0))
-
-    # Zero effect reconstructs the baseline hazard with the final-bin
-    # maximum-delay constraint; the first n-1 bins match the raw masses.
-    m0 = modify(ic, zeros(n); link = logit)
-    m0pmf = [pdf(m0, Float64(b)) for b in 0:(n - 1)]
-    @test m0pmf[1:(n - 1)] ≈ base_pmf[1:(n - 1)]
-    @test sum(m0pmf) ≈ 1.0
-
-    # rand returns grid points and roughly tracks the PMF.
+@testitem "a modified law draws from its cdf" setup = [ModifiedLaws] begin
     using Random
-    rng = MersenneTwister(1)
-    samples = [rand(rng, m) for _ in 1:20000]
-    @test all(s -> s in 0.0:1.0:Float64(n - 1), samples)
-    @test count(==(0.0), samples) / 20000 ≈ mpmf[1] atol = 1.0e-2
-end
 
-@testitem "Modified reporting-hazard vector helpers round-trip" begin
-    using Distributions
-
-    # delay_hazard and hazard_to_pmf are inverse maps; the final-bin hazard is
-    # pinned to one so the reconstructed PMF sums to one.
-    pmf = [0.2, 0.3, 0.3, 0.2]
-    h = ModifiedDistributions.delay_hazard(pmf)
-    @test h[end] == 1.0
-    @test ModifiedDistributions.hazard_to_pmf(h) ≈ pmf
-    @test sum(ModifiedDistributions.hazard_to_pmf(h)) ≈ 1.0
-
-    # A zero effect leaves the PMF unchanged (up to the max-delay constraint).
-    @test ModifiedDistributions.apply_hazard_effects(pmf, zeros(4)) ≈ pmf
-
-    # Mismatched lengths throw.
-    @test_throws DimensionMismatch ModifiedDistributions.apply_hazard_effects(
-        pmf, [0.1, 0.2]
-    )
-end
-
-@testitem "Modified effect surface: scalar vs callable vs vector" begin
-    using Distributions
-
-    base = LogNormal(1.5, 0.5)
-    disc = DiscreteNonParametric(collect(0:4), fill(0.2, 5))
-
-    # Each effect kind constructs on the right base under both closed-form
-    # links, and evaluates to the value the modification implies, not merely
-    # the right type.
-    dlog = modify(base, 0.5; link = log)
-    @test dlog isa UnivariateDistribution{Continuous}
-    @test logccdf(dlog, 2.0) ≈ exp(0.5) * logccdf(base, 2.0)
-
-    did = modify(base, 0.3; link = identity)
-    @test did isa UnivariateDistribution{Continuous}
-    @test logccdf(did, 2.0) ≈ logccdf(base, 2.0) - 0.3 * 2.0
-
-    # A constant callable effect still takes the numeric quadrature path
-    # but β(t) = 0.5 for all t is the same proportional-hazards model
-    # as the scalar effect 0.5, so the two must agree.
-    dcall = modify(base, t -> 0.5; link = log)
-    @test dcall isa UnivariateDistribution{Continuous}
-    @test logccdf(dcall, 2.0) ≈ logccdf(dlog, 2.0) atol = 1.0e-6
-
-    # Discrete per-bin vector effects under both links reconstruct the exact
-    # PMF given by hazard -> link -> add -> invlink -> PMF, computed here with
-    # plain arithmetic rather than by calling into the package itself.
-    function ref_modified_pmf(pmf, effects, glink, ginv)
-        n = length(pmf)
-        surv = 1.0
-        h = zeros(n)
-        for d in 1:n
-            h[d] = surv > 0 ? pmf[d] / surv : 1.0
-            surv -= pmf[d]
+    for (name, (d, _, mass)) in laws
+        @testset "$name" begin
+            draws = rand(Xoshiro(1), d, 10_000)
+            @test any(ismissing, draws) == (mass < 1)
+            @test rand(Xoshiro(2), d) isa Union{Missing, Float64}
+            seen = collect(skipmissing(draws))
+            @test length(seen) / 10_000 ≈ mass atol = 0.02
+            for p in (0.2, 0.5, 0.8)
+                @test count(<=(quantile(d, p * mass)), seen) / length(seen) ≈
+                    p atol = 0.05
+            end
         end
-        h[n] = 1.0
-        hstar = [d == n ? 1.0 : ginv(glink(h[d]) + effects[d]) for d in 1:n]
-        p = zeros(n)
-        surv2 = 1.0
-        for d in 1:n
-            p[d] = surv2 * hstar[d]
-            surv2 -= p[d]
-        end
-        return p
     end
+end
 
-    effects = fill(0.2, 5)
-    base_pmf = [pdf(disc, Float64(b)) for b in 0:4]
-    for (link, glink, ginv) in (
-            (log, log, exp), (identity, identity, identity),
+@testitem "what a modified law reports about itself" setup = [
+    ModifiedLaws,
+] begin
+    using ConvolvedDistributions: get_dist_recursive
+    using ModifiedDistributions: IdentityLink, LogLink, LogitLink, Modified,
+        PiecewiseEffect, get_effect
+
+    d = modify(lognormal, 0.5)
+    @test d isa Modified && d isa UnivariateDistribution{Continuous}
+    @test get_dist(d) === get_dist_recursive(d) === lognormal
+    @test (d.link, get_effect(d)) == (LogLink, 0.5)
+    @test params(d) == (params(lognormal)..., 0.5)
+    @test eltype(d) == Float64
+    # A function or a set of steps is not a parameter.
+    @test params(modify(lognormal, sin)) == params(lognormal)
+    @test params(modify(lognormal, steps)) == params(lognormal)
+    @test get_effect(modify(lognormal, sin)) === sin
+    @test steps isa PiecewiseEffect
+    @test (steps.breaks, steps.multipliers) == ([1.0, 3.0], [1.0, 2.0, 0.5])
+
+    for (link, named) in (
+            (log, LogLink), (identity, IdentityLink), (logit, LogitLink),
+            (LogLink, LogLink), (cloglog, cloglog),
         )
-        dd = modify(disc, effects; link = link)
-        @test dd isa UnivariateDistribution{Discrete}
-        ref = ref_modified_pmf(base_pmf, effects, glink, ginv)
-        got = [pdf(dd, Float64(b)) for b in 0:4]
-        @test got ≈ ref
+        @test modify(lognormal, 0.5; link).link === named
     end
+    @test cloglog.invlink(cloglog.g(0.3)) ≈ 0.3
 end
 
-@testitem "Modified occurrence_probability and is_defective: proper laws \
-are never defective" begin
-    using Distributions
-    using LogExpFunctions: logit
-
-    # Proportional hazards (log link): S* = S^θ, θ = exp(β) > 0, always decays
-    # to zero. Never defective regardless of the sign of β.
-    for beta in (-0.5, 0.0, 0.7)
-        d = modify(LogNormal(1.5, 0.5), beta; link = log)
-        @test occurrence_probability(d) == 1.0
-        @test !is_defective(d)
+@testitem "an effect or link that does not fit is refused" setup = [
+    ModifiedLaws,
+] begin
+    count = Poisson(3.0)
+    @test_throws "discrete base distribution requires" modify(count, 0.5)
+    @test_throws "discrete base distribution requires" modify(count, steps)
+    @test_throws "one effect for each bin" modify(count, Float64[])
+    @test_throws "per-bin vector effect requires" modify(lognormal, [0.1, 0.2])
+    @test_throws "got effect::Tuple" modify(lognormal, (0.1, 0.2))
+    @test_throws "finite lower support bound" modify(
+        Normal(), 0.5; link = identity
+    )
+    for link in (:log, :nope, sqrt)
+        @test_throws "hazard_link" modify(lognormal, 0.5; link)
     end
-
-    # Additive hazards (identity link) with a non-negative effect only adds
-    # hazard. Never defective.
-    for beta in (0.0, 0.3, 1.2)
-        d = modify(Weibull(2.0, 3.0), beta; link = identity)
-        @test occurrence_probability(d) == 1.0
-        @test !is_defective(d)
+    for link in (identity, logit)
+        @test_throws "only pairs with the log link" modify(
+            lognormal, steps; link
+        )
     end
+    # The hazard of a density can be above one, where `logit` has no value.
+    narrow = modify(Gamma(2.0, 0.2), 0.5; link = logit)
+    @test isfinite(logpdf(narrow, 0.02))
+    @test_throws "hazard between 0 and 1" logpdf(narrow, 3.0)
+    @test_throws "hazard between 0 and 1" cdf(narrow, 3.0)
 
-    # Discrete per-bin reporting hazard: the final-bin hazard is pinned to
-    # one, so the reconstructed PMF always sums to one. Never defective.
-    grid = collect(0:4)
-    base = DiscreteNonParametric(grid, fill(0.2, 5))
-    for beta in (fill(0.3, 5), fill(-0.9, 5))
-        d = modify(base, beta; link = logit)
-        @test occurrence_probability(d) == 1.0
-        @test !is_defective(d)
+    for (breaks, multipliers, message) in (
+            ([1.0], [1.0], "one more multiplier than"),
+            ([1.0, 1.0], [1.0, 2.0, 0.5], "strictly increasing"),
+            ([3.0, 1.0], [1.0, 2.0, 0.5], "strictly increasing"),
+            ([1.0], [1.0, -2.0], "non-negative"),
+        )
+        @test_throws message piecewise_effect(; breaks, multipliers)
     end
+    @test_throws "opens < closes" gate(weibull, 3.0, 1.0)
+    @test_throws "opens < closes" gate(weibull, 1.0, 1.0)
 end
 
-@testitem "Modified occurrence_probability and is_defective: negative \
-additive clamp" begin
-    using Distributions
+@testitem "a discrete law has the hazard it should under every link" setup = [
+    ModifiedLaws,
+] begin
+    using Random
+    using ModifiedDistributions: apply_hazard_effects
 
-    # A strong negative additive effect on a LogNormal (peaked, then decaying
-    # hazard) clamps most of the hazard away and leaves the law sub-stochastic:
-    # matches the plateaued cdf already exercised by the quantile-throws test.
-    d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    @test occurrence_probability(d) ≈ 0.042346 atol = 1.0e-5
-    @test is_defective(d)
-
-    # The complementary ccdf reports the same deficit consistently: as x grows
-    # the residual survival converges to 1 - occurrence_probability(d).
-    @test ccdf(d, 1.0e6) ≈ 1 - occurrence_probability(d) atol = 1.0e-8
-    @test cdf(d, 1.0e6) ≈ occurrence_probability(d) atol = 1.0e-8
-
-    # A mild negative effect on a monotone-decreasing (Exponential) hazard
-    # never clamps away all the mass permanently: still proper.
-    dp = modify(Weibull(2.0, 3.0), -0.1; link = identity)
-    @test occurrence_probability(dp) ≈ 1.0 atol = 1.0e-6
-    @test !is_defective(dp)
-
-    # A base with a finite upper support bound is evaluated exactly at that
-    # bound rather than by numeric cap search.
-    trunc_base = truncated(LogNormal(1.5, 0.5); upper = 10.0)
-    dt = modify(trunc_base, -0.4; link = identity)
-    @test occurrence_probability(dt) ≈ cdf(dt, 10.0)
-end
-
-@testitem "Modified occurrence_probability and is_defective: numeric \
-cumulative-hazard path" begin
-    using Distributions
-
-    # A callable effect takes the numeric path (_NumericModified) rather than
-    # the identity-link closed form, even for a constant callable, since the
-    # dispatch is on the effect's type. A constant negative callable therefore
-    # exercises occurrence_probability/is_defective through
-    # _defective_occurrence_probability the same way the closed-form identity
-    # path does, and must agree with it.
-    base = LogNormal(1.5, 0.5)
-    d_numeric = modify(base, t -> -0.4; link = identity)
-    d_closed = modify(base, -0.4; link = identity)
-    @test occurrence_probability(d_numeric) ≈
-        occurrence_probability(d_closed) atol = 1.0e-6
-    @test is_defective(d_numeric)
-    @test ccdf(d_numeric, 1.0e6) ≈
-        1 - occurrence_probability(d_numeric) atol = 1.0e-8
-
-    # A callable effect that never drives the hazard negative stays proper.
-    d_proper = modify(base, t -> 0.1 * t; link = identity)
-    @test occurrence_probability(d_proper) ≈ 1.0 atol = 1.0e-6
-    @test !is_defective(d_proper)
-end
-
-@testitem "piecewise_effect validation" begin
-    using ModifiedDistributions, Distributions
-
-    # One more multiplier than breaks is required.
-    @test_throws "needs one more multiplier than breakpoints" piecewise_effect(;
-        breaks = [1.0], multipliers = [1.0]
-    )
-    @test_throws "needs one more multiplier than breakpoints" piecewise_effect(;
-        breaks = [1.0, 3.0], multipliers = [1.0]
-    )
-
-    # Breakpoints must be strictly increasing.
-    @test_throws "breakpoints must be strictly increasing" piecewise_effect(;
-        breaks = [1.0, 1.0], multipliers = [1.0, 2.0, 0.5]
-    )
-    @test_throws "breakpoints must be strictly increasing" piecewise_effect(;
-        breaks = [3.0, 1.0], multipliers = [1.0, 2.0, 0.5]
-    )
-
-    # Multipliers must be non-negative.
-    @test_throws "multipliers must be non-negative" piecewise_effect(;
-        breaks = [1.0, 3.0], multipliers = [1.0, -2.0, 0.5]
-    )
-
-    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
-    @test pe isa ModifiedDistributions.PiecewiseEffect
-    @test pe.breaks == [1.0, 3.0]
-    @test pe.multipliers == [1.0, 2.0, 0.5]
-
-    # A single global multiplier (no breaks) is a valid degenerate case.
-    pe0 = piecewise_effect(; breaks = Float64[], multipliers = [2.0])
-    @test pe0.breaks == Float64[]
-end
-
-@testitem "modify with a PiecewiseEffect only pairs with the log link" begin
-    using Distributions
-    using LogExpFunctions: logit
-
-    base = Weibull(1.5, 2.0)
-    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
-    d = modify(base, pe; link = ModifiedDistributions.LogLink)
-    @test d isa ModifiedDistributions.Modified
-    @test d isa UnivariateDistribution{Continuous}
-
-    @test_throws "only pairs with the log link" modify(
-        base, pe; link = ModifiedDistributions.IdentityLink
-    )
-    @test_throws "only pairs with the log link" modify(
-        base, pe; link = logit
-    )
-    @test_throws "only pairs with the log link" modify(
-        base, pe; link = identity
-    )
-end
-
-@testitem "piecewise-modified closed form matches a brute-force cumulative \
-hazard" begin
-    using Distributions
-
-    base = Weibull(1.5, 2.0)
-    breaks = [1.0, 3.0]
-    multipliers = [1.0, 2.0, 0.5]
-    d = modify(
-        base, piecewise_effect(; breaks, multipliers);
-        link = ModifiedDistributions.LogLink
-    )
-
-    function brute_cumhazard(base, breaks, multipliers, x; n = 400_000)
-        m = minimum(base)
-        x <= m && return 0.0
-        us = range(m, x; length = n)
-        du = step(us)
-        acc = 0.0
-        for u in us
-            logS = logccdf(base, u)
-            h = isfinite(logS) ? exp(logpdf(base, u) - logS) : Inf
-            idx = searchsortedlast(breaks, u) + 1
-            acc += multipliers[idx] * h * du
+    pmf = [0.1, 0.2, 0.3, 0.25, 0.15]
+    base = DiscreteNonParametric(0:4, pmf)
+    baseline = pmf ./ reverse(cumsum(reverse(pmf)))
+    for (link, effect) in (
+            (log, [0.3, -0.2, 0.1, -0.4, 0.0]),
+            (identity, [0.2, -0.05, 0.1, 0.0, 0.0]),
+            (logit, [0.3, -0.2, 0.1, 5.0, 0.0]),
+            (cloglog, [0.3, -0.2, 0.1, -3.0, 0.0]),
+        )
+        d = modify(base, effect; link)
+        @test d isa UnivariateDistribution{Discrete}
+        # The last bin takes every event that is left.
+        g, inverse = d.link.g, d.link.invlink
+        h = [inverse.(g.(baseline[1:4]) .+ effect[1:4]); 1.0]
+        expected = h .* cumprod([1.0; 1 .- h[1:4]])
+        @test pdf.(d, 0:4) ≈ expected
+        @test cdf.(d, 0:4) ≈ cumsum(expected)
+        @test ccdf.(d, 0:3) ≈ 1 .- cumsum(expected)[1:4]
+        @test logccdf(d, 2) ≈ log(ccdf(d, 2))
+        @test cdf.(d, (-1, 5)) == (0, 1)
+        @test pdf.(d, (-1, 5)) == (0, 0)
+        link === logit &&
+            @test apply_hazard_effects(pmf, effect) ≈ expected
+        @test occurrence_probability(d) == 1 && !is_defective(d)
+        same = DiscreteNonParametric(0:4, expected)
+        for lp in (0.0, -0.1, -0.5, -1.5, -5.0, -Inf)
+            @test invlogccdf(d, lp) == invlogccdf(same, lp)
         end
-        return acc
+        @test_throws "requires lp in" invlogccdf(d, 0.05)
+        @test rand(Xoshiro(1), d) in 0:4
+        draws = rand(Xoshiro(1), d, 10_000)
+        @test [count(==(x), draws) for x in 0:4] ./ 10_000 ≈ expected atol =
+            0.03
     end
-
-    for x in (0.5, 1.0, 1.5, 2.5, 3.0, 5.0)
-        @test -logccdf(d, x) ≈
-            brute_cumhazard(base, breaks, multipliers, x) atol = 3.0e-3
-    end
+    # No effect returns the base.
+    @test pdf.(modify(base, zeros(5)), 0:4) ≈ pmf
 end
 
-@testitem "piecewise-modified segment boundary is right-continuous" begin
-    using Distributions
+@testitem "the hazards of a vector of masses" begin
+    using ModifiedDistributions: apply_hazard_effects, delay_hazard,
+        hazard_to_pmf
 
-    base = Weibull(1.5, 2.0)
-    # Hazard off before t=1, on (multiplier 1) from t=1 onward. The breakpoint
-    # value itself uses the upper segment's multiplier.
-    d = modify(
-        base, piecewise_effect(; breaks = [1.0], multipliers = [0.0, 1.0]);
-        link = ModifiedDistributions.LogLink
-    )
-
-    # Survival is continuous at the breakpoint (only the HAZARD jumps): no
-    # time has yet passed inside the new segment exactly at t=1.0.
-    @test ccdf(d, 0.999) ≈ 1.0
-    @test ccdf(d, 1.0) ≈ 1.0
-    # But the density already reflects the upper segment's multiplier there,
-    # and survival strictly decreases immediately afterward.
-    @test pdf(d, 1.0) > 0
-    @test ccdf(d, 1.0 + 1.0e-6) < 1.0
+    pmf = [0.2, 0.3, 0.3, 0.2]
+    @test delay_hazard(pmf) ≈ [0.2, 0.375, 0.6, 1.0]
+    @test hazard_to_pmf(delay_hazard(pmf)) ≈ pmf
+    @test apply_hazard_effects(pmf, zeros(4)) ≈ pmf
+    @test_throws "one entry per delay" apply_hazard_effects(pmf, [0.1, 0.2])
 end
 
-@testitem "piecewise-modified pdf/cdf/ccdf are consistent, monotone and \
-proper" begin
-    using Distributions
-
-    base = Weibull(1.5, 2.0)
-    d = modify(
-        base,
-        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
-        link = ModifiedDistributions.LogLink
-    )
-    grid = collect(0.0:0.25:8.0)
-    cdfs = cdf.(Ref(d), grid)
-    @test all(c -> -1.0e-10 <= c <= 1 + 1.0e-10, cdfs)
-    @test all(diff(cdfs) .>= -1.0e-10)
-    for x in grid
-        @test cdf(d, x) + ccdf(d, x) ≈ 1
-        @test pdf(d, x) >= -1.0e-12
-    end
-
-    # A nonzero trailing multiplier keeps the law proper (the base's own
-    # hazard integral still diverges past the last break).
-    @test occurrence_probability(d) ≈ 1.0 atol = 1.0e-6
-    @test !is_defective(d)
+@testitem "a cut off law far past the hazard it has" setup = [
+    ModifiedLaws,
+] begin
+    # A far point does not make the search for the cut-off step over it.
+    d = modify(lognormal, -0.4; link = identity)
+    @test cdf(d, 500.0) ≈ cdf(d, 1.0e4) ≈ cdf(d, 1.0e6)
+    # With an end to the support, all that can happen has happened there.
+    bounded = truncated(lognormal; upper = 10.0)
+    d = modify(bounded, -0.4; link = identity)
+    @test occurrence_probability(d) == cdf(d, 10.0)
 end
 
-@testitem "piecewise-modified quantile/rand round-trip for a proper law" begin
+@testitem "a modified law can be much wider than its base" begin
     using Distributions, Random
 
-    base = Weibull(1.5, 2.0)
-    d = modify(
-        base,
-        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
-        link = ModifiedDistributions.LogLink
-    )
-    for p in (0.1, 0.25, 0.5, 0.75, 0.9)
-        @test cdf(d, quantile(d, p)) ≈ p atol = 1.0e-6
-    end
-    rng = MersenneTwister(1)
-    draws = [rand(rng, d) for _ in 1:1000]
-    @test all(isfinite, draws)
-end
-
-@testitem "gate produces a defective law reading through \
-occurrence_probability/is_defective" begin
-    using Distributions
-
-    base = Weibull(1.5, 2.0)
-    g = gate(base, 1.0, 3.0)
-    @test g isa ModifiedDistributions.Modified
-    @test is_defective(g)
-
-    # Survival is one before the window opens.
-    @test ccdf(g, 0.999) ≈ 1.0
-
-    # Inside the window it matches the base's own hazard restarted from
-    # the cumulative hazard at `opens`.
-    expected_mid = exp(-(-logccdf(base, 2.0) - (-logccdf(base, 1.0))))
-    @test ccdf(g, 2.0) ≈ expected_mid
-
-    # Flat thereafter: the residual "never occurred" mass.
-    residual = ccdf(g, 3.0)
-    @test ccdf(g, 10.0) ≈ residual atol = 1.0e-10
-    @test ccdf(g, 1.0e6) ≈ residual atol = 1.0e-8
-    @test occurrence_probability(g) ≈ 1 - residual atol = 1.0e-10
-
-    # A quantile beyond the total mass is undefined and throws.
-    @test_throws DomainError quantile(
-        g, min(occurrence_probability(g) + 0.05, 0.999)
-    )
-    # Below the total mass it round-trips against the same defective cdf.
-    plo = occurrence_probability(g) / 2
-    @test cdf(g, quantile(g, plo)) ≈ plo atol = 1.0e-6
-
-    @test_throws "gate needs opens < closes" gate(base, 3.0, 1.0)
-    @test_throws "gate needs opens < closes" gate(base, 1.0, 1.0)
-end
-
-@testitem "piecewise-modified boundary, support, params, and degenerate \
-edge cases" begin
-    using Distributions
-
-    base = Weibull(1.5, 2.0)
-    pe = piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
-    d = modify(base, pe; link = ModifiedDistributions.LogLink)
-
-    # params surfaces the base parameters only.
-    @test params(d) == params(base)
-
-    # Segment indexing is right-continuous at each breakpoint.
-    @test ModifiedDistributions._piecewise_segment(pe.breaks, 0.5) == 1
-    @test ModifiedDistributions._piecewise_segment(pe.breaks, 1.0) == 2
-    @test ModifiedDistributions._piecewise_segment(pe.breaks, 2.0) == 2
-    @test ModifiedDistributions._piecewise_segment(pe.breaks, 3.0) == 3
-
-    # Out-of-support queries return unit survival and -Inf log-density.
-    @test logccdf(d, -1.0) == 0.0
-    @test logccdf(d, 0.0) == 0.0
-    @test logpdf(d, -1.0) == -Inf
-    @test pdf(d, -1.0) == 0.0
-
-    # Zero-multiplier segments have zero density outside the active window.
-    g = gate(base, 1.0, 3.0)
-    @test logpdf(g, 0.5) == -Inf
-    @test pdf(g, 0.5) == 0.0
-    @test logpdf(g, 5.0) == -Inf
-    @test pdf(g, 5.0) == 0.0
-
-    # Quantile endpoints and domain validation.
-    @test quantile(d, 0.0) == float(minimum(d))
-    @test quantile(d, 1.0) == float(maximum(d))
-    @test_throws DomainError quantile(d, -0.1)
-    @test_throws DomainError quantile(d, 1.1)
-
-    # Empty breaks with zero multiplier has zero total mass; nonzero matches
-    # the scalar log link.
-    d_zero = modify(
-        base, piecewise_effect(; breaks = Float64[], multipliers = [0.0]);
-        link = ModifiedDistributions.LogLink
-    )
-    @test occurrence_probability(d_zero) == 0.0
-    @test is_defective(d_zero)
-
-    d_const = modify(
-        base, piecewise_effect(; breaks = Float64[], multipliers = [2.0]);
-        link = ModifiedDistributions.LogLink
-    )
-    d_scalar = modify(base, log(2.0); link = ModifiedDistributions.LogLink)
-    for x in (0.5, 1.5, 3.0)
-        @test logccdf(d_const, x) ≈ logccdf(d_scalar, x)
-        @test logpdf(d_const, x) ≈ logpdf(d_scalar, x)
-    end
-end
-
-@testitem "Modified invlogccdf across analytic, numeric, discrete, and \
-wrapped forms" begin
-    using Distributions
-    using LogExpFunctions: logit
-
-    bases = (Exponential(2.0), LogNormal(1.0, 0.5), Weibull(2.0, 3.0))
-    for b in bases
-        for (link, beta) in ((log, 0.6), (log, -0.5), (identity, 0.4))
-            d = modify(b, beta; link = link)
-            @test invlogccdf(d, 0.0) == float(minimum(d))
-            @test invlogccdf(d, -Inf) == float(maximum(d))
-            @test_throws DomainError invlogccdf(d, 0.1)
-            @test_throws DomainError invlogccdf(d, NaN)
-            # Include deep upper tails (-100, -1000) where 1 - exp(lp)
-            # underflows.
-            for lp in (-0.2, -1.5, -10.0, -100.0, -1000.0)
-                x = invlogccdf(d, lp)
-                @test isfinite(x)
-                @test logccdf(d, x) ≈ lp atol = 1.0e-6 rtol = 1.0e-6
-            end
+    # An Exponential stays one, with another rate.
+    for (d, rate) in (
+            (modify(Exponential(2.0), t -> -1.5), exp(-1.5) / 2),
+            (modify(Exponential(2.0), -0.4; link = identity), 0.1),
+            (modify(Exponential(1.0), -0.99; link = identity), 0.01),
+        )
+        @test !is_defective(d)
+        for lp in (-1.0, -10.0, -50.0)
+            @test invlogccdf(d, lp) ≈ -lp / rate rtol = 1.0e-6
         end
+        @test quantile(d, 1 - 1.0e-6) ≈ log(1.0e6) / rate rtol = 1.0e-6
+        @test mean(rand(Xoshiro(1), d, 20_000)) ≈ 1 / rate rtol = 0.03
     end
+end
 
-    # Bounded-support additive & numeric invlogccdf stays <= maximum(d).
-    db = modify(Uniform(1.0, 3.0), 0.3; link = identity)
-    for lp in (-0.2, -2.0, -20.0)
-        x = invlogccdf(db, lp)
-        @test 1.0 <= x <= 3.0
-        @test logccdf(db, x) ≈ lp atol = 1.0e-6
+@testitem "the edges of a stepped hazard" setup = [ModifiedLaws] begin
+    stepped(base, breaks, multipliers) =
+        modify(base, piecewise_effect(; breaks, multipliers))
+
+    # A break belongs to the segment after it, and the survival has no jump.
+    opens = stepped(weibull, [1.0], [0.0, 1.0])
+    @test ccdf(opens, 0.999) == ccdf(opens, 1.0) == 1
+    @test pdf(opens, 0.999) == 0
+    @test pdf(opens, 1.0) > 0
+    # One segment is a scalar effect, and none of the hazard is no event.
+    doubled = stepped(weibull, Float64[], [2.0])
+    for x in (0.5, 1.5, 3.0)
+        @test logccdf(doubled, x) ≈ 2 * logccdf(weibull, x)
+        @test logpdf(doubled, x) ≈ logpdf(modify(weibull, log(2.0)), x)
     end
+    @test occurrence_probability(stepped(weibull, Float64[], [0.0])) == 0
+    # A break where the support starts, and whole numbers.
+    base = Exponential(2.0)
+    @test logccdf(stepped(base, [0.0], [1.0, 2.0]), 1.0) ≈
+        2 * logccdf(base, 1.0)
+    @test cdf(gate(base, 1, 3), 2) ≈ cdf(gate(base, 1.0, 3.0), 2.0)
+    # A small last multiplier is still enough for every event to happen.
+    @test occurrence_probability(stepped(weibull, [1.0], [1.0, 0.01])) == 1
+    # Steps past the end of the support, or far out, add nothing.
+    unit = Uniform(0.0, 2.0)
+    @test occurrence_probability(gate(unit, 1.0, 3.0)) ≈ 1
+    @test occurrence_probability(gate(unit, 3.0, 4.0)) == 0
+    @test cdf(stepped(unit, [1.0], [1.0, 0.0]), 2.0) ≈ 0.5
+    @test ccdf(gate(weibull, 1.0, 3.0), 1.0e300) ≈
+        ccdf(gate(weibull, 1.0, 3.0), 3.0)
+end
 
-    # Defective laws throw ArgumentError when -lp exceeds limiting total hazard.
-    ddef = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    lim_lp = log(1 - occurrence_probability(ddef))
-    @test_throws DomainError invlogccdf(ddef, lim_lp - 0.5)
-    @test_throws DomainError invlogccdf(ddef, -Inf)
-    @test logccdf(ddef, invlogccdf(ddef, lim_lp / 2)) ≈ lim_lp / 2 atol = 1.0e-6
-
-    # Numeric path (callable effect) invlogccdf + bounded/defective check.
-    dnum = modify(Gamma(2.0, 1.5), t -> 0.15 * t; link = log)
-    for lp in (-0.5, -3.0, -10.0)
-        x = invlogccdf(dnum, lp)
-        @test logccdf(dnum, x) ≈ lp atol = 1.0e-5
-    end
-    dnum_def = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
-    @test_throws DomainError invlogccdf(dnum_def, -2.0)
-
-    # Discrete per-bin reporting hazard invlogccdf matches
-    # DiscreteNonParametric.
-    disc = DiscreteNonParametric(collect(0:4), [0.1, 0.2, 0.3, 0.25, 0.15])
-    dm = modify(disc, [0.3, -0.2, 0.1, 0.0, 0.0]; link = logit)
-    pmf = [pdf(dm, Float64(b)) for b in 0:4]
-    ref_disc = DiscreteNonParametric(collect(0:4), pmf ./ sum(pmf))
-    for lp in (0.0, -0.1, -0.5, -1.5, -5.0, -Inf)
-        @test invlogccdf(dm, lp) == float(invlogccdf(ref_disc, lp))
-    end
-    @test_throws DomainError invlogccdf(dm, 0.05)
-
-    # Forwarding across Affine, Weighted, and Transformed.
-    m = modify(LogNormal(1.0, 0.5), 0.3; link = log)
-    am = affine(m; scale = 2.0, shift = 1.0)
-    @test logccdf(am, invlogccdf(am, -100.0)) ≈ -100.0 atol = 1.0e-6
-    @test invlogccdf(weight(m, 3.0), -50.0) ≈ invlogccdf(m, -50.0)
-    # A thin is defective: the level must sit above the survival floor
-    # log(1 - p), and inverts to the inner level.
+@testitem "layers pass an inverse survival on" setup = [ModifiedLaws] begin
+    m = modify(LogNormal(1.0, 0.5), 0.3)
+    shifted = affine(m; scale = 2.0, shift = 1.0)
+    @test invlogccdf(shifted, -100.0) ≈ 1 + 2 * invlogccdf(m, -100.0)
+    @test invlogccdf(weight(m, 3.0), -50.0) == invlogccdf(m, -50.0)
+    # A thin has a survival of at least 0.6 here.
     @test invlogccdf(thin(m, 0.4), -0.2) ≈
         invlogccdf(m, log((exp(-0.2) - 0.6) / 0.4))
-    @test_throws DomainError invlogccdf(thin(m, 0.4), -50.0)
-end
-
-@testitem "Modified rand hazard inversion covers numeric and closed-form \
-tails" begin
-    using Distributions
-    using Random
-    using Statistics
-
-    rng = MersenneTwister(123)
-    d = modify(Gamma(2.0, 1.5), t -> 0.1 * t; link = log)
-    xs = rand(rng, d, 2_000)
-    for q in (1.0, 2.0, 3.0)
-        @test isapprox(mean(xs .<= q), cdf(d, q); atol = 0.03)
-    end
-end
-
-@testitem "Piecewise hazard: bounded bases, deep tails and discrete \
-rejection" begin
-    using ModifiedDistributions, Distributions
-
-    # A zero-multiplier segment wholly past the support edge adds no hazard.
-    @test !isnan(logccdf(gate(Weibull(1.5, 2.0), 1.0, 3.0), 1.0e300))
-    @test occurrence_probability(gate(Uniform(0.0, 2.0), 1.0, 3.0)) ≈ 1.0
-    d_bounded = modify(
-        Uniform(0.0, 2.0),
-        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.0]);
-        link = ModifiedDistributions.LogLink
-    )
-    @test !isnan(logccdf(d_bounded, 2.0))
-
-    # Integer breaks, breakpoints at the support minimum and a Dual query.
-    g = gate(Exponential(2.0), 1, 3)
-    @test is_defective(g)
-    d_min = modify(
-        Exponential(2.0),
-        piecewise_effect(; breaks = [0.0], multipliers = [1.0, 2.0]);
-        link = ModifiedDistributions.LogLink
-    )
-    @test logccdf(d_min, 1.0) ≈ 2 * logccdf(Exponential(2.0), 1.0)
-
-    # A discrete base is rejected.
-    @test_throws "a discrete base distribution requires" modify(
-        Poisson(3.0),
-        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0]);
-        link = ModifiedDistributions.LogLink
-    )
-end
-
-@testitem "Modified invlogccdf and rand for proper laws much wider than the \
-base" begin
-    using ModifiedDistributions
-    using Distributions
-    using Random
-
-    # A strongly negative log-link effect and a negative additive effect each
-    # give a proper law with a far heavier tail than the base.
-    d_log = modify(Exponential(2.0), t -> -1.5; link = log)
-    for lp in (-1.0, -10.0, -50.0)
-        t = invlogccdf(d_log, lp)
-        @test isfinite(t)
-        @test logccdf(d_log, t) ≈ lp rtol = 1.0e-6
-    end
-    @test isfinite(quantile(d_log, 1 - 1.0e-6))
-    @test !is_defective(d_log)
-
-    d_id = modify(Exponential(2.0), -0.4; link = identity)
-    for lp in (-1.0, -7.0, -20.0)
-        t = invlogccdf(d_id, lp)
-        @test isfinite(t)
-        @test logccdf(d_id, t) ≈ lp rtol = 1.0e-6
-    end
-    xs = rand(MersenneTwister(1), d_id, 5_000)
-    @test all(isfinite, xs)
-
-    # However wide the law, every event happens: removing 99% of the hazard of
-    # a unit Exponential leaves an Exponential with mean 100.
-    d_wide = modify(Exponential(1.0), -0.99; link = identity)
-    @test occurrence_probability(d_wide) ≈ 1.0 atol = 1.0e-8
-    @test !is_defective(d_wide)
-    ys = rand(MersenneTwister(2), d_wide, 20_000)
-    @test ys isa Vector{Float64}
-    @test mean(ys) ≈ 100.0 rtol = 0.03
-end
-
-@testitem "Piecewise hazard: exact invlogccdf, quantile and hazard-inversion \
-rand" begin
-    using ModifiedDistributions, Distributions, Random
-
-    base = Weibull(1.5, 2.0)
-    d = modify(
-        base,
-        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]);
-        link = ModifiedDistributions.LogLink
-    )
-    # invlogccdf inverts logccdf exactly, including deep in the tail.
-    for lp in (-0.01, -0.5, -2.0, -10.0, -50.0)
-        x = invlogccdf(d, lp)
-        @test isfinite(x)
-        @test logccdf(d, x) ≈ lp rtol = 1.0e-8
-    end
-    @test invlogccdf(d, 0.0) == minimum(d)
-    @test quantile(d, 0.5) ≈ invlogccdf(d, log(0.5))
-    @test cdf(d, quantile(d, 0.3)) ≈ 0.3
-
-    # A gated (defective) law inverts inside the occurrence window only.
-    g = gate(base, 1.0, 3.0)
-    x = invlogccdf(g, log(0.9))
-    @test 1.0 <= x <= 3.0
-    @test logccdf(g, x) ≈ log(0.9)
-    @test_throws DomainError invlogccdf(g, log(0.1))
-
-    # rand uses hazard inversion: the proper law's draws are finite.
-    xs = rand(MersenneTwister(1), d, 2_000)
-    @test all(isfinite, xs)
-end
-
-@testitem "Sampling a defective law returns missing for non-occurrence" begin
-    using ModifiedDistributions, Distributions, Random
-
-    base = LogNormal(1.5, 0.5)
-    for d in (
-            modify(base, -0.4; link = identity),
-            modify(base, t -> -0.4; link = identity),
-        )
-        p = occurrence_probability(d)
-        @test p < 1
-        xs = rand(MersenneTwister(1), d, 5_000)
-        @test any(ismissing, xs)
-        occurred = collect(skipmissing(xs))
-        @test all(isfinite, occurred)
-        @test length(occurred) / length(xs) ≈ p atol = 0.03
-        @test rand(MersenneTwister(2), d) isa Union{Missing, Float64}
-    end
-
-    # A proper law never returns missing and keeps a plain Float64 batch.
-    proper = modify(base, 0.4; link = identity)
-    @test rand(MersenneTwister(3), proper, 100) isa Vector{Float64}
-end
-
-@testitem "Piecewise hazard: gate sampling returns missing for \
-non-occurrence" begin
-    using ModifiedDistributions, Distributions, Random
-
-    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
-    p = occurrence_probability(g)
-    @test 0 < p < 1
-    xs = rand(MersenneTwister(1), g, 5_000)
-    @test any(ismissing, xs)
-    occurred = collect(skipmissing(xs))
-    @test all(x -> 1.0 <= x <= 3.0, occurred)
-    @test length(occurred) / length(xs) ≈ p atol = 0.03
-end
-
-@testitem "Piecewise hazard: a small trailing multiplier is proper, and gate \
-quantile at 1 throws" begin
-    using ModifiedDistributions, Distributions, Random
-
-    d = modify(
-        Weibull(1.5, 2.0),
-        piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.01]);
-        link = ModifiedDistributions.LogLink
-    )
-    @test occurrence_probability(d) == 1.0
-    @test !is_defective(d)
-    @test !any(ismissing, rand(MersenneTwister(1), d, 1_000))
-
-    g = gate(Weibull(1.5, 2.0), 1.0, 3.0)
-    @test_throws DomainError quantile(g, 1.0)
-    @test occurrence_probability(gate(Uniform(0.0, 2.0), 3.0, 4.0)) >= 0
-end
-
-@testitem "Defective law: occurred draws follow the conditional cdf" begin
-    using ModifiedDistributions, Distributions, Random
-
-    d = modify(LogNormal(1.5, 0.5), -0.4; link = identity)
-    p = occurrence_probability(d)
-    xs = collect(skipmissing(rand(MersenneTwister(7), d, 20_000)))
-    for q in (3.0, 6.0, 12.0)
-        @test mean(xs .<= q) ≈ cdf(d, q) / p atol = 0.02
-    end
-end
-
-@testitem "The hazard-link argument takes functions and rejects anything \
-else" begin
-    using ModifiedDistributions, Distributions
-    using LogExpFunctions: logit
-
-    for l in (log, identity, logit)
-        @test ModifiedDistributions._as_hazard_link(l) isa
-            ModifiedDistributions.HazardLink
-    end
-    custom = ModifiedDistributions.hazard_link(log, exp)
-    @test ModifiedDistributions._as_hazard_link(custom) === custom
-
-    # Symbols and unknown functions are refused, with an error that names the
-    # accepted links.
-    for bad in (:log, :identity, :logit, :nope, sqrt)
-        err = try
-            ModifiedDistributions._as_hazard_link(bad)
-        catch e
-            e
-        end
-        @test err isa ArgumentError
-        @test occursin("hazard_link", err.msg)
-    end
-    @test_throws ArgumentError modify(Exponential(1.0), 0.5; link = :nope)
+    @test_throws "is never reached" invlogccdf(thin(m, 0.4), -50.0)
 end
 
 @testitem "additive hazards: the density and its slope at a zero effect" begin
@@ -1233,7 +452,7 @@ end
     for q in (0.0, 0.1, 0.2, 0.3, 0.9, 1.0)
         @test quantile(d, q) == quantile(base, q)
     end
-    @test_throws DomainError quantile(d, 1.1)
+    @test_throws "requires p in [0, 1]" quantile(d, 1.1)
 end
 
 @testitem "a discrete effect that gives an impossible hazard is refused" begin
@@ -1312,7 +531,8 @@ end
         @test minimum(d) == first(points)
         for x in points
             @test insupport(d, x)
-            @test isfinite(logpdf(d, x))
+            @test logpdf(d, x) ≈ log(pdf(d, x))
+            @test pdf(d, x) > 0
         end
         for x in (points[2] + 0.03, last(points) + 0.03, last(points) + 1, -1.0)
             @test !insupport(d, x)
@@ -1363,16 +583,6 @@ end
     # With no added hazard the base can still never happen.
     never = modify(thin(g, 0.5), 0.0; link = identity)
     @test any(ismissing, rand(Xoshiro(1), never, 100))
-end
-
-@testitem "an effect that cannot be used says why" begin
-    using Distributions, LogExpFunctions
-
-    d = modify(Gamma(2.0, 0.2), 0.5; link = logit)
-    @test isfinite(logpdf(d, 0.02))
-    @test_throws "hazard between 0 and 1" logpdf(d, 3.0)
-    @test_throws DomainError cdf(d, 3.0)
-    @test_throws "one effect for each bin" modify(Poisson(2.0), Float64[])
 end
 
 @testitem "a vector of points on a piecewise law matches each point" begin
@@ -1507,7 +717,9 @@ end
     )
     x = [0.2; 0.3; 0.3; 0.2; vec(effects)]
     @test ForwardDiff.gradient(joint, x) ≈ ForwardDiff.gradient(apart, x)
-    @test_throws DimensionMismatch apply_hazard_effects(ones(3) / 3, effects)
+    @test_throws "one entry per delay" apply_hazard_effects(
+        ones(3) / 3, effects
+    )
     @test size(apply_hazard_effects(ones(4) / 4, zeros(4, 0))) == (4, 0)
 end
 
