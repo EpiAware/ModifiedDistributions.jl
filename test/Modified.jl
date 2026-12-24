@@ -864,3 +864,22 @@ end
     moved = apply_hazard_effects(pmf, zeros(61))
     @test log.(moved[1:60]) ≈ log.(pmf[1:60]) rtol = 1.0e-10
 end
+
+@testitem "An additive effect on a law that is certain has a gradient" begin
+    using Distributions
+    using ForwardDiff: ForwardDiff
+
+    law(θ) = modify(thin(Uniform(0.0, θ[1]), θ[2]), θ[3]; link = identity)
+    past(θ) = cdf(law(θ), 10.0)
+    @test past([2.5, 1.0, 0.7]) == 1
+    # Missing out grows as `1 - θ[2]`, and the effect takes a share of it.
+    @test ForwardDiff.gradient(past, [2.5, 1.0, 0.7]) ≈
+        [0, exp(-0.7 * 2.5), 0]
+    for f in (ccdf, logcdf)
+        sign = f === ccdf ? -1 : 1
+        @test ForwardDiff.gradient(θ -> f(law(θ), 10.0), [2.5, 1.0, 0.7]) ≈
+            [0, sign * exp(-0.7 * 2.5), 0]
+    end
+    @test past([2.5, 0.6, 0.7]) ≈ 1 - 0.4 * exp(-0.7 * 2.5)
+    @test cdf(law([2.5, 0.6, 0.7]), Inf) ≈ past([2.5, 0.6, 0.7])
+end
