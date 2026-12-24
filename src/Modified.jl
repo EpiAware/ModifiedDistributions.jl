@@ -726,6 +726,7 @@ function logpdf(d::_LogModified, x::Real)
     lp = β + logpdf(d.dist, x)
     # Far out both terms are infinite, with opposite signs when θ < 1.
     lp == -Inf && return lp
+    _spent(d.dist, x) && return _logpdf_at_end(d, x)
     return lp + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
 end
 
@@ -1099,6 +1100,7 @@ function _plain_logpdf(d::_IdentityModified, x::Real)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
     if β < zero(β)
+        _spent(d.dist, x) && return _logpdf_at_end(d, x)
         # Clamped hazard: the density is zero where h(x) + β <= 0, otherwise
         # log h*(x) - H*(x) with the clamped cumulative hazard.
         hstar = _base_hazard(d.dist, x) + β
@@ -1219,7 +1221,29 @@ end
 function _plain_logpdf(d::_NumericModified, x::Real)
     insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
+    _spent(d.dist, x) && return _logpdf_at_end(d, x)
     return _numeric_logpdf(d, x) + _points_logccdf(d, x, minimum(d.dist))
+end
+
+# Whether `x` is the end of the support, where the hazard is infinite and
+# nothing is left. The density is the limit of their product.
+function _spent(dist, x)
+    top = primal(maximum(dist))
+    return primal(x) == top &&
+        logccdf(primal_distribution(dist), top) == -Inf
+end
+
+function _logpdf_at_end(d::Modified, x)
+    lp = logpdf(d.dist, x)
+    isfinite(lp) || return lp
+    if d.link === LogLink
+        # The density goes as the survival to the power `exp(effect) - 1`.
+        effect = primal(_effect_at(d.effect, x))
+        iszero(effect) || return oftype(lp, -effect * Inf)
+    end
+    base = primal_distribution(d.dist)
+    top = primal(x)
+    return logpdf(d, x - 1.0e-8 * (top - _event_quantile(base, 0.5)))
 end
 
 # What the point masses add to the log survival at `x`. The hazard there is
@@ -2074,6 +2098,7 @@ function _defective_occurrence_probability(d)
     # The range is a search window, so it is found on primal values.
     dist_p = primal_distribution(d.dist)
     lo = float(minimum(dist_p))
+    isfinite(lo) || (lo = _low_end(dist_p))
     width = max(float(_event_quantile(dist_p, 1 - 1.0e-12)) - lo, one(lo))
     mass = cdf(d, lo + width)
     while isfinite(2 * width)

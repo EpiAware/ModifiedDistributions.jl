@@ -506,3 +506,40 @@ end
         end
     end
 end
+
+@testitem "every event happens under a function effect with no lower end" begin
+    using Distributions, Random
+
+    d = modify(Normal(1.0, 1.0), t -> 0.1)
+    @test occurrence_probability(d) ≈ 1
+    @test cdf(d, Inf) ≈ 1
+    @test rand(Xoshiro(1), d, 100) isa Vector{Float64}
+end
+
+@testitem "the density at the end of a bounded support" begin
+    using Distributions
+
+    # Nothing is left there and the hazard is infinite, but the density under an
+    # added hazard is finite. It is the limit from inside.
+    for base in (Uniform(0.0, 2.0), truncated(LogNormal(1.0, 0.5); upper = 4.0))
+        x = maximum(base)
+        for effect in (0.2, -0.2, t -> 0.2 * exp(-t), t -> -0.2)
+            d = modify(base, effect; link = identity)
+            @test logpdf(d, x) ≈ logpdf(d, x - 1.0e-6) rtol = 1.0e-4
+            @test logpdf(d, [x]) ≈ [logpdf(d, x)]
+        end
+        # A scaled hazard takes the density to zero or to infinity.
+        for effect in (0.3, t -> 0.3)
+            @test logpdf(modify(base, effect), x) == -Inf
+        end
+        for effect in (-0.3, t -> -0.3)
+            @test logpdf(modify(base, effect), x) == Inf
+        end
+        for effect in (0.0, t -> 0.0)
+            @test logpdf(modify(base, effect), x) ≈ logpdf(base, x) rtol =
+                1.0e-4
+        end
+    end
+    # No density at the end stays none.
+    @test logpdf(modify(Beta(2.0, 2.0), -0.2; link = identity), 1.0) == -Inf
+end
