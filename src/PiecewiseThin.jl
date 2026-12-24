@@ -43,7 +43,7 @@ struct PiecewiseProbability{
                     "got $(breaks)"
             )
         )
-        all(p -> zero(p) <= p <= one(p), probabilities) || throw(
+        all(p -> 0 <= primal(p) <= 1, probabilities) || throw(
             ArgumentError(
                 "piecewise thin probabilities must lie in [0, 1]; " *
                     "got $(probabilities)"

@@ -95,7 +95,8 @@ const _FIXED_BREAKS = [1.0, 3.0]
 const _FIXED_EFFECTS = fill(0.1, 5)
 
 export scenarios, backends, broken_scenario_names,
-    backend_broken_scenarios, backend_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios,
+    reference_function_overrides
 
 # ForwardDiff reference gradient for a scenario function. Data travels as a
 # `Constant` context rather than a closure capture, so the differentiated
@@ -1461,6 +1462,76 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [2.0, 0.05, 0.4], ()
     )
+    # The steps and their breaks are fitted, from equal steps and from others.
+    fitted_steps(θ) = modify(
+        Gamma(2.0, 1.0), piecewise_effect(;
+            breaks = [θ[1], θ[2]], multipliers = [θ[3], θ[4], θ[5]]
+        ); link = log
+    )
+    for (kind, θ) in (
+            ("equal", [1.0, 2.0, 1.0, 1.0, 1.0]),
+            ("fitted", [1.0, 2.0, 0.5, 0.8, 0.3]),
+        )
+        _push!(
+            "Piecewise Gamma $kind steps mean",
+            θ -> mean(fitted_steps(θ)), θ, ()
+        )
+        _push!(
+            "Tilt of a piecewise Gamma $kind steps cdf",
+            (θ, x) -> cdf(tilt(fitted_steps(θ), -0.2), x), θ, (Constant(1.7),)
+        )
+        _push!(
+            "Function hazard over a piecewise Gamma $kind steps logccdf",
+            (θ, xs) -> sum(
+                logccdf(
+                    modify(fitted_steps(θ), t -> 0.1 * t; link = identity), xs
+                )
+            ),
+            θ, (Constant([0.5, 1.5, 2.7]),)
+        )
+    end
+    # A fitted value at its bound still has a derivative.
+    zero_steps(θ) = piecewise_effect(;
+        breaks = [1.0, 2.0], multipliers = [θ[1], θ[2], θ[3]]
+    )
+    zero_law(θ) = modify(Gamma(2.0, 1.0), zero_steps(θ); link = log)
+    zero_obs = [0.5, 1.5, 2.5]
+    for (name, f) in (("ccdf", ccdf), ("pdf", pdf), ("logccdf", logccdf))
+        _push!(
+            "Piecewise Gamma with multipliers of zero $name",
+            (θ, xs) -> sum(x -> f(zero_law(θ), x), xs),
+            [0.5, 0.0, 0.0], (Constant(zero_obs),)
+        )
+    end
+    # The mass held jumps when the last multiplier leaves zero, so that one is
+    # not differentiated.
+    _push!(
+        "Piecewise Gamma with a last multiplier of zero occurrence",
+        θ -> occurrence_probability(zero_law([θ[1], θ[2], 0.0])),
+        [0.5, 0.8], ()
+    )
+    _push!(
+        "Piecewise Gamma with a multiplier of zero mean",
+        θ -> mean(zero_law(θ)), [0.5, 0.0, 0.3], ()
+    )
+    _push!(
+        "Piecewise thin with a probability of zero pdf",
+        (θ, xs) -> sum(
+            x -> pdf(
+                thin(Gamma(2.0, 1.0), [1.0, 2.0], [θ[1], θ[2], 1 - θ[2]]), x
+            ), xs
+        ),
+        [0.2, 0.0], (Constant(zero_obs),)
+    )
+    for p in (0.0, 1.0)
+        _push!(
+            "Thin at a probability of $(Int(p)) logccdf",
+            (θ, xs) -> sum(
+                x -> logccdf(thin(Gamma(θ[2], 1.0), θ[1]), x), xs
+            ),
+            [p, 2.0], (Constant(zero_obs),)
+        )
+    end
     _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
@@ -1624,5 +1695,34 @@ backend_broken_scenarios() = Dict{String, Set{String}}()
 
 "Per-backend scenario names too unstable to run at all."
 backend_skip_scenarios() = Dict{String, Set{String}}()
+
+# Scenarios with a parameter at the end of its range. Central differences step
+# past the end, where there is no law.
+const _AT_AN_END = r"(of zero (pdf|ccdf|logccdf|mean)|a probability of [01] )"
+
+"What finite differences are taken of, for a scenario at the end of a range."
+function reference_function_overrides()
+    ends = filter(s -> occursin(_AT_AN_END, s.name), scenarios())
+    return Dict{String, Function}(
+        s.name => (θ, contexts...) -> _continued(s.f, s.x, θ, contexts...)
+            for s in ends
+    )
+end
+
+# `f`, continued past an end by the cubic through its values at the end and
+# inside. Only values of the law itself are used, so this is a one-sided
+# difference by another name, and still checks the reference against the law.
+function _continued(f, start, θ, contexts...)
+    i = findfirst(eachindex(θ)) do i
+        (start[i] == 0 && θ[i] < 0) || (start[i] == 1 && θ[i] > 1)
+    end
+    i === nothing && return f(θ, contexts...)
+    past = θ[i] - start[i]
+    inside(k) = f(
+        [j == i ? start[i] - k * past : θ[j] for j in eachindex(θ)],
+        contexts...
+    )
+    return 4 * inside(0) - 6 * inside(1) + 4 * inside(2) - inside(3)
+end
 
 end # module ADFixtures

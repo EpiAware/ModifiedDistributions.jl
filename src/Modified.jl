@@ -294,7 +294,8 @@ struct PiecewiseEffect{
                     "got $(breaks)"
             )
         )
-        all(m -> m >= zero(m), multipliers) ||
+        # On plain values: a dual number at zero can compare as less than zero.
+        all(m -> primal(m) >= 0, multipliers) ||
             throw(
             ArgumentError(
                 "piecewise_effect multipliers must be non-negative (a " *
@@ -1378,10 +1379,12 @@ function _live_logccdf(::Type{T}, dist, x) where {T}
 end
 
 # The hazard `multiplier` adds between two log survivals of the base. None is
-# left to add once the survival has reached zero.
+# left to add once the survival has reached zero. A multiplier of zero is asked
+# about only where zero times infinity would come up, as a fitted one has a
+# derivative.
 function _hazard_between(multiplier, from::T, to::T) where {T}
-    (iszero(multiplier) || from == -Inf) && return zero(T)
-    to == -Inf && return T(Inf)
+    from == -Inf && return zero(T)
+    to == -Inf && return primal(multiplier) > 0 ? T(Inf) : zero(T)
     return convert(T, multiplier * (from - to))
 end
 
@@ -1396,7 +1399,7 @@ logccdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_logccdf, d, x)
 
 function _plain_logccdf(d::_PiecewiseModified, x::Real)
     H = last(_segment_hazard(d, x))
-    return iszero(H) ? zero(H) : -H
+    return zero(H) - H
 end
 
 # The segment `x` is in, the log survival of the base there, and the modified
@@ -1433,6 +1436,19 @@ function _plain_logpdf(d::_PiecewiseModified, x::Real)
     # With no survival left the hazard is infinite. `_base_hazard` handles that.
     isfinite(here) || return log(θ * _base_hazard(d.dist, x)) - H
     return log(θ) + logpdf(d.dist, x) - here - H
+end
+
+pdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_pdf, d, x)
+
+# A fitted multiplier of zero has no density, but the density grows with it, and
+# the exponential of a log density of `-Inf` does not say so.
+function _plain_pdf(d::_PiecewiseModified, x::Real)
+    i, here, H = _segment_hazard(d, x)
+    θ = d.effect.multipliers[i]
+    primal(θ) > 0 && return exp(_plain_logpdf(d, x))
+    insupport(d, x) && isfinite(x) && isfinite(here) || return zero(H)
+    _is_point_mass(d.dist, x) && return exp(_point_logpdf(d, x))
+    return θ * exp(logpdf(d.dist, x) - here - H)
 end
 
 @doc "
@@ -1472,7 +1488,7 @@ function _plain_invlogccdf(d::_PiecewiseModified, lp::Real)
     # The last segment that starts below the target. A segment with no hazard
     # starts where the one after it does, so it is never the last one.
     i = searchsortedfirst(cumhaz, -lp; lt = <) - 1
-    iszero(multipliers[i]) && throw(
+    primal(multipliers[i]) > 0 || throw(
         _defective_law_error(
             d, lp,
             "its log-survival plateaus above $(lp), so invlogccdf is undefined",
@@ -2167,12 +2183,12 @@ end
 
 function _plain_occurrence_probability(d::_PiecewiseModified)
     (; breaks, multipliers) = d.effect
-    if !iszero(last(multipliers))
+    if primal(last(multipliers)) > 0
         _may_not_occur(typeof(d.dist)) || return one(float(minimum(d)))
         return _defective_occurrence_probability(d)
     end
     cap = isempty(breaks) ? float(minimum(d)) : float(last(breaks))
-    return max(zero(cap), cdf(d, cap))
+    return cdf(d, cap)
 end
 
 # The share of events that never happen: a hazard cannot be summed to infinity.

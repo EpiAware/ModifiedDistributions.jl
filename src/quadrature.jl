@@ -25,6 +25,52 @@ function _clamp_knots(
     return T[]
 end
 
+# Where the integrand steps at a break of `dist`, the mesh has an edge at the
+# break, even when the step is of size zero: its size can still have a
+# derivative. A fitted break also takes the step with it as it moves, which the
+# fixed mesh does not see, so this adds that. `falls` is how far the integrand
+# falls at each break. At an end of the range the fall counts half, and the
+# height there is the average of both sides, so that a law and the layer around
+# it can share a break.
+function _moved_breaks(breaks, falls, lo, hi)
+    moved = zero(float(eltype(breaks)))
+    for (b, fall) in zip(breaks, falls)
+        at = primal(b)
+        lo <= at <= hi || continue
+        moved += (b - at) * (lo < at < hi ? fall : fall / 2)
+    end
+    return moved
+end
+
+# Work on primal values, and marked inactive as the mesh is. Breaks in the same
+# place share the fall between them, so it counts once when they move together.
+function _falls(f, breaks, lo::T, hi::T) where {T}
+    step = _beside(lo, hi)
+    return T[
+        lo <= b <= hi ?
+            _finite(f(b - step) - f(b + step)) / count(==(b), breaks) : zero(T)
+            for b in breaks
+    ]
+end
+function _height_at(f, t, breaks, step)
+    return t in breaks ? (f(t - step) + f(t + step)) / 2 : f(t)
+end
+_beside(lo::T, hi::T) where {T} = cbrt(eps(T))^2 * (hi - lo)
+_finite(x) = isfinite(x) ? x : zero(x)
+
+function _hazard_falls(d::Modified, lo, hi)
+    d_p = primal_distribution(d)
+    return _falls(
+        u -> _mod_hazard(d_p, u), density_breaks(get_dist(d_p)), lo, hi
+    )
+end
+function _density_falls(dist, w, lo, hi)
+    dist_p, w_p = primal_distribution(dist), _primal_weight(w)
+    return _falls(
+        t -> _density(dist_p, w_p, t), density_breaks(dist_p), lo, hi
+    )
+end
+
 # The rule for the modified hazard on one segment.
 function _kronrod_segment(d::Modified, a::Real, b::Real, xk, wk)
     return _kronrod(u -> _mod_hazard(d, u), a, b, xk, wk)
@@ -55,12 +101,19 @@ function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
     d_p = primal_distribution(d)
     base = get_dist(d_p)
     knots = _clamp_knots(d_p, m_p, xf_p)
-    ends = [m_p; filter(t -> m_p < t < xf_p, knots); xf_p]
+    breaks = density_breaks(base)
+    inside = filter(t -> m_p < t < xf_p, [knots; breaks...])
+    ends = [m_p; inside; xf_p]
     xk, wk, wg = cachedrule(T, 7)
     segs = _hazard_mesh(u -> _mod_hazard(d_p, u), base, ends, xk, wk, wg)
     base_p = get_dist(d_p)
     hm_raw = primal(_mod_hazard(d_p, _off_point_mass(base_p, m_p, xf_p)))
-    hx_raw = primal(_mod_hazard(d_p, _off_point_mass(base_p, xf_p, m_p)))
+    hx_raw = primal(
+        _height_at(
+            t -> _mod_hazard(d_p, t), _off_point_mass(base_p, xf_p, m_p),
+            breaks, _beside(m_p, xf_p)
+        )
+    )
     hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
     hx_p = isfinite(hx_raw) ? hx_raw : zero(hx_raw)
     return (segs, xk, wk, hm_p, hx_p)
@@ -110,7 +163,11 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
         seg = segs[idx]
         total += _kronrod_segment(d, seg[1], seg[2], xk, wk)
     end
-    return total + (xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p
+    total += (xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p
+    breaks = density_breaks(get_dist(d))
+    isempty(breaks) && return total
+    return total +
+        _moved_breaks(breaks, _hazard_falls(d, m_p, xf_p), m_p, xf_p)
 end
 
 # The cumulative hazard at each of `xs`. One mesh runs to the furthest point
@@ -130,7 +187,12 @@ function _cumhazards(d::Modified, xs)
         total += _kronrod_segment(d, segs[idx][1], segs[idx][2], xk, wk)
         push!(totals, total)
     end
-    T = promote_type(typeof(total), typeof(m), typeof(top), float(eltype(xs)))
+    breaks = density_breaks(get_dist(d))
+    falls = isempty(breaks) ? () : _hazard_falls(d, segs[1][1], segs[end][2])
+    T = promote_type(
+        typeof(total), typeof(m), typeof(top), float(eltype(xs)),
+        float(eltype(breaks))
+    )
     out = Vector{T}(undef, length(xs))
     for i in eachindex(out)
         x = clamp(float(xs[i]), m, top)
@@ -138,6 +200,8 @@ function _cumhazards(d::Modified, xs)
         # The same boundary terms as for one point.
         if below[i] > 0 && isfinite(x)
             out[i] += (x - primal(x)) * hxs_p[i] - (m - primal(m)) * hm_p
+            isempty(breaks) ||
+                (out[i] += _moved_breaks(breaks, falls, primal(m), primal(x)))
         end
     end
     return out
@@ -168,7 +232,12 @@ function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
     below = map(t -> searchsortedlast(ends, t), points)
     hxs_p = map(points) do t
         h = m_p < t < Inf ?
-            primal(_mod_hazard(d_p, _off_point_mass(base, t, m_p))) : zero(T)
+            primal(
+                _height_at(
+                    u -> _mod_hazard(d_p, u), _off_point_mass(base, t, m_p),
+                    density_breaks(base), _beside(m_p, t)
+                )
+            ) : zero(T)
         isfinite(h) ? T(h) : zero(T)
     end
     return segs, xk, wk, below, T(hm_p), hxs_p
@@ -379,7 +448,7 @@ end
 # Kronrod rule. An infinite `hi` stops where what is left is negligible.
 function _integral_plan(dist_p, w_p, lo_p::T, hi_p) where {T}
     xk, wk, wg = cachedrule(T, 7)
-    starts = collect(T, _start_points(dist_p, w_p))
+    starts = T[_start_points(dist_p, w_p)..., density_breaks(dist_p)...]
     filter!(t -> lo_p + floatmin(T) < t < hi_p, starts)
     ends = [lo_p; unique!(sort!(starts))]
     if isfinite(hi_p)
@@ -638,13 +707,27 @@ function _mesh_integral(dist, w, lo, hi)
         seg = segs[idx]
         total += _kronrod_weighted(dist, w, seg[1], seg[2], xk, wk)
     end
-    total -= (lo - lo_p) * _boundary_density(
-        dist_p, w_p, _off_point_mass(dist_p, lo_p, hi_p)
+    breaks = density_breaks(dist)
+    top = maximum(last, segs)
+    if !isempty(breaks)
+        falls = _density_falls(dist, w, lo_p, top)
+        total += _moved_breaks(breaks, falls, lo_p, top)
+    end
+    from, to = _end_densities(dist, w, lo_p, hi_p, top)
+    return total + (isfinite(hi_p) ? hi - hi_p : zero(hi)) * to -
+        (lo - lo_p) * from
+end
+
+# The integrand at each end of the range, on primal values.
+function _end_densities(dist, w, lo, hi, top)
+    dist_p, w_p = primal_distribution(dist), _primal_weight(w)
+    breaks, step = density_breaks(dist_p), _beside(lo, top)
+    height(t) = _height_at(
+        u -> _boundary_density(dist_p, w_p, u), t, breaks, step
     )
-    isfinite(hi_p) || return total
-    return total + (hi - hi_p) * _boundary_density(
-        dist_p, w_p, _off_point_mass(dist_p, hi_p, lo_p)
-    )
+    from = height(_off_point_mass(dist_p, lo, hi))
+    isfinite(hi) || return from, zero(from)
+    return from, height(_off_point_mass(dist_p, hi, lo))
 end
 
 # `log(E[exp(rate * T)])` for a base with no closed-form mgf. The density is

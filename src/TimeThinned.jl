@@ -95,7 +95,7 @@ _plain_mass(d::TimeThinned) = _numeric_timethin_mass(d.dist, d.prob)
 # The detection probability at `t`, checked to be a probability.
 function _checked_prob(prob, t)
     p = prob(t)
-    (zero(p) <= p <= one(p)) || throw(
+    0 <= primal(p) <= 1 || throw(
         DomainError(
             t,
             "the detection probability must lie in [0, 1], but p($(t)) = $(p)",
@@ -134,7 +134,14 @@ Compute the probability density function.
 
 See also: [`logpdf`](@ref)
 "
-pdf(d::TimeThinned, x::Real) = exp(logpdf(d, x))
+pdf(d::TimeThinned, x::Real) = _by_support(_plain_pdf, d, x)
+
+# A product and not the exponential of `logpdf`, which has no derivative where a
+# fitted probability is zero.
+function _plain_pdf(d::TimeThinned, x::Real)
+    insupport(d, x) || return zero(float(pdf(d.dist, x)))
+    return _checked_prob(d.prob, x) * pdf(d.dist, x)
+end
 
 @doc "
 

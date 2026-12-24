@@ -87,8 +87,8 @@ end
     # From 1 on the survival is the square of what it was, over that at 1.
     f(t) = t < 1 ? base(t) : 2 * base(t) * left(t) / left(1.0)
     check_sum(law, f, [1.0]; upper = top)
-    # A step that changes nothing is no jump.
-    @test density_breaks(modify(weibull, steps([1.0], [2.0, 2.0]))) == []
+    # A step of size zero can have a derivative, so it is listed.
+    @test density_breaks(modify(weibull, steps([1.0], [2.0, 2.0]))) == [1.0]
 end
 
 @testitem "a sum over a hazard that is cut off at zero" setup = [
