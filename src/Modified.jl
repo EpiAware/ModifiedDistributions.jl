@@ -1251,9 +1251,11 @@ function _logpdf_at_end(d::Modified, x)
         effect = primal(_log_effect_at(d.effect, x))
         iszero(effect) || return oftype(lp, -effect * Inf)
     end
+    # Carried on from two points inside. An integral over the hazard is less
+    # accurate right beside the end.
     base = primal_distribution(d.dist)
-    top = primal(x)
-    return logpdf(d, x - 1.0e-8 * (top - _event_quantile(base, 0.5)))
+    step = 1.0e-5 * (primal(x) - _event_quantile(base, 0.5))
+    return 2 * logpdf(d, x - step) - logpdf(d, x - 2 * step)
 end
 _log_effect_at(effect, x) = _effect_at(effect, x)
 function _log_effect_at(effect::PiecewiseEffect, x)
