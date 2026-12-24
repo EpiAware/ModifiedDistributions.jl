@@ -95,7 +95,8 @@ const _FIXED_BREAKS = [1.0, 3.0]
 const _FIXED_EFFECTS = fill(0.1, 5)
 
 export scenarios, backends, broken_scenario_names,
-    backend_broken_scenarios, backend_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios,
+    reference_function_overrides
 
 # ForwardDiff reference gradient for a scenario function. Data travels as a
 # `Constant` context rather than a closure capture, so the differentiated
@@ -1502,9 +1503,12 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             [0.5, 0.0, 0.0], (Constant(zero_obs),)
         )
     end
+    # The mass held jumps when the last multiplier leaves zero, so that one is
+    # not differentiated.
     _push!(
         "Piecewise Gamma with a last multiplier of zero occurrence",
-        θ -> occurrence_probability(zero_law(θ)), [0.5, 0.8, 0.0], ()
+        θ -> occurrence_probability(zero_law([θ[1], θ[2], 0.0])),
+        [0.5, 0.8], ()
     )
     _push!(
         "Piecewise Gamma with a multiplier of zero mean",
@@ -1691,5 +1695,32 @@ backend_broken_scenarios() = Dict{String, Set{String}}()
 
 "Per-backend scenario names too unstable to run at all."
 backend_skip_scenarios() = Dict{String, Set{String}}()
+
+# Scenarios with a parameter at the end of its range. Central differences step
+# past the end, where there is no law, so the function is continued there by the
+# cubic through its values inside.
+const _AT_AN_END = r"(of zero (pdf|ccdf|logccdf|mean)|a probability of [01] )"
+
+"What finite differences are taken of, for a scenario at the end of a range."
+function reference_function_overrides()
+    ends = filter(s -> occursin(_AT_AN_END, s.name), scenarios())
+    return Dict{String, Function}(
+        s.name => (θ, contexts...) -> _continued(s.f, s.x, θ, contexts...)
+            for s in ends
+    )
+end
+
+function _continued(f, start, θ, contexts...)
+    i = findfirst(eachindex(θ)) do i
+        (start[i] == 0 && θ[i] < 0) || (start[i] == 1 && θ[i] > 1)
+    end
+    i === nothing && return f(θ, contexts...)
+    past = θ[i] - start[i]
+    inside(k) = f(
+        [j == i ? start[i] - k * past : θ[j] for j in eachindex(θ)],
+        contexts...
+    )
+    return 4 * inside(0) - 6 * inside(1) + 4 * inside(2) - inside(3)
+end
 
 end # module ADFixtures
