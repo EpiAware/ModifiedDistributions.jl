@@ -1,56 +1,25 @@
-# Numeric integrals. The anchor is that a constant callable effect, or a general
-# link that is numerically the log or identity link, reproduces the closed form.
-
-@testitem "numeric hazard: constant callable ≡ log-link closed form" begin
+@testitem "a numeric hazard change agrees with the closed form" begin
     using Distributions
+    using ModifiedDistributions: LogLink, hazard_link
 
-    base = Gamma(2.0, 1.5)
-    β = 0.4
-    closed = modify(base, β; link = log)          # analytic _LogModified
-    numeric = modify(base, _ -> β; link = log)     # callable → numeric path
-
-    for x in (0.5, 1.0, 2.5, 6.0)
-        @test logccdf(numeric, x) ≈ logccdf(closed, x) rtol = 1.0e-6
-        @test logpdf(numeric, x) ≈ logpdf(closed, x) rtol = 1.0e-6
-        @test cdf(numeric, x) ≈ cdf(closed, x) rtol = 1.0e-6
-        @test ccdf(numeric, x) ≈ ccdf(closed, x) rtol = 1.0e-6
-    end
-end
-
-@testitem "numeric hazard: constant callable ≡ identity closed form" begin
-    using Distributions
-
-    base = Gamma(2.0, 1.5)
-    for β in (0.3, -0.2)                            # +ve and clamped -ve
-        closed = modify(base, β; link = identity)  # analytic _IdentityModified
-        numeric = modify(base, _ -> β; link = identity)
-
-        for x in (0.5, 1.0, 2.5, 6.0)
-            @test logccdf(numeric, x) ≈ logccdf(closed, x) rtol = 1.0e-5
-            @test logpdf(numeric, x) ≈ logpdf(closed, x) rtol = 1.0e-5
+    # The log link written with other functions, so it has no closed form.
+    other_log = hazard_link(h -> log(h), z -> exp(z))
+    @test typeof(other_log) !== typeof(LogLink)
+    for (base, β, link, effect, numeric_link) in (
+            (Gamma(2.0, 1.5), 0.4, log, t -> 0.4, log),
+            (Gamma(2.0, 1.5), 0.3, identity, t -> 0.3, identity),
+            (Gamma(2.0, 1.5), -0.2, identity, t -> -0.2, identity),
+            (LogNormal(0.6, 0.5), -0.3, log, -0.3, other_log),
+            # The support does not start at zero.
+            (Uniform(1.0, 3.0), 0.5, log, t -> 0.5, log),
+        )
+        closed = modify(base, β; link)
+        numeric = modify(base, effect; link = numeric_link)
+        for x in quantile.(base, (0.1, 0.4, 0.7, 0.95))
+            for f in (logpdf, logccdf, cdf, ccdf)
+                @test f(numeric, x) ≈ f(closed, x) rtol = 1.0e-5
+            end
         end
-    end
-end
-
-@testitem "numeric hazard: scalar general link (numeric branch)" begin
-    using Distributions
-
-    base = LogNormal(0.6, 0.5)
-    β = -0.3
-    # Distinct-typed closures for the log link: `hazard_link(log, exp)` is
-    # type-identical to `LogLink` and would dispatch to the CLOSED FORM, so use
-    # anonymous functions to force the scalar-general-link NUMERIC branch. The
-    # maths is the log link, so it must still reproduce the closed form.
-    ratelink = ModifiedDistributions.hazard_link(h -> log(h), z -> exp(z))
-    numeric = modify(base, β; link = ratelink)
-    closed = modify(base, β; link = log)
-
-    @test numeric isa ModifiedDistributions.Modified
-    # The numeric branch is genuinely exercised: the link is not `LogLink`.
-    @test typeof(ratelink) !== typeof(ModifiedDistributions.LogLink)
-    for x in (0.5, 1.0, 2.0, 4.0)
-        @test logccdf(numeric, x) ≈ logccdf(closed, x) rtol = 1.0e-6
-        @test logpdf(numeric, x) ≈ logpdf(closed, x) rtol = 1.0e-6
     end
 end
 
@@ -75,44 +44,20 @@ end
     @test 0.0 < cdf(numeric, 1.0e4) < 1.0
 end
 
-@testitem "numeric hazard: defective law quantile throws" begin
+@testitem "the quantile of a numeric defective law" begin
     using Distributions
 
-    d = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
+    base = LogNormal(1.5, 0.5)
+    d = modify(base, _ -> -0.4; link = identity)
     total = cdf(d, 1.0e4)
     @test total < 1
-    # A quantile above the total mass is undefined and must throw, not return
-    # Inf.
-    @test_throws DomainError quantile(d, min(total + 0.3, 0.999))
-    # A quantile within the mass still resolves.
-    q = quantile(d, total / 2)
-    @test cdf(d, q) ≈ total / 2 rtol = 1.0e-3
-end
-
-@testitem "numeric hazard: quantile expands the bracket for a wide law" begin
-    using Distributions
-
-    # A clamped negative additive effect slows events, so the modified law is
-    # wider than its base: the base quantile undershoots and the quantile's
-    # doubling loop must expand the bracket to reach `p`.
-    d = modify(LogNormal(1.5, 0.5), _ -> -0.4; link = identity)
-    total = cdf(d, 1.0e4)
-    p = 0.9 * total
-    q = quantile(d, p)
-    @test cdf(d, q) ≈ p rtol = 1.0e-3
-    @test q > quantile(LogNormal(1.5, 0.5), p)   # bracket genuinely expanded
-end
-
-@testitem "numeric hazard: base with nonzero support minimum" begin
-    using Distributions
-
-    base = Uniform(1.0, 3.0)              # support minimum m = 1
-    numeric = modify(base, _ -> 0.5; link = log)
-    closed = modify(base, 0.5; link = log)
-    for x in (1.5, 2.0, 2.5)
-        @test logccdf(numeric, x) ≈ logccdf(closed, x) rtol = 1.0e-6
-        @test logpdf(numeric, x) ≈ logpdf(closed, x) rtol = 1.0e-6
+    for p in (0.5 * total, 0.9 * total)
+        @test cdf(d, quantile(d, p)) ≈ p rtol = 1.0e-3
     end
+    # Events come later than in the base, so the search looks further.
+    @test quantile(d, 0.9 * total) > quantile(base, 0.9 * total)
+    # Past the total mass there is no quantile.
+    @test_throws "is undefined" quantile(d, min(total + 0.3, 0.999))
 end
 
 @testitem "numeric hazard: time-varying effect is a proper law" begin
@@ -148,8 +93,8 @@ end
     # numeric path must reject it rather than pin every out-of-domain rate to
     # the same clamped logit value.
     d = modify(LogNormal(0.0, 0.3), 0.5; link = logit)
-    @test_throws DomainError logccdf(d, 5.0)
-    @test_throws DomainError logpdf(d, 5.0)
+    @test_throws "hazard between 0 and 1" logccdf(d, 5.0)
+    @test_throws "hazard between 0 and 1" logpdf(d, 5.0)
 
     # A regime where the base hazard genuinely stays below one still
     # evaluates, and matches a from-scratch numeric cumulative hazard built

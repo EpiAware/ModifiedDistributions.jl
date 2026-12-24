@@ -736,7 +736,10 @@ Compute the quantile by closed-form inversion of the modified survival.
 
 See also: [`cdf`](@ref), `invlogccdf`
 "
-quantile(d::_LogModified, p::Real) = invlogccdf(d, log1p(-p))
+function quantile(d::_LogModified, p::Real)
+    _check_quantile_arg(p)
+    return invlogccdf(d, log1p(-p))
+end
 
 @doc "
 
@@ -895,6 +898,12 @@ function _invlogccdf(d::_SpecialInverse, lp::Real)
         x = moved
     end
     return x
+end
+
+function _check_quantile_arg(p::Real)
+    zero(p) <= p <= one(p) ||
+        throw(DomainError(p, "quantile requires p in [0, 1]"))
+    return nothing
 end
 
 function _check_invlogccdf_arg(lp::Real)
@@ -1139,10 +1148,9 @@ function quantile(d::_IdentityModified, p::Real)
 end
 
 function _plain_quantile(d::_IdentityModified, p::Real)
-    zero(p) <= p <= one(p) ||
-        throw(DomainError(p, "quantile requires p in [0, 1]"))
+    _check_quantile_arg(p)
     p == zero(p) && return float(minimum(d))
-    p == one(p) && return float(maximum(d))
+    p == one(p) && return _plain_invlogccdf(d, oftype(float(p), -Inf))
     return _cdf_quantile(d, p)
 end
 
@@ -1416,8 +1424,7 @@ function quantile(d::_PiecewiseModified, p::Real)
 end
 
 function _plain_quantile(d::_PiecewiseModified, p::Real)
-    zero(p) <= p <= one(p) ||
-        throw(DomainError(p, "quantile requires p in [0, 1]"))
+    _check_quantile_arg(p)
     p == zero(p) && return float(minimum(d))
     lp = p == one(p) ? oftype(float(p), -Inf) : log1p(-p)
     return _plain_invlogccdf(d, lp)
@@ -1504,10 +1511,9 @@ function quantile(d::_NumericModified, p::Real)
 end
 
 function _plain_quantile(d::_NumericModified, p::Real)
-    zero(p) <= p <= one(p) ||
-        throw(DomainError(p, "quantile requires p in [0, 1]"))
+    _check_quantile_arg(p)
     p == zero(p) && return float(minimum(d))
-    p == one(p) && return float(maximum(d))
+    p == one(p) && return _plain_invlogccdf(d, oftype(float(p), -Inf))
     return _cdf_quantile(d, p)
 end
 
@@ -1871,8 +1877,7 @@ support point the cdf reaches `q` at.
 See also: [`cdf`](@ref)
 "
 function quantile(d::_DiscreteModified, q::Real)
-    zero(q) <= q <= one(q) ||
-        throw(DomainError(q, "quantile requires q in [0, 1]"))
+    _check_quantile_arg(q)
     grid = _discrete_grid(d)
     p = _modified_pmf(d, grid)
     acc = zero(eltype(p))

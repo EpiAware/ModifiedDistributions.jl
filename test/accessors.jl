@@ -185,7 +185,7 @@ end
     on_break = ModifiedDistributions.shift_effect(e, 6.0)
     @test isempty(on_break.breaks)
     @test on_break.multipliers == [0.5]
-    @test_throws DomainError ModifiedDistributions.shift_effect(e, -1.0)
+    @test_throws "needs an origin" ModifiedDistributions.shift_effect(e, -1.0)
 
     # Age `a` after an origin at `s` sees the calendar effect at `a + s`.
     base = Weibull(1.5, 2.0)
