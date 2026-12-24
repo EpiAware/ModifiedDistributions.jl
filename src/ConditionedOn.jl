@@ -55,7 +55,7 @@ struct ConditionedOn{D, Q, P, F <: VariateForm, S <: ValueSupport} <:
                     "got $(typeof(prob))"
             )
         )
-        prob isa Real && !(zero(prob) < prob <= one(prob)) && throw(
+        prob isa Real && !(0 < primal(prob) <= 1) && throw(
             ArgumentError("prob must lie in (0, 1]; got $(prob)")
         )
         return new{D, Q, P, _variate_form(D), _value_support(D)}(

@@ -1461,6 +1461,45 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         [2.0, 0.05, 0.4], ()
     )
+    # A fitted value at its bound still has a derivative.
+    zero_steps(θ) = piecewise_effect(;
+        breaks = [1.0, 2.0], multipliers = [θ[1], θ[2], θ[3]]
+    )
+    zero_law(θ) = modify(Gamma(2.0, 1.0), zero_steps(θ); link = log)
+    zero_obs = [0.5, 1.5, 2.5]
+    for (name, f) in (("ccdf", ccdf), ("pdf", pdf), ("logccdf", logccdf))
+        _push!(
+            "Piecewise Gamma with multipliers of zero $name",
+            (θ, xs) -> sum(x -> f(zero_law(θ), x), xs),
+            [0.5, 0.0, 0.0], (Constant(zero_obs),)
+        )
+    end
+    _push!(
+        "Piecewise Gamma with a last multiplier of zero occurrence",
+        θ -> occurrence_probability(zero_law(θ)), [0.5, 0.8, 0.0], ()
+    )
+    _push!(
+        "Piecewise Gamma with a multiplier of zero mean",
+        θ -> mean(zero_law(θ)), [0.5, 0.0, 0.3], ()
+    )
+    _push!(
+        "Piecewise thin with a probability of zero pdf",
+        (θ, xs) -> sum(
+            x -> pdf(
+                thin(Gamma(2.0, 1.0), [1.0, 2.0], [θ[1], θ[2], 1 - θ[2]]), x
+            ), xs
+        ),
+        [0.2, 0.0], (Constant(zero_obs),)
+    )
+    for p in (0.0, 1.0)
+        _push!(
+            "Thin at a probability of $(Int(p)) logccdf",
+            (θ, xs) -> sum(
+                x -> logccdf(thin(Gamma(θ[2], 1.0), θ[1]), x), xs
+            ),
+            [p, 2.0], (Constant(zero_obs),)
+        )
+    end
     _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()

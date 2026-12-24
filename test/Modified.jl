@@ -744,3 +744,48 @@ end
         @test ForwardDiff.gradient(θ -> score(θ, far), θ) ≈ expected
     end
 end
+
+@testitem "a fitted value at its bound has the derivative of a step inwards" begin
+    using Distributions, ForwardDiff
+    using ModifiedDistributions: LogLink
+
+    base, breaks, xs = Gamma(2.0, 1.0), [1.0, 2.0], [0.5, 1.5, 2.5]
+    stepped(m) = modify(
+        base, piecewise_effect(; breaks, multipliers = m); link = LogLink
+    )
+    # A step inwards from `x`, to second order.
+    function slope(f, x, inwards, h = 1.0e-5)
+        e = h * inwards
+        return (4 * f(x + e) - f(x + 2e) - 3 * f(x)) / 2h
+    end
+    function agrees(f, x, inwards)
+        by_ad = ForwardDiff.derivative(t -> f(x + t * inwards), 0.0)
+        by_step = slope(f, x, inwards)
+        return isapprox(by_ad, by_step; rtol = 1.0e-3, atol = 1.0e-6)
+    end
+    middle, last_one = [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+    for f in (cdf, ccdf, logccdf, pdf), x in xs
+        for m in ([0.5, 0.0, 0.3], [0.0, 0.0, 0.0])
+            @test agrees(m -> f(stepped(m), x), m, middle)
+        end
+        @test agrees(m -> f(stepped(m), x), [0.5, 0.8, 0.0], last_one)
+        for p in (0.0, 1.0)
+            way = p == 0 ? 1.0 : -1.0
+            @test agrees(p -> f(thin(base, p), x), p, way)
+            @test agrees(p -> sum(f(thin(base, p), xs)), p, way)
+            probs = [0.2, p, 0.4]
+            @test agrees(p -> f(thin(base, breaks, p), x), probs, way * middle)
+        end
+    end
+    @test agrees(m -> mean(stepped(m)), [0.5, 0.0, 0.3], middle)
+    @test agrees(p -> invlogccdf(thin(base, p), -0.7), 1.0, -1.0)
+    # The mass held jumps when a last multiplier leaves zero, so only the
+    # others have a derivative.
+    held(m) = occurrence_probability(stepped([m..., 0 * m[1]]))
+    @test held([0.5, 0.8]) < 1
+    @test ForwardDiff.gradient(held, [0.5, 0.8]) ≈
+        ForwardDiff.gradient(m -> cdf(stepped([m; 0.3]), 2.0), [0.5, 0.8])
+    # A tail too small for a plain number stays exact.
+    @test logccdf(thin(base, 1.0), 900.0) == logccdf(base, 900.0)
+    @test logccdf(thin(base, 0.0), 900.0) == 0
+end

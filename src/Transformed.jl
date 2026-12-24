@@ -160,7 +160,7 @@ d = thin(LogNormal(1.5, 0.5), 0.3)
 - [`weight`](@ref): score a record with a weight and leave the law unchanged
 "
 function thin(dist, p::Real)
-    (zero(p) <= p <= one(p)) ||
+    0 <= primal(p) <= 1 ||
         throw(ArgumentError("thin probability must be in [0, 1]"))
     return Transformed(dist, ThinOp(p))
 end
@@ -273,7 +273,18 @@ end
 function _plain_logccdf(d::_Thinned, x::Real)
     x >= maximum(d.dist) && return log(ccdf(d, x))
     p = _thin_prob(d)
-    return logaddexp(log1p(-p), log(p) + logccdf_ad_safe(d.dist, x))
+    lccdf = logccdf_ad_safe(d.dist, x)
+    iszero(primal(p)) && return log1p(p * expm1(lccdf))
+    isone(primal(p)) && return _from_whole(lccdf, 1 - p)
+    return logaddexp(log1p(-p), log(p) + lccdf)
+end
+
+# The general forms take the log of zero at a probability of 0 or 1, which has
+# no derivative. This is `log(exp(l) + missed * (1 - exp(l)))` for a `missed` of
+# zero, and keeps a small survival exact.
+function _from_whole(l, missed)
+    primal(l) > -700 || return l
+    return l + log1p(missed * expm1(-l))
 end
 
 function Distributions.quantile(d::_Thinned, q::Real)
@@ -287,7 +298,8 @@ end
 # `1 - p`, so a level at or below `log(1 - p)` is never reached.
 function Distributions.invlogccdf(d::_Thinned, lp::Real)
     p = _thin_prob(d)
-    p == one(p) && return _invlogccdf(d.dist, lp)
+    isone(primal(p)) &&
+        return _invlogccdf(d.dist, _from_whole(lp, 1 - inv(p)))
     lp <= log1p(-p) && throw(_thin_mass_error(lp, p))
     lq = lp + log1mexp(log1p(-p) - lp) - log(p)
     return _invlogccdf(d.dist, lq)
@@ -326,6 +338,8 @@ function _plain_logccdfs(d::_Thinned, x::AbstractVector{<:Real})
     any(>=(maximum(d.dist)), x) && return log.(ccdf(d, x))
     p = _thin_prob(d)
     lccdf = _batched_eval(Distributions.logccdf, d.dist, x)
+    iszero(primal(p)) && return log1p.(p .* expm1.(lccdf))
+    isone(primal(p)) && return _from_whole.(lccdf, 1 - p)
     return logaddexp.(log1p(-p), log(p) .+ lccdf)
 end
 
