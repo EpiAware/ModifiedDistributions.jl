@@ -1454,14 +1454,19 @@ end
 
 pdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_pdf, d, x)
 
-# A fitted multiplier of zero has no density, but the density grows with it, and
-# the exponential of a log density of `-Inf` does not say so.
 function _plain_pdf(d::_PiecewiseModified, x::Real)
+    lp = _plain_logpdf(d, x)
+    return primal(lp) == -Inf ? _switched_off_pdf(d, x, exp(lp)) : exp(lp)
+end
+
+# A fitted multiplier of zero has no density, but the density grows with it, and
+# the exponential of a log density of `-Inf`, here `none`, does not say so. Kept
+# out of line, as it is rare.
+@noinline function _switched_off_pdf(d, x, none)
+    insupport(d, x) && isfinite(x) && !_is_point_mass(d.dist, x) || return none
     i, here, H = _segment_hazard(d, x)
     θ = d.effect.multipliers[i]
-    primal(θ) > 0 && return exp(_plain_logpdf(d, x))
-    insupport(d, x) && isfinite(x) && isfinite(here) || return zero(H)
-    _is_point_mass(d.dist, x) && return exp(_point_logpdf(d, x))
+    (primal(θ) > 0 || !isfinite(here)) && return none
     return θ * exp(logpdf(d.dist, x) - here - H)
 end
 
