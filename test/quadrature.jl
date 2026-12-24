@@ -467,7 +467,8 @@ end
     for base in bases, (link, effect) in effects
         link === identity && minimum(base) == -Inf && continue
         d = modify(base, effect; link)
-        @test ModifiedDistributions._has_batched_method(logpdf, d)
+        @test ModifiedDistributions._has_batched_method(logpdf, d) ==
+            (effect !== 0.2)
         # Out of order, repeated, outside the support, at its ends and far out.
         xs = [
             quantile.(base, [0.6, 0.1, 0.95, 0.1]); -1.0; 0.0; 2.5; 3.0; 400.0;
@@ -479,6 +480,7 @@ end
         end
         @test loglikelihood(d, xs[1:4]) ≈ sum(logpdf(d, x) for x in xs[1:4])
         @test isempty(logpdf(d, Float64[]))
+        @test logpdf(d, xs[1:1]) == [logpdf(d, xs[1])]
         # The points can be fitted too.
         ys = xs[1:4]
         @test ForwardDiff.gradient(y -> loglikelihood(d, y), ys) ≈

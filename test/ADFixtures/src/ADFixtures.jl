@@ -1000,7 +1000,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (θ, xs) -> loglikelihood(
                 modify(Gamma(θ[1], θ[2]), effect(θ[3]); link), xs
             ),
-            [2.0, 1.5, 0.2], (Constant([0.5, 4.0, 1.5, 1.5]),)
+            [2.0, 1.5, 0.1], (Constant([0.5, 4.0, 1.5, 1.5]),)
         )
     end
     # A constant array of the caller's beside fitted values, as fixed break

@@ -1963,12 +1963,17 @@ end
 _has_batched_method(f, ::_DiscreteModified) = true
 _has_batched_method(f, d::Modified) = _shares_work(d)
 _shares_work(d) = false
-_shares_work(::Union{_NumericModified, _IdentityModified}) = true
+_shares_work(::_NumericModified) = true
 _shares_work(::_LogModified) = false
+# With nothing cut off there is only the one step on a tape to share.
+function _shares_work(d::_IdentityModified)
+    return d.effect < zero(d.effect) || !_off_tape(typeof(d))
+end
 
 for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
     @eval function Distributions.$f(d::Modified, x::AbstractVector{<:Real})
-        _shares_work(d) && return _in_one_pass(Distributions.$f, d, x)
+        length(x) > 1 && _shares_work(d) &&
+            return _in_one_pass(Distributions.$f, d, x)
         return _each_point(Distributions.$f, d, x)
     end
 end
