@@ -2,9 +2,9 @@
     :ad, :enzyme, :enzyme_reverse, :enzyme_forward,
 ] begin
     # A user's script has globals like these. Their types are not known where
-    # they are used, and Enzyme can give a wrong gradient with no error if a call
-    # that takes one by keyword is not inlined. A type on the keyword is enough
-    # to stop that on Julia 1.12.
+    # they are used, and Enzyme can give a wrong gradient with no error if a
+    # call that takes one by keyword is not inlined. A type on the keyword is
+    # enough to stop that on Julia 1.12.
     using ModifiedDistributions
     using ModifiedDistributions.Distributions: Gamma, logpdf
     using Enzyme: Enzyme
