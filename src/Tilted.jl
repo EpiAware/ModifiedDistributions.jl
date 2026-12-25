@@ -73,6 +73,11 @@ For a tail heavier than exponential, such as that of a `LogNormal`, that is
 every positive rate, so truncate such a base before tilting it upwards.
 Tilting a tilted distribution adds the two rates.
 
+The `cdf` of the `Gamma` this returns has no derivative in its parameters, as
+for any `Gamma` in Distributions, so take gradients through
+`EpiAwareADTools.cdf_ad_safe(d, x)`. The `logpdf` and the other tilted laws need
+nothing special.
+
 # Arguments
 - `dist`: a continuous distribution.
 - `rate`: the tilt; the density is scaled by `exp(rate * t)`.
