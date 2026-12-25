@@ -360,9 +360,7 @@ round(logpdf(d, 1.5); digits = 4)
 # See also
 - [`gate`](@ref): the finite-window special case (a defective law).
 "
-@inline function piecewise_effect(;
-        breaks::AbstractVector{<:Real}, multipliers::AbstractVector{<:Real}
-    )
+@inline function piecewise_effect(; breaks, multipliers)
     return PiecewiseEffect(breaks, multipliers)
 end
 
