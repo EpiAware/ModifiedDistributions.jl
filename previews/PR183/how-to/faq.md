@@ -63,13 +63,13 @@ The `effect` is a scalar, a callable `effect(t)`, or a per-bin vector, and the p
 
 ## Which parts of a modified distribution can I fit?
 
-Inside a composed tree, a modifier's own parameters are parameters of the leaf. `uncertain` takes a prior on each, and `update`, `composed_to_table` include them with the delay's own. An `affine` layer gives `scale` and `shift`, `thin` gives `thin`, `tilt` gives `rate`, and a scalar `modify` effect gives `effect`. A per-bin effect gives `effect_1`, `effect_2` and so on, and a piecewise effect gives `breaks_1`, … and each non-zero `multiplier_i`. A thin by breaks and probabilities, `thin(d, breaks, probabilities)`, gives `thin_breaks_i` and `thin_prob_i`. A name used by several layers is numbered from the outermost, so two thins are `thin_1` and `thin_2`.
+Inside a composed tree, a modifier's own parameters are parameters of the leaf. `uncertain` takes a prior on each, and `update`, `composed_to_table` include them with the delay's own. An `affine` layer gives `scale` and `shift`, `thin` gives `thin`, `tilt` gives `rate`, and a scalar `modify` effect gives `effect`. A per-bin effect gives `effect_1`, `effect_2` and so on, and a piecewise effect gives `breaks_1`, … and one `multiplier_i` for each segment. A thin by breaks and probabilities, `thin(d, breaks, probabilities)`, gives `thin_breaks_i` and `thin_prob_i`. A name used by several layers is numbered from the outermost, so two thins are `thin_1` and `thin_2`.
 
 ```julia
 uncertain(thin(Gamma(2.0, 1.0), 0.6); thin = Beta(2.0, 3.0))
 ```
 
-Keep the multipliers positive and the breaks strictly increasing; the constructor rejects anything else. The zero multipliers of a `gate` are fixed, so a gate's parameters are its window and its open multiplier. A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it. Use a piecewise or scalar effect for a quantity you want to fit.
+Keep the multipliers at zero or above and the breaks strictly increasing; the constructor rejects anything else. The multipliers of a `gate` are fixed, so its only parameters are the times of its window. To fit a multiplier, write the window as a `piecewise_effect`, where a multiplier of zero is a value like any other. A weight is data and a function effect or thin probability carries no parameters, so a fit cannot see inside it. Use a piecewise or scalar effect for a quantity you want to fit.
 
 Outside a composed tree, `params(d)` lists the base parameters followed by a scalar effect or the vector of per-bin effects. `get_breaks`, `get_multipliers` and `with_effect` read and rebuild a piecewise effect. `shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`. Breakpoints at or before `s` are dropped, so the shifted effect starts from the multiplier in force at `s`.
 

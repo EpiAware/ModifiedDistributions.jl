@@ -86,7 +86,7 @@ compare(
 )
 ```
 
-![](nfgwfyn.png){width=600px height=350px}
+![](mgxthra.png){width=600px height=350px}
 
 ## Weight an observed total
 
@@ -97,7 +97,7 @@ logpdf(weight(chain, 3.0), 5.0)
 ```
 
 ```ansi
--5.969634604903706
+-5.969634604889458
 ```
 
 ## Modify one step
@@ -118,7 +118,7 @@ compare(
 )
 ```
 
-![](pixjrry.png){width=600px height=350px}
+![](ickvipi.png){width=600px height=350px}
 
 ## Summary
 - A modifier on a chain changes its total delay.

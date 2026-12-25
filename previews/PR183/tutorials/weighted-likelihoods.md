@@ -43,7 +43,7 @@ draw(
 )
 ```
 
-![](adtbgya.png){width=600px height=300px}
+![](gxhtspb.png){width=600px height=300px}
 
 A vector of weights gives one weighted distribution for each value, and `logpdf` adds them up.
 
@@ -67,7 +67,7 @@ draw(
 )
 ```
 
-![](kolkhtq.png){width=600px height=350px}
+![](yekpnlc.png){width=600px height=350px}
 
 ```julia
 μ[argmax(loglik.(μ))]

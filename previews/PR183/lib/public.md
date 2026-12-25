@@ -766,10 +766,12 @@ A [`piecewise_effect`](@ref) special case (breaks at `opens`/`closes`,
 multipliers `0`/`1`/`0` under the log link): the hazard is off before
 `opens` (survival stays at one), the base hazard runs unmodified inside the
 window, and it switches off again at `closes` (survival flattens there
-forever). The flattened residual survival is the probability the event
-never occurs, making the result a deliberately sub-stochastic (defective)
-law: query it with [`occurrence_probability`](@ref)/[`is_defective`](@ref), the same
-accessor any other defective wrapper reads through.
+forever). The multipliers are fixed, so only the window can be fitted. Use a
+`piecewise_effect` to fit a multiplier. The flattened residual survival is the
+probability the event never occurs, making the result a deliberately
+sub-stochastic (defective) law: query it with
+[`occurrence_probability`](@ref)/[`is_defective`](@ref), the same accessor any
+other defective wrapper reads through.
 
 # Arguments
 - `dist`: the base distribution to gate.
@@ -1280,6 +1282,12 @@ chosen by dispatch:
   integrated numerically. A feature of `effect` much narrower than the spread
   of the base can be missed, so use [`piecewise_effect`](@ref) for a short
   window.
+
+With the `log` link the density at the end of a bounded support is zero for an
+effect above zero and infinite for one below, so a record at a truncation bound
+has a `logpdf` of `-Inf` or `Inf`. An added hazard keeps it finite.
+
+A vector of points shares its work, so score many points in one call.
 
 A general link (a custom [`hazard_link`](@ref)) on a continuous base takes the
 same numeric path. The `logit` link is a probability link for a discrete base;

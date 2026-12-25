@@ -67,7 +67,7 @@ compare(
 )
 ```
 
-![](irfubqq.png){width=600px height=350px}
+![](lmnjcqu.png){width=600px height=350px}
 
 ## Keep the events that are seen
 
@@ -83,7 +83,7 @@ compare(
 )
 ```
 
-![](kgrwjje.png){width=600px height=350px}
+![](jfuqdpz.png){width=600px height=350px}
 
 A draw is `missing` when the event is not seen.
 
@@ -122,7 +122,7 @@ compare(
 )
 ```
 
-![](ruowyfl.png){width=600px height=350px}
+![](juymngh.png){width=600px height=350px}
 
 With `link = identity` the effect is added to the hazard, such as a second reason for the event that acts at a constant rate.
 
@@ -137,7 +137,7 @@ compare(
 )
 ```
 
-![](oygkzkd.png){width=600px height=350px}
+![](iykqyqw.png){width=600px height=350px}
 
 ## Slow reports at the weekend
 
@@ -171,7 +171,7 @@ draw(
 )
 ```
 
-![](genxdym.png){width=600px height=350px}
+![](ikrzadt.png){width=600px height=350px}
 
 The reports that a weekend holds back arrive in the days after it.
 
@@ -196,7 +196,7 @@ compare(
 )
 ```
 
-![](nlvpfzb.png){width=600px height=350px}
+![](vzbjyza.png){width=600px height=350px}
 
 `get_dist` takes off one layer, and `get_dist_recursive` takes off all of them.
 
