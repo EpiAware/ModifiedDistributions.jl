@@ -119,7 +119,12 @@ end
     size > 0 || return one(T)
     size < 2^20 * floatmin(typeof(size)) &&
         return convert(T, primal(part) / size)
-    scale = _to_ordinary(size)
+    return _scaled_fraction(part, whole)
+end
+# Kept apart from the division above. Julia can compile the two as one, and
+# Enzyme then takes the derivative of the one that is not scaled.
+@noinline function _scaled_fraction(part, whole)
+    scale = _to_ordinary(primal(whole))
     return (part * scale) / (whole * scale)
 end
 # Works on a plain value, and marked inactive.
