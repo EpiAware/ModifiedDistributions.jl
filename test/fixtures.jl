@@ -1,21 +1,38 @@
-# Shared fixtures for the modifier test suite (#100 gap 7).
-#
-# `LogNormal(1.5, 0.5)` was reconstructed as a literal dozens of times across
-# `test/Modified.jl`, `test/Weighted.jl`, `test/Affine.jl` and
-# `test/interfaces.jl`. TestItemRunner collects every `@testsnippet` across
-# the whole test tree into one package-wide registry keyed by name (see
-# `run_testitem` in TestItemRunner.jl), so a snippet defined in this file is
-# reachable from a `@testitem` in any other file via `setup=[BaseDistFixture]`
-# — it need not live alongside the `@testitem`s that use it. Each testitem
-# gets its own fresh module, so the snippet is (re-)included once per
-# testitem run; there is no cross-testitem state to leak.
+# Snippets used by more than one test file. A test item in any file can name
+# them in its `setup`.
 @testsnippet BaseDistFixture begin
     using Distributions
 
-    # A fresh `LogNormal(1.5, 0.5)` each call. Returning a new value rather
-    # than a shared constant keeps `===` identity checks against a second,
-    # independently constructed instance meaningful (LogNormal is an isbits
-    # struct, so `===` already compares by value, but a function reads as
-    # "the fixture distribution" rather than "the one shared object").
     base_dist() = LogNormal(1.5, 0.5)
+end
+
+# A law that counts how often it is scored a point at a time and how often it
+# is handed a whole batch.
+@testsnippet SpyDistFixture begin
+    using ModifiedDistributions, Distributions
+
+    struct SpyDist{D} <: ContinuousUnivariateDistribution
+        dist::D
+        nscalar::Base.RefValue{Int}
+        nvector::Base.RefValue{Int}
+    end
+    SpyDist(d) = SpyDist(d, Ref(0), Ref(0))
+    Distributions.maximum(d::SpyDist) = maximum(d.dist)
+    for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
+        @eval function Distributions.$f(d::SpyDist, x::Real)
+            d.nscalar[] += 1
+            return Distributions.$f(d.dist, x)
+        end
+        @eval function Distributions.$f(
+                d::SpyDist, x::AbstractVector{<:Real}
+            )
+            d.nvector[] += 1
+            return map(Base.Fix1(Distributions.$f, d.dist), x)
+        end
+        @eval function ModifiedDistributions._has_batched_method(
+                ::typeof(Distributions.$f), ::SpyDist
+            )
+            return true
+        end
+    end
 end

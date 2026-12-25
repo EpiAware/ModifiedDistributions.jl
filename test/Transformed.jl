@@ -1,276 +1,234 @@
-@testitem "thin / cumulative construction and validation" setup = [
+@testitem "thin, cumulative and series_transform construction" setup = [
     BaseDistFixture,
 ] begin
-    using ModifiedDistributions, Distributions
-
-    d = thin(base_dist(), 0.3)
-    @test d isa ModifiedDistributions.Transformed
-    @test d.op isa ModifiedDistributions.ThinOp
-    @test d.op.factor == 0.3
-    @test get_dist(d) === base_dist()
-
-    # thin probability must be in [0, 1]. The message identifies the
-    # branch, so a constructor throwing ArgumentError for an unrelated
-    # reason would no longer pass silently.
-    @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
-        Normal(0.0, 1.0), -0.1
-    )
-    @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
-        Normal(0.0, 1.0), 1.5
-    )
-    @test thin(Normal(0.0, 1.0), 0.0).op.factor == 0.0
-    @test thin(Normal(0.0, 1.0), 1.0).op.factor == 1.0
-
-    # nothing threads through unchanged.
-    base = Gamma(2.0, 1.0)
-    @test thin(base, nothing) === base
-
-    c = cumulative(Gamma(2.0, 1.0))
-    @test c isa ModifiedDistributions.Transformed
-    @test c.op isa ModifiedDistributions.CumulativeOp
-    @test get_dist(c) === Gamma(2.0, 1.0)
-
-    # thin and cumulative are specialisations of the generic series_transform.
-    g = series_transform(Gamma(2.0, 1.0), s -> 2.0 .* s)
-    @test g isa ModifiedDistributions.Transformed
-    @test logpdf(g, 2.0) == logpdf(Gamma(2.0, 1.0), 2.0)
-end
-
-@testitem "forward transforms are transparent to logpdf/cdf" setup = [
-    BaseDistFixture,
-] begin
-    using ModifiedDistributions, Distributions
-
-    inner = base_dist()
-    for d in (thin(inner, 0.3), cumulative(inner))
-        for x in [0.5, 1.0, 2.0, 4.0]
-            @test logpdf(d, x) == logpdf(inner, x)
-            @test pdf(d, x) == pdf(inner, x)
-            @test cdf(d, x) == cdf(inner, x)
-            @test logcdf(d, x) == logcdf(inner, x)
-            @test quantile(d, 0.4) == quantile(inner, 0.4)
-        end
-        @test minimum(d) == minimum(inner)
-        @test maximum(d) == maximum(inner)
-        @test mean(d) == mean(inner)
-        @test var(d) == var(inner)
-        @test std(d) == std(inner)
-        @test median(d) == median(inner)
-        @test mode(d) == mode(inner)
-        @test skewness(d) == skewness(inner)
-        @test kurtosis(d) == kurtosis(inner)
-        @test entropy(d) == entropy(inner)
-    end
-end
-
-@testitem "forward transforms delegate sampling" setup = [
-    BaseDistFixture,
-] begin
-    using ModifiedDistributions, Distributions, Random
-
-    inner = base_dist()
-    d = thin(inner, 0.3)
-
-    # sampler delegates to the inner distribution's sampler, so draws match
-    # the inner distribution's draws for the same seed.
-    @test rand(MersenneTwister(7), sampler(d), 5) ==
-        rand(MersenneTwister(7), sampler(inner), 5)
-    @test rand(MersenneTwister(7), d, 5) == rand(MersenneTwister(7), inner, 5)
-
-    # eltype follows the inner distribution, so batch sampling allocates a
-    # concretely typed array (regression: Vector{Any} broke rand(rng, d, n)).
-    @test eltype(typeof(d)) == eltype(typeof(inner))
-    @test rand(MersenneTwister(7), d, 5) isa Vector{Float64}
-end
-
-@testitem "forward transforms surface op params and get_dist" begin
-    using ModifiedDistributions, Distributions
-
-    inner = Gamma(2.0, 1.0)
-    d = thin(inner, 0.3)
-    # thin factor surfaces in params after the inner params.
-    @test params(d) == (params(inner)..., 0.3)
-    @test get_dist(d) === inner
-    @test get_dist_recursive(d) === inner
-
-    # cumulative op is pure, so params is just the inner params.
-    c = cumulative(inner)
-    @test params(c) == params(inner)
-end
-
-@testitem "forward ops apply to a series via _apply_forward_ops" begin
-    using ModifiedDistributions, Distributions
-
-    series = [1.0, 2.0, 3.0, 4.0]
-
-    # thin scales.
-    _, ops = ModifiedDistributions._peel_forward(thin(Gamma(2.0, 1.0), 0.5))
-    @test ModifiedDistributions._apply_forward_ops(series, ops) ≈ 0.5 .* series
-
-    # cumulative accumulates.
-    _, opsc = ModifiedDistributions._peel_forward(cumulative(Gamma(2.0, 1.0)))
-    @test ModifiedDistributions._apply_forward_ops(series, opsc) == cumsum(series)
-
-    # a non-transform distribution has no ops.
-    inner, noop = ModifiedDistributions._peel_forward(Gamma(2.0, 1.0))
-    @test inner === Gamma(2.0, 1.0)
-    @test noop == ()
-
-    # nested transforms peel to the inner distribution, ops in order.
-    base = Gamma(2.0, 1.0)
-    nested = cumulative(thin(base, 0.5))
-    peeled, nested_ops = ModifiedDistributions._peel_forward(nested)
-    @test peeled === base
-    @test ModifiedDistributions._apply_forward_ops(series, nested_ops) ==
-        cumsum(0.5 .* series)
-end
-
-@testitem "Transformed batched vector observations" begin
-    using Distributions
-
-    inner = Gamma(2.0, 1.0)
-    xs = [0.5, 1.0, 2.5]
-
-    # Per-point results equal the scalar map, with a stable eltype. A vector
-    # observation on a modifier is per-point (vector result), unlike the
-    # Product{Weighted} joint-scalar convention.
-    for d in (
-            thin(inner, 0.3), cumulative(inner),
-            series_transform(inner, s -> 2.0 .* s),
-        )
-        for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
-            batched = f(d, xs)
-            @test batched ≈ map(x -> f(d, x), xs)
-            @test batched isa Vector{Float64}
-        end
-    end
-end
-
-@testitem "Transformed delegates a whole batch to the inner distribution" begin
-    using Distributions
-
-    # A spy inner distribution counting scalar vs batched calls. Forward
-    # transforms are transparent, so when the inner declares specialised
-    # batched methods a vector observation must delegate to it as one
-    # batched call per function.
-    struct SpyDist <: ContinuousUnivariateDistribution
-        dist::Gamma{Float64}
-        nscalar::Base.RefValue{Int}
-        nvector::Base.RefValue{Int}
-    end
-    SpyDist() = SpyDist(Gamma(2.0, 1.0), Ref(0), Ref(0))
-    for f in (:pdf, :logpdf, :cdf, :logcdf, :ccdf, :logccdf)
-        @eval function Distributions.$f(d::SpyDist, x::Real)
-            d.nscalar[] += 1
-            return Distributions.$f(d.dist, x)
-        end
-        @eval function Distributions.$f(
-                d::SpyDist, x::AbstractVector{<:Real}
-            )
-            d.nvector[] += 1
-            return map(Base.Fix1(Distributions.$f, d.dist), x)
-        end
-    end
-    function ModifiedDistributions._has_batched_method(
-            ::typeof(Distributions.logpdf), ::SpyDist
-        )
-        return true
-    end
-    for f in (:pdf, :cdf, :logcdf, :ccdf, :logccdf)
-        @eval function ModifiedDistributions._has_batched_method(
-                ::typeof(Distributions.$f), ::SpyDist
-            )
-            return true
-        end
-    end
-
-    spy = SpyDist()
-    d = thin(spy, 0.3)
-    xs = [0.5, 1.0, 2.5]
-    for f in (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
-        f(d, xs)
-    end
-    @test spy.nscalar[] == 0
-    @test spy.nvector[] == 6
-end
-
-@testitem "scalar rand delegates to the inner distribution" begin
-    using Distributions, Random
-
-    d = thin(Gamma(2.0, 1.0), 0.3)
-    draw = rand(MersenneTwister(3), d)
-    @test draw isa Real
-    @test draw > 0
-end
-
-@testitem "value support propagates through Transformed (#46)" setup = [
-    BaseDistFixture,
-] begin
-    using ModifiedDistributions, Distributions
+    using ConvolvedDistributions: get_dist_recursive
     using Distributions: value_support
 
-    # A continuous inner distribution yields a Continuous Transformed; a
-    # discrete inner yields a Discrete one, rather than the erased
-    # `ValueSupport`. This keeps modifier nesting order-independent.
-    dc = thin(base_dist(), 0.3)
-    @test value_support(typeof(dc)) === Continuous
-    @test dc isa ContinuousUnivariateDistribution
+    inner = base_dist()
+    thinned = thin(inner, 0.3)
+    accumulated = cumulative(inner)
+    @test thinned.op isa ModifiedDistributions.ThinOp
+    @test thinned.op.factor == 0.3
+    @test params(thinned) == (params(inner)..., 0.3)
+    @test accumulated.op isa ModifiedDistributions.CumulativeOp
+    @test params(accumulated) == params(inner)
+    for d in (thinned, accumulated, series_transform(inner, s -> 2.0 .* s))
+        @test d isa ModifiedDistributions.Transformed
+        @test get_dist(d) === get_dist_recursive(d) === inner
+        @test eltype(d) === Float64
+    end
 
-    dd = thin(Poisson(3.0), 0.3)
-    @test value_support(typeof(dd)) === Discrete
-    @test dd isa DiscreteUnivariateDistribution
+    # The thinning probability is in [0, 1].
+    for p in (-0.1, 1.5)
+        @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
+            inner, p
+        )
+    end
+    for p in (0.0, 1.0)
+        @test thin(inner, p).op.factor == p
+    end
 
-    @test value_support(typeof(cumulative(Gamma(2.0, 1.0)))) === Continuous
-    @test value_support(typeof(cumulative(Poisson(3.0)))) === Discrete
-
-    # Nesting preserves the inner support: a Modified (continuous-only) now
-    # accepts a thinned continuous base, which support erasure used to reject.
-    nested = modify(thin(base_dist(), 0.3), 0.5)
+    # The wrapped law sets whether the result is continuous or discrete, so
+    # another modifier accepts it.
+    for wrap in (d -> thin(d, 0.3), cumulative)
+        @test value_support(typeof(wrap(inner))) === Continuous
+        @test value_support(typeof(wrap(Poisson(3.0)))) === Discrete
+    end
+    nested = modify(thinned, 0.5)
     @test nested isa ModifiedDistributions.Modified
     @test value_support(typeof(nested)) === Continuous
 end
 
-@testitem "intensity reads a thin node's declared factor (#106)" begin
-    using ModifiedDistributions, Distributions
+@testitem "cumulative and series_transform leave the law as it is" setup = [
+    BaseDistFixture,
+] begin
+    using Random
 
-    node = thin(Gamma(2.0, 1.0), 0.3)
-    @test intensity(node) == 0.3
-    @test intensity(node) ===
-        ModifiedDistributions.get_factor(ModifiedDistributions.get_op(node))
+    inner = base_dist()
+    for d in (cumulative(inner), series_transform(inner, s -> 0.5 .* s))
+        for f in (pdf, logpdf, cdf, logcdf, ccdf, logccdf),
+                x in (0.5, 1.0, 2.0, 4.0)
 
-    # A node with no factor errors clearly rather than returning a default.
-    # The message names the `thin`/`ThinOp` requirement, distinguishing this
-    # branch from the composed-tree error `effective_intensity` raises below.
-    no_factor_msg = ArgumentError(
-        "no declared intensity: only a `thin(d, p)` node (a `Transformed` " *
-            "carrying a `ThinOp`) has a declared factor"
-    )
-    @test_throws no_factor_msg intensity(Gamma(2.0, 1.0))
+            @test f(d, x) == f(inner, x)
+        end
+        @test quantile(d, 0.4) == quantile(inner, 0.4)
+        for f in (
+                minimum, maximum, mean, var, std, median, mode, skewness,
+                kurtosis, entropy,
+            )
+            @test f(d) == f(inner)
+        end
+        @test rand(Xoshiro(7), d) == rand(Xoshiro(7), inner)
+        @test rand(Xoshiro(7), d, 5) == rand(Xoshiro(7), inner, 5)
+        @test rand(Xoshiro(7), sampler(d), 5) ==
+            rand(Xoshiro(7), sampler(inner), 5)
+        @test rand(Xoshiro(7), d, 5) isa Vector{Float64}
+    end
+end
 
-    # A Transformed carrying a non-ThinOp (cumulative / a bare callable) has
-    # no declared factor either.
-    @test_throws no_factor_msg intensity(cumulative(Gamma(2.0, 1.0)))
-    @test_throws no_factor_msg intensity(
-        series_transform(Gamma(2.0, 1.0), s -> 0.5 .* s)
+@testitem "thin gives a law of an event that may never happen" setup = [
+    BaseDistFixture,
+] begin
+    inner = base_dist()
+    p = 0.3
+    d = thin(inner, p)
+
+    # The density and cdf scale by p, so the survival is 1 - p F.
+    for x in (0.5, 1.0, 2.0, 4.0)
+        @test pdf(d, x) ≈ p * pdf(inner, x)
+        @test logpdf(d, x) ≈ log(p) + logpdf(inner, x)
+        @test cdf(d, x) ≈ p * cdf(inner, x)
+        @test logcdf(d, x) ≈ log(p) + logcdf(inner, x)
+        @test ccdf(d, x) ≈ 1 - p * cdf(inner, x)
+        @test logccdf(d, x) ≈ log(1 - p * cdf(inner, x))
+    end
+    @test cdf(d, Inf) == p
+
+    # The quantile exists up to the mass.
+    @test quantile(d, 0.1) ≈ quantile(inner, 0.1 / p)
+    @test_throws "never reached" quantile(d, 0.5)
+    for lp in (-0.05, -0.2)
+        @test logccdf(d, invlogccdf(d, lp)) ≈ lp
+    end
+    @test_throws "never reached" invlogccdf(d, log1p(-p))
+    @test invlogccdf(thin(inner, 1.0), -1.0) == invlogccdf(inner, -1.0)
+
+    # The statistics are those of the event given that it occurs.
+    @test mean(d) == mean(inner)
+    @test minimum(d) == minimum(inner)
+end
+
+@testitem "the mass of a thinned law" begin
+    using Distributions
+
+    base = Gamma(2.0, 1.0)
+    gated = gate(base, 1.0, 5.0)
+    thinned = thin(base, 0.4)
+    # Wrappers keep the mass of the law they wrap, and thins multiply.
+    for (d, mass) in (
+            (thinned, 0.4), (affine(thinned; scale = 2.0), 0.4),
+            (weight(thinned, 2.0), 0.4), (cumulative(thinned), 0.4),
+            (thin(thin(base, 0.5), 0.6), 0.3),
+            (thin(gated, 0.5), 0.5 * occurrence_probability(gated)),
+        )
+        @test is_defective(d)
+        @test occurrence_probability(d) ≈ mass
+    end
+    for d in (base, thin(base, 1.0), affine(thin(base, 1.0); scale = 2.0))
+        @test !is_defective(d)
+    end
+end
+
+@testitem "every way of sampling a thinned law respects the thinning" begin
+    using Distributions, Random
+
+    d = thin(Exponential(1.0), 0.3)
+    n = 20_000
+    for law in (d, sampler(d))
+        xs = rand(Xoshiro(1), law, n)
+        @test count(ismissing, xs) / n ≈ 0.7 atol = 0.02
+        @test all(isfinite, skipmissing(xs))
+    end
+    @test eltype(rand(Xoshiro(1), d, 3)) == Union{Missing, Float64}
+    @test any(ismissing, [rand(Xoshiro(i), d) for i in 1:20])
+
+    # A `Float64` array cannot hold a draw that never happened.
+    @test_throws MethodError rand!(Xoshiro(1), d, zeros(100))
+    certain = thin(Exponential(1.0), 1.0)
+    @test rand(Xoshiro(1), certain, 3) isa Vector{Float64}
+    @test rand!(Xoshiro(1), certain, zeros(100)) isa Vector{Float64}
+end
+
+@testitem "forward transforms score a batch as they score each point" setup = [
+    SpyDistFixture,
+] begin
+    inner = Gamma(2.0, 1.0)
+    xs = [0.5, 1.0, 2.5]
+    functions = (logpdf, pdf, cdf, logcdf, ccdf, logccdf)
+    for d in (
+                thin(inner, 0.3), cumulative(inner),
+                series_transform(inner, s -> 2.0 .* s),
+            ), f in functions
+
+        batched = f(d, xs)
+        @test batched ≈ map(x -> f(d, x), xs)
+        @test batched isa Vector{Float64}
+    end
+
+    # A law with its own method for a batch gets the batch whole.
+    spy = SpyDist(inner)
+    d = thin(spy, 0.3)
+    foreach(f -> f(d, xs), functions)
+    @test spy.nscalar[] == 0
+    @test spy.nvector[] == 6
+end
+
+@testitem "forward transforms apply to a series in order" begin
+    using Distributions
+    using ModifiedDistributions: _apply_forward_ops, _peel_forward
+
+    base = Gamma(2.0, 1.0)
+    series = [1.0, 2.0, 3.0, 4.0]
+    for (d, expected) in (
+            (base, series), (thin(base, 0.5), 0.5 .* series),
+            (cumulative(base), cumsum(series)),
+            (cumulative(thin(base, 0.5)), cumsum(0.5 .* series)),
+            (
+                series_transform(cumulative(base), s -> s .^ 2),
+                cumsum(series) .^ 2,
+            ),
+        )
+        inner, ops = _peel_forward(d)
+        @test inner === base
+        @test _apply_forward_ops(series, ops) ≈ expected
+    end
+end
+
+@testitem "effective_intensity of one law" begin
+    using Distributions
+
+    base = Gamma(2.0, 1.0)
+    d = thin(base, 0.3)
+    @test effective_intensity(d, ()) === 0.3
+    @test effective_intensity(d, ()) === ModifiedDistributions.get_factor(d)
+
+    # Only a thinned law has a factor to read.
+    for law in (base, cumulative(base), series_transform(base, s -> 0.5 .* s))
+        @test_throws "no declared intensity" effective_intensity(law, ())
+    end
+    # A path needs a tree to follow.
+    @test_throws "load ComposedDistributions.jl" effective_intensity(
+        d, (:death,)
     )
 end
 
-@testitem "effective_intensity base case: an empty path reads the node itself (#106)" begin
-    using ModifiedDistributions, Distributions
+@testitem "thin_factors lists every thin layer, outermost first" begin
+    using Distributions
+    using ModifiedDistributions: thin_factors
 
-    node = thin(Gamma(2.0, 1.0), 0.3)
-    @test effective_intensity(node, ()) == intensity(node)
-    @test effective_intensity(node, ()) == 0.3
+    g = Gamma(2.0, 1.0)
+    @test @inferred(thin_factors(g)) == ()
+    @test thin_factors(thin(g, 0.4)) == (0.4,)
+    @test @inferred(thin_factors(thin(thin(g, 0.4), 0.7))) == (0.7, 0.4)
 
-    # A non-empty path needs a composed tree (ComposedDistributions loaded);
-    # without it this errors clearly rather than silently misreading, with a
-    # message distinct from `intensity`'s no-declared-factor error above.
-    @test_throws ArgumentError(
-        "effective_intensity(tree, path) with a non-empty path needs a " *
-            "composed tree to descend; load ComposedDistributions.jl (`using " *
-            "ComposedDistributions`), which teaches this function to walk a " *
-            "Sequential/Parallel/Resolve/Compete/Choose tree"
-    ) effective_intensity(
-        node, (:death,)
+    # Other wrappers are peeled through.
+    wrapped = affine(
+        weight(thin(modify(thin(g, 0.2), 0.3), 0.5), 2.0); scale = 2.0
     )
+    @test thin_factors(wrapped) == (0.5, 0.2)
+end
+
+@testitem "a thinned law past the end of its support has a gradient" begin
+    using Distributions, ForwardDiff
+
+    law(θ) = thin(truncated(Normal(θ[1], 1.0); lower = 0.0, upper = 2.5), θ[2])
+    θ = [1.0, 0.6]
+    for x in (2.5, 10.0)
+        @test logccdf(law(θ), x) ≈ log(0.4)
+        @test ForwardDiff.gradient(z -> logccdf(law(z), x), θ) ≈ [0, -2.5]
+    end
+    xs = [1.0, 10.0]
+    @test logccdf(law(θ), xs) ≈ map(x -> logccdf(law(θ), x), xs)
+    @test ForwardDiff.gradient(z -> sum(logccdf(law(z), xs)), θ) ≈
+        ForwardDiff.gradient(z -> sum(x -> logccdf(law(z), x), xs), θ)
 end

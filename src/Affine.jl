@@ -12,8 +12,8 @@ f_Y(y) = f_X\\!\\left(\\frac{y - \\text{shift}}{\\text{scale}}\\right)
 F_Y(y) = F_X\\!\\left(\\frac{y - \\text{shift}}{\\text{scale}}\\right).
 ```
 
-For a discrete inner distribution, the probability mass moves to the rescaled
-lattice without the Jacobian term: `P(Y = y) = P(X = (y - shift) / scale)`.
+For an inner distribution on a lattice (a discrete or interval-censored one),
+the probability mass moves to the rescaled lattice without the Jacobian term: `P(Y = y) = P(X = (y - shift) / scale)`.
 
 `Affine` is a `UnivariateDistribution` with the value support of the inner
 distribution, so it works anywhere a distribution is expected.
@@ -32,6 +32,7 @@ struct Affine{D, T <: Real, S <: ValueSupport} <:
 
     function Affine(dist::D, scale::T, shift::T) where {D, T <: Real}
         _check_base_dist(dist)
+        _check_unweighted(dist)
         scale > zero(scale) ||
             throw(ArgumentError("scale must be positive"))
         return new{D, T, _value_support(D)}(dist, scale, shift)
@@ -64,30 +65,54 @@ round(logpdf(d, 5.0); digits = 4)
 # See also
 - [`Affine`](@ref): the wrapped type
 "
-function affine(dist; scale::Real = 1, shift::Real = 0)
+@inline function affine(dist; scale::Real = 1, shift::Real = 0)
+    # Inlined because Enzyme forward gives a wrong gradient, with no error, when
+    # an untyped global goes by keyword into a call that is not. The same goes
+    # for each `@inline` on a function with keywords.
     s, h = promote(float(scale), float(shift))
     return Affine(dist, s, h)
 end
 
-# Map an observed `y` back to the inner variate `x = (y - shift) / scale`.
-_affine_inv(d::Affine, y::Real) = (y - d.shift) / d.scale
+# Map an observed `y` back to the inner variate `x = (y - shift) / scale`. For
+# an inner law on a grid or with a point mass, a point that rounding put next to
+# one of those points is that point. A step of 8 `eps` below a point is not
+# rounding: `_just_before` and ComposableRecurrences take one to ask for what
+# comes before the point.
+function _affine_inv(d::Affine, y::Real)
+    x = (y - d.shift) / d.scale
+    places = _point_places(d.dist)
+    lattice = _is_lattice(d.dist)
+    lattice || !isempty(places) || return x
+    size_y = abs(primal(y)) + abs(primal(d.shift))
+    slack = 3 * eps(float(size_y)) / primal(d.scale)
+    lattice && return _snap(d.dist, x, slack)
+    for at in places
+        abs(primal(x) - primal(at)) <= slack && return oftype(x, at)
+    end
+    return x
+end
 
 # Parameter extraction: inner params followed by the affine pair.
 params(d::Affine) = (params(d.dist)..., d.scale, d.shift)
+
+_own_partype(::Affine{D, T}) where {D, T} = T
 
 function Base.eltype(::Type{<:Affine{D, T}}) where {D, T}
     return promote_type(_dist_eltype(D), T)
 end
 
-function minimum(d::Affine)
-    m = minimum(d.dist)
-    return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
+# An unbounded inner support stays unbounded under the affine map. The
+# product `scale * Inf` is not formed in that case: a reverse-mode backend
+# records it on its tape even when only its type is used, and its `Inf` partial
+# then turns the zero adjoint into a `NaN` gradient for the scale.
+function _affine_bound(d::Affine, m)
+    T = float(promote_type(typeof(d.scale), typeof(d.shift), typeof(m)))
+    return isinf(m) ? T(m) : d.scale * m + d.shift
 end
 
-function maximum(d::Affine)
-    m = maximum(d.dist)
-    return isinf(m) ? oftype(d.scale * m, m) : d.scale * m + d.shift
-end
+minimum(d::Affine) = _affine_bound(d, minimum(d.dist))
+
+maximum(d::Affine) = _affine_bound(d, maximum(d.dist))
 
 insupport(d::Affine, y::Real) = _insupport(d.dist, _affine_inv(d, y))
 
@@ -102,17 +127,24 @@ pdf(d::Affine, y::Real) = exp(logpdf(d, y))
 @doc "
 
 Compute the log probability density function via change of variables. For a
-continuous inner distribution this includes the log-Jacobian `-log(scale)`; for
-a discrete inner distribution the mass transforms without it.
+continuous inner distribution this includes the log-Jacobian `-log(scale)`. For
+an inner law on a lattice the mass moves without it, and a point off the
+rescaled lattice has no mass.
 
 See also: [`pdf`](@ref), [`cdf`](@ref)
 "
-logpdf(d::Affine, y::Real) = logpdf(d.dist, _affine_inv(d, y)) - log(d.scale)
+function logpdf(d::Affine, y::Real)
+    x = _affine_inv(d, y)
+    return _affine_logpdf(d, x, _ask(logpdf, d.dist, x))
+end
 
-# Discrete pmf: P(Y = y) = P(X = (y - shift) / scale), no Jacobian. Off-lattice
-# points map to non-support inner values, which the inner logpdf sends to -Inf.
-function logpdf(d::Affine{<:Any, <:Real, Discrete}, y::Real)
-    return logpdf(d.dist, _affine_inv(d, y))
+# The log density at the inner point `x`, given the inner log density there. An
+# interval-censored law reads a value inside a bin as that bin, so the lattice
+# is checked here rather than left to the inner law.
+function _affine_logpdf(d::Affine, x, lp)
+    _is_point_mass(d.dist, x) && return lp
+    _is_lattice(d.dist) || return lp - log(d.scale)
+    return _on_support_points(d.dist, x) ? lp : oftype(lp, -Inf)
 end
 
 @doc "
@@ -121,7 +153,7 @@ Compute the cumulative distribution function.
 
 See also: [`logcdf`](@ref), [`quantile`](@ref)
 "
-cdf(d::Affine, y::Real) = cdf(d.dist, _affine_inv(d, y))
+cdf(d::Affine, y::Real) = cdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -129,7 +161,7 @@ Compute the log cumulative distribution function.
 
 See also: [`cdf`](@ref)
 "
-logcdf(d::Affine, y::Real) = logcdf(d.dist, _affine_inv(d, y))
+logcdf(d::Affine, y::Real) = logcdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -138,7 +170,7 @@ variables (avoids the `1 - cdf` fallback, keeping precision in the upper tail).
 
 See also: [`cdf`](@ref), [`logccdf`](@ref)
 "
-ccdf(d::Affine, y::Real) = ccdf(d.dist, _affine_inv(d, y))
+ccdf(d::Affine, y::Real) = ccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 @doc "
 
@@ -146,7 +178,7 @@ Compute the log complementary cumulative distribution function.
 
 See also: [`ccdf`](@ref)
 "
-logccdf(d::Affine, y::Real) = logccdf(d.dist, _affine_inv(d, y))
+logccdf(d::Affine, y::Real) = logccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 # Batched observations. A vector observation on a modifier is per-point (the
 # result is a vector), unlike the Product{Weighted} joint-scalar convention.
@@ -160,25 +192,14 @@ logccdf(d::Affine, y::Real) = logccdf(d.dist, _affine_inv(d, y))
 Compute the log probability density for a vector of observations, per point.
 
 The whole transformed batch reaches the inner distribution in one call when
-it provides a batched `logpdf`, then the log-Jacobian `-log(scale)` applies
-elementwise (continuous inner distributions only). A vector observation on
-a modifier is per-point (a vector result), unlike the `Product{<:Weighted}`
-joint-scalar convention.
+it provides a batched `logpdf`. A vector observation on a modifier is per-point
+(a vector result), unlike the `Product{<:Weighted}` joint-scalar convention.
 
 See also: [`pdf`](@ref)
 "
 function logpdf(d::Affine, y::AbstractVector{<:Real})
-    return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y)) .-
-        log(d.scale)
-end
-
-# Discrete pmf batch: mass moves without the Jacobian, mirroring the scalar
-# discrete specialisation.
-function logpdf(
-        d::Affine{<:Any, <:Real, Discrete},
-        y::AbstractVector{<:Real}
-    )
-    return _batched_eval(logpdf, d.dist, _affine_inv.(Ref(d), y))
+    x = _affine_inv.(Ref(d), y)
+    return _affine_logpdf.(Ref(d), x, _batched_eval(logpdf, d.dist, x))
 end
 
 @doc "
@@ -238,9 +259,19 @@ end
 
 Compute the quantile function (inverse CDF).
 
-See also: [`cdf`](@ref)
+See also: [`cdf`](@ref), `invlogccdf`
 "
-quantile(d::Affine, p::Real) = d.scale * quantile(d.dist, p) + d.shift
+function quantile(d::Affine, p::Real)
+    return d.scale * quantile_ad_safe(d.dist, p) + d.shift
+end
+
+@doc "
+
+Compute the inverse log complementary cumulative distribution function.
+
+See also: [`logccdf`](@ref), [`quantile`](@ref)
+"
+invlogccdf(d::Affine, lp::Real) = d.scale * _invlogccdf(d.dist, lp) + d.shift
 
 @doc "
 
@@ -271,14 +302,16 @@ var(d::Affine) = d.scale^2 * var(d.dist)
 # Remaining summary statistics via the affine identities. These functions are
 # extended by qualified name (they are not imported at the top of the module).
 Distributions.std(d::Affine) = d.scale * Distributions.std(d.dist)
-Distributions.median(d::Affine) = d.scale * Distributions.median(d.dist) + d.shift
+function Distributions.median(d::Affine)
+    return d.scale * Distributions.median(d.dist) + d.shift
+end
 Distributions.mode(d::Affine) = d.scale * Distributions.mode(d.dist) + d.shift
 # Skewness and (excess) kurtosis are invariant under a positive affine map.
 Distributions.skewness(d::Affine) = Distributions.skewness(d.dist)
 Distributions.kurtosis(d::Affine) = Distributions.kurtosis(d.dist)
 # Differential entropy picks up the log-Jacobian of the map; discrete entropy
 # is invariant under a bijection.
-Distributions.entropy(d::Affine) = Distributions.entropy(d.dist) + log(d.scale)
-function Distributions.entropy(d::Affine{<:Any, <:Real, Discrete})
-    return Distributions.entropy(d.dist)
+function Distributions.entropy(d::Affine)
+    inner = Distributions.entropy(d.dist)
+    return _is_lattice(d.dist) ? inner : inner + log(d.scale)
 end

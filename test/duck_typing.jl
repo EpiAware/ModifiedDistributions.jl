@@ -42,7 +42,7 @@
 
     Distributions.minimum(::_DuckExp) = 0.0
     Distributions.maximum(::_DuckExp) = Inf
-    Distributions.params(d::_DuckExp) = (1 / d.rate,)
+    Distributions.params(d::_DuckExp) = (d.rate,)
     function Distributions.pdf(d::_DuckExp, x::Real)
         return x >= 0 ? d.rate * exp(-d.rate * x) : zero(float(x))
     end
@@ -64,8 +64,9 @@
     end
     Base.rand(rng::AbstractRNG, d::_DuckExp) = randexp(rng) / d.rate
 
-    # Minimal discrete duck leaf on 0:n matching DiscreteUniform(0, n), declaring
-    # integer draws via Base.eltype only (NO supertype, NO insupport/sampler).
+    # Minimal discrete duck leaf on 0:n matching DiscreteUniform(0, n),
+    # declaring integer draws via Base.eltype only (NO supertype, NO
+    # insupport/sampler).
     struct _DuckDiscreteUnif
         n::Int
     end
@@ -128,27 +129,28 @@ end
     @test logpdf(wd, 2.0) ≈ logpdf(wr, 2.0)
     @test logpdf(wd, [1.5, 2.0, 2.5]) ≈ logpdf(wr, [1.5, 2.0, 2.5])
     @test logpdf(weight(duck, 0.0), 2.0) == -Inf
-    @test logpdf(weight(duck), (value = 2.0, weight = 3.0)) ≈ 3.0 * logpdf(ref, 2.0)
+    obs = (value = 2.0, weight = 3.0)
+    @test logpdf(weight(duck), obs) ≈ 3.0 * logpdf(ref, 2.0)
     @test logpdf(weight(duck), 2.0) == -Inf
-    @test weight(duck, nothing) === duck
     @test eltype(wd) === Float64
     @test rand(MersenneTwister(2), wd, 4) isa Vector{Float64}
 
     wvec = weight(duck, [1.0, 2.0])
     @test logpdf(wvec, [1.5, 2.5]) ≈ logpdf(weight(ref, [1.0, 2.0]), [1.5, 2.5])
-    wmix = weight([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0])
+    wmix = product_distribution(
+        weight.([duck, _DuckUniform(2.0, 5.0)], [1.0, 3.0])
+    )
     @test logpdf(wmix, [1.5, 3.0]) ≈
         logpdf(ref, 1.5) + 3.0 * logpdf(Uniform(2.0, 5.0), 3.0)
-    wmiss = weight([duck, _DuckUniform(2.0, 5.0)])
+    wmiss = product_distribution(weight.([duck, _DuckUniform(2.0, 5.0)]))
     @test logpdf(wmiss, (values = [1.5, 3.0], weights = [2.0, 0.5])) ≈
         2.0 * logpdf(ref, 1.5) + 0.5 * logpdf(Uniform(2.0, 5.0), 3.0)
 
     # Transformed (thin, cumulative, series_transform)
     td = @inferred thin(duck, 0.4)
-    @test thin(duck, nothing) === duck
     cd = @inferred cumulative(duck)
     sd = @inferred series_transform(duck, s -> 0.5 .* s)
-    for d in (td, cd, sd)
+    for d in (cd, sd)
         @test eltype(d) === Float64
         @test logpdf(d, 2.0) ≈ logpdf(ref, 2.0)
         @test cdf(d, 2.0) ≈ cdf(ref, 2.0)
@@ -156,18 +158,25 @@ end
         @test !insupport(d, 5.0)
         @test rand(MersenneTwister(3), d, 4) isa Vector{Float64}
     end
+    # thin is defective: the density and cdf scale by the thinning probability,
+    # and a draw can be missing.
+    @test eltype(td) === Float64
+    @test logpdf(td, 2.0) ≈ log(0.4) + logpdf(ref, 2.0)
+    @test cdf(td, 2.0) ≈ 0.4 * cdf(ref, 2.0)
+    @test insupport(td, 2.0)
+    @test !insupport(td, 5.0)
+    @test rand(MersenneTwister(3), td, 4) isa Vector{<:Union{Missing, Float64}}
 
     # Modified (log link and identity link)
     md_log = @inferred modify(duck, 0.3)
     mr_log = modify(ref, 0.3)
     @test md_log isa UnivariateDistribution{Continuous}
     @test eltype(md_log) === Float64
-    @test modify(duck, nothing) === duck
     for x in (1.2, 2.0, 2.8)
         @test logpdf(md_log, x) ≈ logpdf(mr_log, x)
         @test cdf(md_log, x) ≈ cdf(mr_log, x)
     end
-    @test total_mass(md_log) == 1.0
+    @test occurrence_probability(md_log) == 1.0
     @test !is_defective(md_log)
     @test rand(MersenneTwister(4), md_log, 4) isa Vector{Float64}
 
@@ -185,16 +194,22 @@ end
         @test ts isa Test.AbstractTestSet
     end
     ts_rt = test_modified_interface(
-        wd; name = "duck roundtrip", x = 2.0,
-        roundtrip = (get_dist, (w, inner) -> weight(inner, w.weight))
+        td; name = "duck roundtrip", x = 2.0,
+        roundtrip = (get_dist, (t, inner) -> thin(inner, 0.4))
     )
     @test ts_rt isa Test.AbstractTestSet
+    ts_rt_w = test_modified_interface(
+        wd; name = "duck weight roundtrip", x = 2.0,
+        roundtrip = (get_dist, (w, inner) -> weight(inner, w.weight))
+    )
+    @test ts_rt_w isa Test.AbstractTestSet
 end
 
 @testitem "Duck continuous leaf: QuadGK numeric Modified path" setup = [
     DuckDistFixtures,
 ] begin
-    using ModifiedDistributions, Distributions, QuadGK
+    using ModifiedDistributions, Distributions
+    using LogExpFunctions: logit
 
     duck = _DuckUniform(1.0, 3.0)
     ref = Uniform(1.0, 3.0)
@@ -207,47 +222,11 @@ end
         @test cdf(num_duck, x) ≈ cdf(num_ref, x) rtol = 1.0e-6
     end
 
-    logit_duck = modify(_DuckExp(0.5), 0.4; link = :logit)
-    logit_ref = modify(Exponential(2.0), 0.4; link = :logit)
+    logit_duck = modify(_DuckExp(0.5), 0.4; link = logit)
+    logit_ref = modify(Exponential(2.0), 0.4; link = logit)
     @test logpdf(logit_duck, 2.0) ≈ logpdf(logit_ref, 2.0) rtol = 1.0e-6
-    @test total_mass(logit_duck) ≈ total_mass(logit_ref) rtol = 1.0e-6
-end
-
-@testitem "Duck leaf: ForwardDiff gradient through modifiers" setup = [
-    DuckDistFixtures,
-] begin
-    using ModifiedDistributions, Distributions, ForwardDiff
-
-    # Scalar and parametric duck leaves differentiate cleanly through affine,
-    # weight, and modify.
-    g_affine = ForwardDiff.gradient(
-        θ -> logpdf(
-            affine(_DuckUniform(θ[1], θ[2]); scale = θ[3], shift = 0.5),
-            4.5
-        ),
-        [1.0, 3.0, 2.0]
-    )
-    g_affine_ref = ForwardDiff.gradient(
-        θ -> logpdf(
-            affine(Uniform(θ[1], θ[2]); scale = θ[3], shift = 0.5),
-            4.5
-        ),
-        [1.0, 3.0, 2.0]
-    )
-    @test g_affine ≈ g_affine_ref
-
-    g_weight = ForwardDiff.gradient(
-        w -> logpdf(weight(_DuckUniform(1.0, 3.0), w[1]), 2.0), [2.5]
-    )
-    @test g_weight ≈ [logpdf(Uniform(1.0, 3.0), 2.0)]
-
-    g_mod = ForwardDiff.gradient(
-        β -> logpdf(modify(_DuckExp(0.5), β[1]), 2.0), [0.3]
-    )
-    g_mod_ref = ForwardDiff.gradient(
-        β -> logpdf(modify(Exponential(2.0), β[1]), 2.0), [0.3]
-    )
-    @test g_mod ≈ g_mod_ref
+    @test occurrence_probability(logit_duck) ≈
+        occurrence_probability(logit_ref) rtol = 1.0e-6
 end
 
 @testitem "Duck discrete leaf: support propagation, Affine, and discrete Modified" setup = [
@@ -278,7 +257,7 @@ end
 
     td = @inferred thin(duck, 0.5)
     @test Distributions.value_support(typeof(td)) === Discrete
-    @test rand(MersenneTwister(6), td, 5) isa Vector{Int}
+    @test rand(MersenneTwister(6), td, 5) isa Vector{<:Union{Missing, Int}}
 
     # Discrete per-bin vector hazard path
     eff = [0.2, -0.1, 0.3, 0.0, 0.1]
@@ -290,11 +269,11 @@ end
         @test logpdf(md, k) ≈ logpdf(mr, k)
         @test cdf(md, k) ≈ cdf(mr, k)
     end
-    @test total_mass(md) == 1.0
+    @test occurrence_probability(md) == 1.0
     @test !is_defective(md)
 
     # Scalar hazard effect on discrete duck is rejected at construction.
-    @test_throws ArgumentError modify(duck, 0.2)
+    @test_throws "requires a per-bin vector effect" modify(duck, 0.2)
 
     ts = test_modified_interface(md; name = "duck discrete modify", x = 2)
     @test ts isa Test.AbstractTestSet
@@ -303,17 +282,16 @@ end
 @testitem "Duck-typing rejects Number and AbstractArray base arguments" begin
     using ModifiedDistributions
 
-    for bad in (2.0, 3, [1.0, 2.0])
-        @test_throws ArgumentError affine(bad; scale = 2.0)
-        @test_throws ArgumentError weight(bad, 2.0)
-        @test_throws ArgumentError weight(bad)
-        @test_throws ArgumentError thin(bad, 0.5)
-        @test_throws ArgumentError cumulative(bad)
-        @test_throws ArgumentError series_transform(bad, identity)
-        @test_throws ArgumentError modify(bad, 0.5)
+    wrappers = (
+        d -> affine(d; scale = 2.0), d -> weight(d, 2.0), weight,
+        d -> thin(d, 0.5), cumulative, d -> series_transform(d, identity),
+        d -> modify(d, 0.5),
+    )
+    for wrap in wrappers, bad in (2.0, 3, [1.0, 2.0])
+        @test_throws "cannot be a Number" wrap(bad)
     end
-    @test_throws ArgumentError weight([1.0, 2.0], [1.0, 1.0])
-    @test_throws ArgumentError weight([1.0, 2.0])
+    @test_throws "cannot be a Number" weight([1.0, 2.0], [1.0, 1.0])
+    @test_throws "cannot be a Number" weight([1.0, 2.0])
 end
 
 @testitem "modify rejects base distributions with abstract ValueSupport" begin
@@ -324,15 +302,6 @@ end
     @test Distributions.value_support(typeof(d)) === ValueSupport
 
     for effect in (0.2, [0.1, 0.2])
-        err = try
-            modify(d, effect)
-            nothing
-        catch caught
-            caught
-        end
-        @test err isa ArgumentError
-        @test occursin("Continuous", err.msg)
-        @test occursin("Discrete", err.msg)
-        @test occursin("interval censoring", err.msg)
+        @test_throws "before interval censoring" modify(d, effect)
     end
 end

@@ -48,11 +48,12 @@ pages = [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
         "Extensions" => [
+            "CensoredDistributions" => "extensions/censored-distributions.md",
+            "ComposableRecurrences" => "extensions/composable-recurrences.md",
             "ComposedDistributions" => "extensions/composed-distributions.md",
-            "ConvolvedDistributions" => "extensions/convolved-distributions.md",
             "Enzyme" => "extensions/enzyme.md",
             "Mooncake" => "extensions/mooncake.md",
-            "QuadGK" => "extensions/quad-gk.md",
+            "SurvivalDistributions" => "extensions/survival-distributions.md",
         ],
     ],
     "Benchmarks" => [
