@@ -2,8 +2,9 @@
     :ad, :enzyme, :enzyme_reverse, :enzyme_forward,
 ] begin
     # A user's script has globals like these. Their types are not known where
-    # they are used, and Enzyme forward gives a wrong gradient with no error if
-    # a call that takes one by keyword is not inlined.
+    # they are used, and Enzyme can give a wrong gradient with no error if a call
+    # that takes one by keyword is not inlined. A type on the keyword is enough
+    # to stop that on Julia 1.12.
     using ModifiedDistributions
     using ModifiedDistributions.Distributions: Gamma, logpdf
     using Enzyme: Enzyme
@@ -14,6 +15,7 @@
     delay(p) = Gamma(p[1], p[2])
     laws = (
         p -> affine(delay(p); shift = a_shift),
+        p -> affine(delay(p); scale = a_scale),
         p -> affine(delay(p); scale = a_scale, shift = a_shift),
         p -> affine(weight(delay(p), 2.0); scale = a_scale, shift = a_shift),
         p -> conditioned_on(delay(p), <(5.0); prob = a_prob),
