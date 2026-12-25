@@ -86,7 +86,7 @@ compare(
 )
 ```
 
-![](mgxthra.png){width=600px height=350px}
+![](rqmixme.png){width=600px height=350px}
 
 ## Weight an observed total
 
@@ -118,7 +118,7 @@ compare(
 )
 ```
 
-![](ickvipi.png){width=600px height=350px}
+![](rtcwzcy.png){width=600px height=350px}
 
 ## Summary
 - A modifier on a chain changes its total delay.

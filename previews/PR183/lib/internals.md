@@ -11,51 +11,89 @@ Documentation for `ModifiedDistributions`'s internal interface.
 ## Index
 - [`ModifiedDistributions.CumulativeOp`](#ModifiedDistributions.CumulativeOp)
 - [`ModifiedDistributions.ThinOp`](#ModifiedDistributions.ThinOp)
-- [`Base.rand`](#Base.rand)
+- [`Base.rand`](#Base.rand-Tuple{Random.AbstractRNG,%20ModifiedDistributions.Affine})
+- [`Base.rand`](#Base.rand-Tuple{Random.AbstractRNG,%20ModifiedDistributions.Weighted})
+- [`Base.rand`](#Base.rand-Tuple{Random.AbstractRNG,%20ModifiedDistributions.Modified{D,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous}%20where%20D})
+- [`Base.rand`](#Base.rand-Tuple{Random.AbstractRNG,%20ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete}})
+- [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+- [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20Real,%20ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20Real})
+- [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
 - [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Tilted,%20Real})
 - [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
-- [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Weighted,%20Real})
 - [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
-- [`Distributions.ccdf`](#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+- [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
 - [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Weighted,%20Real})
 - [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Tilted,%20Real})
-- [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
+- [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20Real,%20ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20Real})
 - [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
-- [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
+- [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
+- [`Distributions.cdf`](#Distributions.cdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
 - [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Affine,%20Real})
 - [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Tilted,%20Real})
-- [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(identity),%20typeof(identity)},%20Distributions.Continuous},%20Real})
+- [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Modified{D,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous}%20where%20D,%20Real})
 - [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
-- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
+- [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
+- [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{Union{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20ModifiedDistributions.Modified{<:Any,%20<:Real,%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous}},%20Real})
+- [`Distributions.invlogccdf`](#Distributions.invlogccdf-Tuple{ModifiedDistributions.Weighted,%20Real})
 - [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20Real})
-- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(identity),%20typeof(identity)},%20Distributions.Continuous},%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous},%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
 - [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Tilted,%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Modified{D,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous}%20where%20D,%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
+- [`Distributions.logccdf`](#Distributions.logccdf-Tuple{Union{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20ModifiedDistributions.Modified{<:Any,%20<:Real,%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous}},%20Real})
 - [`Distributions.logccdf`](#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
-- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Weighted,%20Real})
-- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
-- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Tilted,%20Real})
-- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
 - [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20Real})
+- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20Real,%20ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20Real})
+- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
+- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
+- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.Tilted,%20Real})
+- [`Distributions.logcdf`](#Distributions.logcdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
 - [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Weighted,%20NamedTuple{(:value,%20:weight)}})
-- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Weighted,%20Real})
-- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
-- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Tilted,%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Weighted,%20AbstractVector{<:Real}})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous},%20Real})
 - [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
 - [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
-- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Weighted,%20AbstractVector{<:Real}})
-- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.ConditionedOn{<:Any,%20<:Any,%20<:Any,%20Distributions.Univariate},%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Tilted,%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{Union{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20ModifiedDistributions.Modified{<:Any,%20<:Real,%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous}},%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{Union{Distributions.Product{<:Distributions.ValueSupport,%20<:ModifiedDistributions.Weighted,%20<:AbstractVector{<:ModifiedDistributions.Weighted}},%20Distributions.ProductDistribution{1,%200,%20<:AbstractVector{<:ModifiedDistributions.Weighted}}},%20AbstractVector{<:Real}})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{Union{Distributions.Product{<:Distributions.ValueSupport,%20<:ModifiedDistributions.Weighted,%20<:AbstractVector{<:ModifiedDistributions.Weighted}},%20Distributions.ProductDistribution{1,%200,%20<:AbstractVector{<:ModifiedDistributions.Weighted}}},%20NamedTuple{(:values,%20:weights)}})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(identity),%20typeof(identity)},%20Distributions.Continuous},%20Real})
+- [`Distributions.logpdf`](#Distributions.logpdf-Tuple{ModifiedDistributions.Modified{D,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous}%20where%20D,%20Real})
 - [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20AbstractVector{<:Real}})
-- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Tilted,%20Real})
-- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real})
 - [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.TimeThinned,%20Real})
+- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20Real,%20ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20Real})
+- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.ConditionedOn{<:Any,%20<:Any,%20<:Any,%20Distributions.Univariate},%20Real})
+- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real})
+- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
+- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Distributions.pdf`](#Distributions.pdf-Tuple{ModifiedDistributions.Tilted,%20Real})
+- [`Statistics.mean`](#Statistics.mean-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete}})
+- [`Statistics.mean`](#Statistics.mean-Tuple{Union{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20Real,%20ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20ModifiedDistributions.Tilted,%20ModifiedDistributions.TimeThinned}})
 - [`Statistics.mean`](#Statistics.mean-Tuple{ModifiedDistributions.Affine})
-- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.TimeThinned,%20Real})
-- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Weighted,%20Real})
 - [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
+- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete},%20Real})
+- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Modified{<:Any,%20<:ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous},%20Real})
+- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.TimeThinned,%20Real})
+- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Modified{<:Any,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(identity),%20typeof(identity)},%20Distributions.Continuous},%20Real})
 - [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Tilted,%20Real})
+- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Weighted,%20Real})
+- [`Statistics.quantile`](#Statistics.quantile-Tuple{ModifiedDistributions.Modified{D,%20<:Real,%20ModifiedDistributions.HazardLink{typeof(log),%20typeof(exp)},%20Distributions.Continuous}%20where%20D,%20Real})
 - [`Statistics.var`](#Statistics.var-Tuple{ModifiedDistributions.Affine})
-- [`StatsAPI.loglikelihood`](#StatsAPI.loglikelihood-Tuple{ModifiedDistributions.Weighted,%20NamedTuple{(:values,%20:weights)}})
+- [`Statistics.var`](#Statistics.var-Tuple{ModifiedDistributions.Modified{<:Any,%20<:AbstractVector,%20<:ModifiedDistributions.HazardLink,%20Distributions.Discrete}})
+- [`Statistics.var`](#Statistics.var-Tuple{Union{ModifiedDistributions.Modified{<:Any,%20<:Union{Function,%20Real,%20ModifiedDistributions.PiecewiseEffect,%20ModifiedDistributions._Opened},%20<:ModifiedDistributions.HazardLink,%20Distributions.Continuous},%20ModifiedDistributions.Tilted,%20ModifiedDistributions.TimeThinned}})
 - [`StatsAPI.loglikelihood`](#StatsAPI.loglikelihood-Tuple{ModifiedDistributions.Weighted,%20NamedTuple{(:value,%20:weight)}})
+- [`StatsAPI.loglikelihood`](#StatsAPI.loglikelihood-Tuple{ModifiedDistributions.Weighted,%20NamedTuple{(:values,%20:weights)}})
+- [`StatsAPI.loglikelihood`](#StatsAPI.loglikelihood-Tuple{Union{Distributions.Product{<:Distributions.ValueSupport,%20<:ModifiedDistributions.Weighted,%20<:AbstractVector{<:ModifiedDistributions.Weighted}},%20Distributions.ProductDistribution{1,%200,%20<:AbstractVector{<:ModifiedDistributions.Weighted}}},%20NamedTuple{(:values,%20:weights)}})
 
 ## Internal API
 
@@ -126,13 +164,33 @@ Compute the complementary cumulative distribution function (delegates to underly
 
 See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.ccdf(::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Distributions.ccdf
 
->
-> Missing docstring for `ModifiedDistributions.ccdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+ccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the complementary cumulative distribution function.
+
+See also: [`logccdf`](/lib/internals#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.ccdf
+
+```julia
+ccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    x::Real
+) -> Any
+
+```
+
+Compute the complementary cumulative distribution on the discrete per-bin path.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.ccdf
 
@@ -192,13 +250,33 @@ Compute the cumulative distribution function (delegates to underlying distributi
 
 See also: [`logcdf`](/lib/internals#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.cdf(::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Distributions.cdf
 
->
-> Missing docstring for `ModifiedDistributions.cdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+cdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the cumulative distribution function.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`logcdf`](/lib/internals#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.cdf
+
+```julia
+cdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    x::Real
+) -> Any
+
+```
+
+Compute the cumulative distribution function on the discrete per-bin path.
+
+See also: [`logcdf`](/lib/internals#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.cdf
 
@@ -247,21 +325,61 @@ Compute the log-survival quantile (delegates to the underlying distribution).
 
 See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real}), `invlogccdf`
 
->
-> Missing docstring for `ModifiedDistributions.invlogccdf(::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D, ::Real)`. Check Documenter's build log for details.
->
+Distributions.invlogccdf
 
->
-> Missing docstring for `ModifiedDistributions.invlogccdf(::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+invlogccdf(
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
+    lp::Real
+) -> Any
 
->
-> Missing docstring for `ModifiedDistributions.invlogccdf(::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Modified{<:Any, <:Real, <:ModifiedDistributions.HazardLink, Distributions.Continuous}}, ::Real)`. Check Documenter's build log for details.
->
+```
 
->
-> Missing docstring for `ModifiedDistributions.invlogccdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+Compute the inverse log complementary cumulative distribution function on the proportional-hazards path (`log S*(t) = θ log S(t)`).
+
+See also: [`logccdf`](/lib/internals#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`quantile`](/lib/internals#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.invlogccdf
+
+```julia
+invlogccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous},
+    lp::Real
+) -> Any
+
+```
+
+Compute the inverse log complementary cumulative distribution function on the additive-hazards path by bracketing `logccdf`.
+
+See also: [`logccdf`](/lib/internals#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`quantile`](/lib/internals#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.invlogccdf
+
+```julia
+invlogccdf(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Modified{<:Any, <:Real, <:ModifiedDistributions.HazardLink, Distributions.Continuous}},
+    lp::Real
+) -> Any
+
+```
+
+Compute the inverse log complementary cumulative distribution function on the numeric cumulative-hazard path by bracketing `logccdf`.
+
+See also: [`logccdf`](/lib/internals#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`quantile`](/lib/internals#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.invlogccdf
+
+```julia
+invlogccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    lp::Real
+) -> Any
+
+```
+
+Compute the inverse log complementary cumulative distribution function on the discrete per-bin reporting-hazard path.
+
+See also: [`logccdf`](/lib/internals#Distributions.logccdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.invlogccdf
 
@@ -324,25 +442,75 @@ Compute the log complementary cumulative distribution function (delegates to und
 
 See also: [`logcdf`](/lib/internals#Distributions.logcdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.logccdf(::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D, ::Real)`. Check Documenter's build log for details.
->
+Distributions.logccdf
 
->
-> Missing docstring for `ModifiedDistributions.logccdf(::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+logccdf(
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
+    x::Real
+) -> Any
 
->
-> Missing docstring for `ModifiedDistributions.logccdf(::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Modified{<:Any, <:Real, <:ModifiedDistributions.HazardLink, Distributions.Continuous}}, ::Real)`. Check Documenter's build log for details.
->
+```
 
->
-> Missing docstring for `ModifiedDistributions.logccdf(::ModifiedDistributions.Modified{<:Any, <:ModifiedDistributions.PiecewiseEffect, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Compute the log survival function on the proportional-hazards path.
 
->
-> Missing docstring for `ModifiedDistributions.logccdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+See also: [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logccdf
+
+```julia
+logccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the log survival function on the additive-hazards path.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logccdf
+
+```julia
+logccdf(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Modified{<:Any, <:Real, <:ModifiedDistributions.HazardLink, Distributions.Continuous}},
+    x::Real
+) -> Any
+
+```
+
+Compute the log survival function on the numeric cumulative-hazard path.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logccdf
+
+```julia
+logccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:ModifiedDistributions.PiecewiseEffect, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the log survival function on the piecewise-constant proportional-hazards path.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logccdf
+
+```julia
+logccdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    x::Real
+) -> Any
+
+```
+
+Compute the log complementary cumulative distribution on the discrete per-bin path.
+
+See also: [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.logccdf
 
@@ -405,13 +573,33 @@ Compute the log cumulative distribution function (delegates to underlying distri
 
 See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.logcdf(::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Distributions.logcdf
 
->
-> Missing docstring for `ModifiedDistributions.logcdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+logcdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the log cumulative distribution function.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logcdf
+
+```julia
+logcdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    x::Real
+) -> Any
+
+```
+
+Compute the log cumulative distribution on the discrete per-bin path.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.logcdf
 
@@ -467,9 +655,21 @@ Handles joint observations as NamedTuple: `(values = [...], weights = [...])`. T
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.loglikelihood(::Union{Distributions.Product{<:Distributions.ValueSupport, <:ModifiedDistributions.Weighted, <:AbstractVector{<:ModifiedDistributions.Weighted}}, Distributions.ProductDistribution{1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted}}}, ::NamedTuple{(:values, :weights)})`. Check Documenter's build log for details.
->
+StatsAPI.loglikelihood
+
+```julia
+loglikelihood(
+    d::Union{Distributions.Product{<:Distributions.ValueSupport, <:ModifiedDistributions.Weighted, <:AbstractVector{<:ModifiedDistributions.Weighted}}, Distributions.ProductDistribution{1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted}}},
+    obs::NamedTuple{(:values, :weights)}
+) -> Any
+
+```
+
+Compute log-likelihood for a product of [`Weighted`](/lib/public#ModifiedDistributions.Weighted) components (a `Product`, or a `ProductDistribution` when the supports are mixed) with joint observations.
+
+Handles joint observations as NamedTuple: `(values = [...], weights = [...])`.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.logpdf
 
@@ -541,33 +741,109 @@ Combines constructor weight with observation weight via multiplication. Expected
 
 See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::Union{Distributions.Product{<:Distributions.ValueSupport, <:ModifiedDistributions.Weighted, <:AbstractVector{<:ModifiedDistributions.Weighted}}, Distributions.ProductDistribution{1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted}}}, ::NamedTuple{(:values, :weights)})`. Check Documenter's build log for details.
->
+Distributions.logpdf
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::Union{Distributions.Product{<:Distributions.ValueSupport, <:ModifiedDistributions.Weighted, <:AbstractVector{<:ModifiedDistributions.Weighted}}, Distributions.ProductDistribution{1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted}}}, ::AbstractVector{<:Real})`. Check Documenter's build log for details.
->
+```julia
+logpdf(
+    d::Union{Distributions.Product{<:Distributions.ValueSupport, <:ModifiedDistributions.Weighted, <:AbstractVector{<:ModifiedDistributions.Weighted}}, Distributions.ProductDistribution{1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted}}},
+    obs::NamedTuple{(:values, :weights)}
+) -> Any
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D, ::Real)`. Check Documenter's build log for details.
->
+```
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Efficient vectorised log-probability computation for a product of [`Weighted`](/lib/public#ModifiedDistributions.Weighted) components with joint observations.
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Modified{<:Any, <:Real, <:ModifiedDistributions.HazardLink, Distributions.Continuous}}, ::Real)`. Check Documenter's build log for details.
->
+The product may be a `Product` (all components share one value support) or a `ProductDistribution` (mixed supports, e.g. `product_distribution(weight.([Normal(), Poisson(2.0)]))`).
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::ModifiedDistributions.Modified{<:Any, <:ModifiedDistributions.PiecewiseEffect, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Handles joint observations and weight stacking. Expected format: `(values = [...], weights = [...])`.
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::Union{Distributions.Product{<:Distributions.ValueSupport, <:ModifiedDistributions.Weighted, <:AbstractVector{<:ModifiedDistributions.Weighted}}, Distributions.ProductDistribution{1, 0, <:AbstractVector{<:ModifiedDistributions.Weighted}}},
+    x::AbstractVector{<:Real}
+) -> Any
+
+```
+
+Efficient vectorised log-probability computation for a product of [`Weighted`](/lib/public#ModifiedDistributions.Weighted) components (a `Product`, or a `ProductDistribution` when the supports are mixed) with vector observations.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability density on the proportional-hazards path.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability density on the additive-hazards path.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Modified{<:Any, <:Real, <:ModifiedDistributions.HazardLink, Distributions.Continuous}},
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability density on the numeric cumulative-hazard path.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::ModifiedDistributions.Modified{<:Any, <:ModifiedDistributions.PiecewiseEffect, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability density on the piecewise-constant proportional-hazards path.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`ccdf`](/lib/internals#Distributions.ccdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability mass on the discrete per-bin path.
+
+It is `-Inf` for effects that give a hazard outside 0 to 1, so that a sampler can move away from them. The other functions of such a law throw a `DomainError`.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.logpdf
 
@@ -591,9 +867,19 @@ Compute the log probability density, `log(p(x)) + logpdf(dist, x)`.
 
 See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.logpdf(::ModifiedDistributions.ConditionedOn{<:Any, <:Any, <:Any, Distributions.Univariate}, ::Real)`. Check Documenter's build log for details.
->
+Distributions.logpdf
+
+```julia
+logpdf(
+    d::ModifiedDistributions.ConditionedOn{<:Any, <:Any, <:Any, Distributions.Univariate},
+    x::Real
+) -> Any
+
+```
+
+Compute the log probability density, `logpdf(dist, x) - log(prob)` where the condition holds and `-Inf` elsewhere. It needs `prob`.
+
+See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Statistics.mean
 
@@ -606,13 +892,31 @@ Compute the mean via the affine transform of the inner mean.
 
 See also: [`var`](/lib/internals#Statistics.var-Tuple{ModifiedDistributions.Affine})
 
->
-> Missing docstring for `ModifiedDistributions.mean(::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Tilted, ModifiedDistributions.TimeThinned})`. Check Documenter's build log for details.
->
+Statistics.mean
 
->
-> Missing docstring for `ModifiedDistributions.mean(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete})`. Check Documenter's build log for details.
->
+```julia
+mean(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Tilted, ModifiedDistributions.TimeThinned}
+) -> Any
+
+```
+
+Compute the mean by numeric integration, given that the event happens.
+
+See also: [`var`](/lib/internals#Statistics.var-Tuple{ModifiedDistributions.Affine})
+
+Statistics.mean
+
+```julia
+mean(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}
+) -> Any
+
+```
+
+Compute the mean from the reconstructed PMF.
+
+See also: [`var`](/lib/internals#Statistics.var-Tuple{ModifiedDistributions.Affine})
 
 Distributions.pdf
 
@@ -650,13 +954,33 @@ Return the probability density from the underlying distribution (unweighted).
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.pdf(::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+Distributions.pdf
 
->
-> Missing docstring for `ModifiedDistributions.pdf(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+pdf(
+    d::ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous},
+    x::Real
+) -> Any
+
+```
+
+Compute the probability density function.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Distributions.pdf
+
+```julia
+pdf(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    x::Real
+) -> Any
+
+```
+
+Compute the probability mass at `x` on the discrete per-bin reporting-hazard path. A value between two support points has none.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real}), [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Distributions.pdf
 
@@ -680,9 +1004,19 @@ Compute the probability density function.
 
 See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.pdf(::ModifiedDistributions.ConditionedOn{<:Any, <:Any, <:Any, Distributions.Univariate}, ::Real)`. Check Documenter's build log for details.
->
+Distributions.pdf
+
+```julia
+pdf(
+    d::ModifiedDistributions.ConditionedOn{<:Any, <:Any, <:Any, Distributions.Univariate},
+    x::Real
+) -> Any
+
+```
+
+Compute the probability density function.
+
+See also: [`logpdf`](/lib/internals#Distributions.logpdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Statistics.quantile
 
@@ -706,21 +1040,65 @@ Compute the quantile function (delegates to underlying distribution).
 
 See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
->
-> Missing docstring for `ModifiedDistributions.quantile(::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D, ::Real)`. Check Documenter's build log for details.
->
+Statistics.quantile
 
->
-> Missing docstring for `ModifiedDistributions.quantile(::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+```julia
+quantile(
+    d::ModifiedDistributions.Modified{D, <:Real, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous} where D,
+    p::Real
+) -> Any
 
->
-> Missing docstring for `ModifiedDistributions.quantile(::ModifiedDistributions.Modified{<:Any, <:ModifiedDistributions.PiecewiseEffect, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous}, ::Real)`. Check Documenter's build log for details.
->
+```
 
->
-> Missing docstring for `ModifiedDistributions.quantile(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}, ::Real)`. Check Documenter's build log for details.
->
+Compute the quantile by closed-form inversion of the modified survival.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real}), `invlogccdf`
+
+Statistics.quantile
+
+```julia
+quantile(
+    d::ModifiedDistributions.Modified{<:Any, <:Real, ModifiedDistributions.HazardLink{typeof(identity), typeof(identity)}, Distributions.Continuous},
+    p::Real
+) -> Any
+
+```
+
+Compute the quantile by monotone bisection of the modified CDF.
+
+A non-negative additive effect only speeds events up, so the modified quantile sits between the support minimum and the base quantile. A negative additive effect widens the law and can leave it defective (its cdf converges below one); when the requested `p` exceeds the total mass the quantile is undefined and this throws a `DomainError`.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Statistics.quantile
+
+```julia
+quantile(
+    d::ModifiedDistributions.Modified{<:Any, <:ModifiedDistributions.PiecewiseEffect, ModifiedDistributions.HazardLink{typeof(log), typeof(exp)}, Distributions.Continuous},
+    p::Real
+) -> Any
+
+```
+
+Compute the quantile by exact segment-wise inversion of the piecewise-constant cumulative hazard (see `invlogccdf`).
+
+A trailing zero multiplier (as [`gate`](/lib/public#ModifiedDistributions.gate) builds) can leave the law defective (sub-stochastic); when the requested `p` exceeds the total mass the quantile is undefined and this throws a `DomainError`.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Statistics.quantile
+
+```julia
+quantile(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete},
+    q::Real
+) -> Any
+
+```
+
+Compute the quantile on the discrete per-bin reporting-hazard path: the first support point the cdf reaches `q` at.
+
+See also: [`cdf`](/lib/internals#Distributions.cdf-Tuple{ModifiedDistributions.Affine,%20Real})
 
 Statistics.quantile
 
@@ -761,6 +1139,8 @@ Generate a random sample by transforming an inner draw.
 
 See also: [`quantile`](/lib/internals#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
 
+Base.rand
+
 ```julia
 rand(
     rng::Random.AbstractRNG,
@@ -772,6 +1152,8 @@ rand(
 Generate a random sample (delegates to underlying distribution).
 
 See also: [`quantile`](/lib/internals#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
+
+Base.rand
 
 ```julia
 rand(
@@ -785,6 +1167,8 @@ Generate a random sample by hazard inversion of the modified survival.
 
 See also: `invlogccdf`, [`quantile`](/lib/internals#Statistics.quantile-Tuple{ModifiedDistributions.Affine,%20Real})
 
+Base.rand
+
 ```julia
 rand(
     rng::Random.AbstractRNG,
@@ -797,56 +1181,6 @@ Generate a random sample by inversion of the reconstructed PMF.
 
 See also: [`pdf`](/lib/internals#Distributions.pdf-Tuple{ModifiedDistributions.Affine,%20Real}), `invlogccdf`
 
-```julia
-rand([rng::AbstractRNG,] s::Sampleable)
-```
-
-Generate one sample for `s`.
-
-```julia
-rand([rng::AbstractRNG,] s::Sampleable, n::Int)
-```
-
-Generate `n` samples from `s`. The form of the returned object depends on the variate form of `s`:
-- When `s` is univariate, it returns a vector of length `n`.
-
-- When `s` is multivariate, it returns a matrix with `n` columns.
-
-- When `s` is matrix-variate, it returns an array, where each element is a sample matrix.
-    rand([rng::AbstractRNG,] s::Sampleable, dim1::Int, dim2::Int...)   rand([rng::AbstractRNG,] s::Sampleable, dims::Dims)
-
-Generate an array of samples from `s` whose shape is determined by the given dimensions.
-
-```julia
-rand(rng::AbstractRNG, d::UnivariateDistribution)
-```
-
-Generate a scalar sample from `d`. The general fallback is `quantile(d, rand())`.
-
-```julia
-rand(::AbstractRNG, ::Distributions.AbstractMvNormal)
-```
-
-Sample a random vector from the provided multi-variate normal distribution.
-
-```julia
-rand(::AbstractRNG, ::Sampleable)
-```
-
-Samples from the sampler and returns the result.
-
-```julia
-rand(d::Union{UnivariateMixture, MultivariateMixture})
-```
-
-Draw a sample from the mixture model `d`.
-
-```julia
-rand(d::Union{UnivariateMixture, MultivariateMixture}, n)
-```
-
-Draw `n` samples from `d`.
-
 Statistics.var
 
 ```julia
@@ -858,10 +1192,28 @@ Compute the variance via the affine transform of the inner variance.
 
 See also: [`mean`](/lib/internals#Statistics.mean-Tuple{ModifiedDistributions.Affine})
 
->
-> Missing docstring for `ModifiedDistributions.var(::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Tilted, ModifiedDistributions.TimeThinned})`. Check Documenter's build log for details.
->
+Statistics.var
 
->
-> Missing docstring for `ModifiedDistributions.var(::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete})`. Check Documenter's build log for details.
->
+```julia
+var(
+    d::Union{ModifiedDistributions.Modified{<:Any, <:Union{Function, Real, ModifiedDistributions.PiecewiseEffect, ModifiedDistributions._Opened}, <:ModifiedDistributions.HazardLink, Distributions.Continuous}, ModifiedDistributions.Tilted, ModifiedDistributions.TimeThinned}
+) -> Any
+
+```
+
+Compute the variance by numeric integration, given that the event happens.
+
+See also: [`mean`](/lib/internals#Statistics.mean-Tuple{ModifiedDistributions.Affine})
+
+Statistics.var
+
+```julia
+var(
+    d::ModifiedDistributions.Modified{<:Any, <:AbstractVector, <:ModifiedDistributions.HazardLink, Distributions.Discrete}
+) -> Any
+
+```
+
+Compute the variance from the reconstructed PMF.
+
+See also: [`mean`](/lib/internals#Statistics.mean-Tuple{ModifiedDistributions.Affine})

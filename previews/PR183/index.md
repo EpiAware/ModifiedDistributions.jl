@@ -59,18 +59,18 @@ Each stage compounds the three-day survival: halving the hazard raises it to its
 (baseline_survival = 0.19914827347145578, after_intervention = 0.44626032029685964, after_reporting_lag = 0.536001394759049, after_thinning = 0.7216008368554294)
 ```
 
-Unwrapping recovers the baseline delay underneath every layer.
+`get_dist` takes off the outer layer, which leaves the delay before thinning.
 
 ```julia
-using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline)
+get_dist(pipeline)
 ```
 
 ```ansi
-Gamma distribution
+Affine distribution
 Parameters:
-  α = 2.0
-  θ = 1.0
+  dist  = Modified(Gamma(2.0, 1.0), -0.6931471805599453; link=LogLink)
+  scale = 1.0
+  shift = 0.5
 ```
 
 The [tutorials overview](/tutorials/index#getting-started) carries this same pipeline further: how modifiers work inside convolved delays and how modifiers apply across a composed chain.
