@@ -50,11 +50,10 @@ The `thin` modifier then makes the law defective: only 60% of events occur, so t
     after_thinning = ccdf(pipeline, 3.0))
 ```
 
-Unwrapping recovers the baseline delay underneath every layer.
+`get_dist` takes off the outer layer, which leaves the delay before thinning.
 
 ```julia
-using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline)
+get_dist(pipeline)
 ```
 
 The [tutorials overview](https://modifieddistributions.epiaware.org/dev/tutorials/) carries this same pipeline further: how modifiers work inside convolved delays and how modifiers apply across a composed chain.

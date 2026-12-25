@@ -42,11 +42,10 @@ Thinning then makes the law defective, so only 60% of events occur and the survi
     after_thinning = ccdf(pipeline, 3.0))
 ```
 
-Unwrapping recovers the baseline delay underneath every layer.
+`get_dist` takes off the outer layer, which leaves the delay before thinning.
 
 ```@example quickstart
-using ConvolvedDistributions: get_dist_recursive
-get_dist_recursive(pipeline)
+get_dist(pipeline)
 ```
 
 The rest of this page tours each modifier on its own.
@@ -145,6 +144,8 @@ A rate at which the moment generating function is not finite throws a `DomainErr
 Modifiers nest, and [`get_dist`](@ref) / `get_dist_recursive` (from ConvolvedDistributions) peel them back off:
 
 ```@example quickstart
+using ConvolvedDistributions: get_dist_recursive
+
 nested = weight(affine(Normal(0, 1); scale = 2.0), 3.0)
 (get_dist(nested), get_dist_recursive(nested))
 ```
