@@ -69,6 +69,18 @@ function _insupport(d, x::Real)
     return minimum(d) <= x <= maximum(d)
 end
 
+# Distributions works out `scale * Inf + shift` for a law with no end, and its
+# `Inf` partial gives the scale a `NaN` gradient under Mooncake reverse.
+function _insupport(
+        d::Distributions.AffineDistribution{<:Real, Continuous}, x::Real
+    )
+    lo, hi = minimum(d.ρ), maximum(d.ρ)
+    from, to = d.σ < 0 ? (hi, lo) : (lo, hi)
+    isnan(x) && return false
+    return (isinf(from) || d.σ * from + d.μ <= x) &&
+        (isinf(to) || x <= d.σ * to + d.μ)
+end
+
 # Reject non-distribution scalars and collections that implement enough of Base
 # / Statistics (`minimum`, `maximum`, `eltype`) to construct silently and fail
 # downstream.

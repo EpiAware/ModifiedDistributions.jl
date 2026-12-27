@@ -1418,6 +1418,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         end,
         [1.0, 0.5, -0.15, 1.4, 0.3], (Constant(2.5),)
     )
+    # The end of the support of a scaled law is `scale * Inf`.
+    for (name, wrap) in (
+            ("Modified", d -> modify(d, 0.4)),
+            ("Time-thinned", d -> thin(d, t -> 0.5 + 0.3 * exp(-t))),
+        )
+        _push!(
+            "$name shifted and scaled LogNormal logpdf",
+            (θ, x_eval) -> logpdf(
+                wrap(θ[3] * LogNormal(θ[1], θ[2]) + θ[4]), x_eval
+            ),
+            [1.0, 0.5, 1.4, 0.3], (Constant(2.5),)
+        )
+    end
     _push!(
         "Tilted Uniform logpdf at a zero rate",
         (θ, x_eval) -> logpdf(tilt(Uniform(θ[1], θ[2]), θ[3]), x_eval),
