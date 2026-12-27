@@ -376,8 +376,8 @@ end
     left = pmf[1, column] + rest[1]
     for d in 1:(n - 1)
         h = _replayed(
-            _moved_hazard, pmf[d, column], rest[d], _effect_on(effects, d, t),
-            small
+            _moved_hazard, _NoLaw(), pmf[d, column], rest[d],
+            _effect_on(effects, d, t), small
         )
         out[d, t] = left * h
         left *= one(h) - h
@@ -406,7 +406,7 @@ end
 # The hazard of a day with mass `p`, and `rest` after it, once `effect` is added
 # to its logit. This is `p e^effect / (p e^effect + rest)`, which needs no logit
 # and so holds for a hazard of zero or one, and has a derivative there.
-@inline function _moved_hazard(p, rest, effect, small)
+@inline function _moved_hazard(::_NoLaw, p, rest, effect, small)
     # A large exponential overflows, so an effect above zero scales the rest
     # down in place of scaling the day up.
     up = primal(effect) > 0
