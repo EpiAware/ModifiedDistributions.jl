@@ -21,11 +21,13 @@ Modifiers nest, so a real pipeline stacks several changes on one delay: an inter
 ```@example quickstart
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
 
-lagged = affine(modify(admission, -log(2.0)); shift = 0.5)
+lagged = affine(modify(admission, log(0.5)); shift = 0.5)
 pipeline = thin(lagged, 0.6)
 ```
 
-`pipeline` prints as the nested wrapper it is.
+The effect of `modify` is the log of what it multiplies the hazard by, so `log(0.5)` halves it.
+
+`pipeline` prints as the calls that build it.
 
 ```@example quickstart
 pipeline
@@ -37,7 +39,7 @@ Thinning then makes the law defective, so only 60% of events occur and the survi
 
 ```@example quickstart
 (baseline_survival = ccdf(admission, 3.0),
-    after_intervention = ccdf(modify(admission, -log(2.0)), 3.0),
+    after_intervention = ccdf(modify(admission, log(0.5)), 3.0),
     after_reporting_lag = ccdf(lagged, 3.0),
     after_thinning = ccdf(pipeline, 3.0))
 ```
@@ -176,7 +178,7 @@ Modified distributions can be components of a [ConvolvedDistributions.jl](https:
 ```julia
 using ModifiedDistributions, ConvolvedDistributions, Distributions
 
-onset = modify(Gamma(2.0, 1.0), -log(2.0))
+onset = modify(Gamma(2.0, 1.0), log(0.5))
 total = convolved(onset, LogNormal(0.5, 0.4))
 cdf(total, 5.0)
 ```

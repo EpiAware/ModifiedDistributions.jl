@@ -64,7 +64,7 @@ compare(
 #
 # [`modify`](@ref) halves the hazard of onset, so onset comes later and so does the report.
 
-later_onset = convolved(modify(onset, -log(2.0)), report)
+later_onset = convolved(modify(onset, log(0.5)), report)
 
 compare(["original" => total, "onset hazard halved" => later_onset])
 

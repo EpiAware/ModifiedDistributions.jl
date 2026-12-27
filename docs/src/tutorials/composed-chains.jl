@@ -81,7 +81,7 @@ logpdf(weight(chain, 3.0), 5.0)
 # Here the hazard of admission is halved, which delays the total.
 
 slower = sequential(
-    :onset_admit => modify(Gamma(2.0, 1.0), -log(2.0)),
+    :onset_admit => modify(Gamma(2.0, 1.0), log(0.5)),
     :admit_death => LogNormal(0.5, 0.4)
 )
 

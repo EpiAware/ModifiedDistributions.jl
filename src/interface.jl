@@ -20,7 +20,7 @@ Required methods a concrete subtype implements (the leaf interface):
 - an inner distribution, returned by [`get_dist`](@ref);
 - the univariate interface (`pdf` / `logpdf` / `cdf` / `quantile` /
   `minimum` / `maximum` / `insupport` / `params`), forwarded or specialised;
-- optionally `Base.show`; the default below prints `Name(inner)`.
+- optionally `Base.show`; the default prints `Name(inner)`.
 
 ComposedDistributions.jl peels a modifier leaf through `get_dist`.
 Its `rewrap_leaf` verb and table hooks (`node_attributes` / `from_table`) are
@@ -81,6 +81,12 @@ function _check_base_dist(d)
             )
         )
     end
+    d isa Type && throw(
+        ArgumentError(
+            "give a distribution and not its type: `$(nameof(d))` needs its " *
+                "parameters, as in `Gamma(2.0, 1.0)`"
+        )
+    )
     return nothing
 end
 
@@ -118,16 +124,6 @@ end
 # The number type of the parameters a wrapper adds. `Union{}` promotes to the
 # type of the law inside.
 _own_partype(::AbstractModifiedDistribution) = Union{}
-
-# Default one-line show for a modifier leaf: `Name(inner)`. Concrete subtypes
-# with their own `show` (`Modified`) override it; the transform leaves
-# (`Affine`, `Transformed`, `Weighted`) use this rather than the bare
-# Distributions default. More specific than the concrete
-# subtypes' own `show` and than `Distributions`' `show(::IO, ::Distribution)`,
-# so no ambiguity.
-function Base.show(io::IO, d::AbstractModifiedDistribution)
-    return print(io, nameof(typeof(d)), "(", get_dist(d), ")")
-end
 
 # Batched observation plumbing shared by the modifier leaves.
 #

@@ -101,7 +101,7 @@ returned as stored.
 ```jldoctest
 using ModifiedDistributions, Distributions
 
-d = modify(LogNormal(1.5, 0.5), -log(2.0); link = log)
+d = modify(LogNormal(1.5, 0.5), log(0.5); link = log)
 round(ModifiedDistributions.get_effect(d); digits = 4)
 
 # output
@@ -133,7 +133,7 @@ ModifiedDistributions.get_link(d)
 
 # output
 
-IdentityLink
+identity
 ```
 
 # See also

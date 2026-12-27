@@ -17,9 +17,7 @@
     @test mixed.shift isa Float64
 
     for scale in (0.0, -1.0)
-        @test_throws ArgumentError("scale must be positive") affine(
-            inner; scale
-        )
+        @test_throws "scale must be positive; got $scale" affine(inner; scale)
     end
 end
 
