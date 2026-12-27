@@ -767,6 +767,42 @@ end
     @test all(isnan, apply_hazard_effects([0.5, NaN], zeros(2)))
 end
 
+@testitem "a day that is certain stays so" begin
+    using ModifiedDistributions: apply_date_effects, apply_hazard_effects
+    using ForwardDiff
+
+    # Nothing can come after day 1, whose hazard is one.
+    pmf = [0.6, 0.4, 0.0]
+    weights = [1.0, -2.0, 3.0]
+    for effect in (-20.0, -36.0, -40.0, -800.0, 3.0, 800.0)
+        effects = [0.0, effect, 0.0]
+        @test apply_hazard_effects(pmf, effects) ≈ pmf rtol = 1.0e-15
+        gradient = ForwardDiff.gradient(
+            e -> sum(weights .* apply_hazard_effects(pmf, e)), effects
+        )
+        @test all(isfinite, gradient)
+        @test gradient[2] == 0
+    end
+    # A closed day holds its reports over to the next one that is open, and the
+    # last one takes what is left.
+    closed = -Inf
+    @test apply_hazard_effects(pmf, [0, closed, 0]) ≈ [0.6, 0, 0.4]
+    @test apply_hazard_effects(pmf, [closed, closed, closed]) ≈ [0, 0, 1]
+    @test apply_hazard_effects([0.3, 0.7, 0, 0], [0, closed, 0, 0]) ≈
+        [0.3, 0, 0.7, 0]
+    @test apply_hazard_effects([0.3, 0.3, 0.4], [0, closed, 0]) ≈ [0.3, 0, 0.7]
+    @test apply_hazard_effects([0.3, 0.3, 0.4], [0, Inf, 0]) ≈ [0.3, 0.7, 0]
+    # A day with no chance keeps none, and the rest of the delay is unmoved.
+    @test apply_hazard_effects([0.5, 0.0, 0.5], [0, 30.0, 0]) ≈ [0.5, 0, 0.5]
+    @test apply_date_effects(pmf, [0, closed, 0, 0]) ≈ [0.6 0; 0 0.4; 0.4 0.6]
+    for day in 1:3
+        g = ForwardDiff.gradient(
+            p -> apply_hazard_effects(p, [0.1, closed, 0.2])[day], pmf
+        )
+        @test all(isfinite, g)
+    end
+end
+
 @testitem "a delay for each date" begin
     using ModifiedDistributions: apply_date_effects, apply_hazard_effects
 

@@ -206,6 +206,7 @@ A positive effect brings reports forward to that delay, and a negative one puts
 them off to later ones.
 Whatever is still to be reported by the last delay is reported on it, so the
 last effect changes nothing.
+An effect of `-Inf` closes a day, and its reports go to the next one.
 
 `pmf` can sum to less than one, when some events are never reported.
 The effects then act on the events that are, and the result keeps the sum: they
