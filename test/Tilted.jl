@@ -277,7 +277,7 @@ end
     for inner in (Uniform(1.0, 3.0), LogNormal(0.5, 0.4), Normal(1.0, 2.0))
         for scale in (2.0, 0.5, -1.5)
             law = scale * inner - 1.0
-            d = thin(law, t -> 0.5)
+            d = modify(law, 0.4)
             ends = filter(isfinite, [extrema(law)...])
             for x in [ends; ends .- 0.1; ends .+ 0.1; 0.7; NaN; Inf; -Inf]
                 @test insupport(d, x) == insupport(law, x)
