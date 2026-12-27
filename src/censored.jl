@@ -17,7 +17,9 @@ function Base.rand(rng::AbstractRNG, d::_LimitedModified)
     return _to_limits(ismissing(x) ? d.upper : x, d.lower, d.upper)
 end
 
-function quantile(d::_LimitedModified, p::Real)
+# Which side of the limit a level falls on changes with the parameters.
+quantile(d::_LimitedModified, p::Real) = _replayed(_limited_quantile, d, p)
+function _limited_quantile(d, p)
     0 <= p <= 1 || throw(DomainError(p, "a quantile level is in [0, 1]"))
     x = p > cdf(d.uncensored, d.upper) ? d.upper : quantile(d.uncensored, p)
     return _to_limits(x, d.lower, d.upper)
