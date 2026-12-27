@@ -256,7 +256,8 @@ const _Thinned = Transformed{<:Any, <:ThinOp}
 
 _thin_prob(d::_Thinned) = d.op.factor
 
-Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * _ask(pdf_ad_safe, d.dist, x)
+Distributions.pdf(d::_Thinned, x::Real) =
+    _thin_prob(d) * _ask(pdf_ad_safe, d.dist, x)
 function Distributions.logpdf(d::_Thinned, x::Real)
     return log(_thin_prob(d)) + _inner_logpdf(d.dist, x)
 end
