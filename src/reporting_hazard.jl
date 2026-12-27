@@ -355,30 +355,26 @@ end
 
 # One delay for all the dates is worked out once.
 function _add_effects!(out, pmf::AbstractVector, effects)
-    rest = _replayed(_later_masses, _NoLaw(), pmf)
+    base = _replayed(_logits_and_total, _NoLaw(), pmf)
     for t in 1:size(out, 2)
-        _add_date_effects!(out, pmf, 1, rest, effects, t)
+        _add_date_effects!(out, base, effects, t)
     end
     return out
 end
 function _add_effects!(out, pmfs::AbstractMatrix, effects)
     for t in 1:size(out, 2)
-        rest = _replayed(_later_masses, _NoLaw(), pmfs[:, t])
-        _add_date_effects!(out, pmfs, t, rest, effects, t)
+        base = _replayed(_logits_and_total, _NoLaw(), pmfs[:, t])
+        _add_date_effects!(out, base, effects, t)
     end
     return out
 end
 
 # Inlined, as a call for each date slows a gradient by reverse Enzyme.
-@inline function _add_date_effects!(out, pmf, column, rest, effects, t)
+@inline function _add_date_effects!(out, base, effects, t)
     n = size(out, 1)
-    small = _small(typeof(primal(rest[n])))
-    left = pmf[1, column] + rest[1]
+    left = base[n]
     for d in 1:(n - 1)
-        h = _replayed(
-            _moved_hazard, _NoLaw(), pmf[d, column], rest[d],
-            _effect_on(effects, d, t), small
-        )
+        h = _moved_hazard(base[d], _effect_on(effects, d, t))
         out[d, t] = left * h
         left *= one(h) - h
     end
@@ -390,33 +386,50 @@ end
 # By date, and by delay where there is a single date.
 @inline _effect_on(effects::AbstractVector, d, t) = effects[t + d - 1]
 
-# The mass of the delays after each one, summed from the end, because
-# subtracting from the total loses the tail to rounding.
-function _later_masses(::_NoLaw, pmf::AbstractVector)
-    n = length(pmf)
-    n == 0 && _throw_no_total()
-    rest = zeros(eltype(pmf), n)
-    for d in (n - 1):-1:1
-        rest[d] = rest[d + 1] + pmf[d + 1]
-    end
-    _check_total(primal(pmf[1] + rest[1]))
-    return rest
+# An infinite effect opens or closes a day whatever its hazard is.
+@inline function _moved_hazard(logit, effect)
+    isinf(primal(effect)) || return _logistic(logit + effect)
+    return convert(typeof(logit + effect), primal(effect) > 0)
 end
 
-# The hazard of a day with mass `p`, and `rest` after it, once `effect` is added
-# to its logit. This is `p e^effect / (p e^effect + rest)`, which needs no logit
-# and so holds for a hazard of zero or one, and has a derivative there.
-@inline function _moved_hazard(::_NoLaw, p, rest, effect, small)
-    # A large exponential overflows, so an effect above zero scales the rest
-    # down in place of scaling the day up.
-    up = primal(effect) > 0
-    scale = exp(up ? -effect : effect)
-    part, others = up ? promote(p, rest * scale) : promote(p * scale, rest)
-    whole = part + others
-    primal(whole) <= small || return part / whole
-    # With nothing after it the day takes what is left, unless it is closed.
-    primal(effect) == -Inf && return zero(whole)
-    return _tiny_fraction(part, whole)
+# The logit of each hazard, and in place of the last one, which is fixed, the
+# sum of the masses.
+function _logits_and_total(::_NoLaw, pmf::AbstractVector)
+    n = length(pmf)
+    n == 0 && _throw_no_total()
+    T = float(eltype(pmf))
+    small = _small(typeof(primal(zero(T))))
+    out = Vector{T}(undef, n)
+    # The mass after each day is summed from the end, because subtracting from
+    # the total loses the tail to rounding.
+    after = zero(T)
+    for d in n:-1:1
+        d < n && (out[d] = _log_ratio(convert(T, pmf[d]), after, small))
+        after += pmf[d]
+    end
+    _check_total(primal(after))
+    out[n] = after
+    return out
+end
+
+# `log(part / rest)`, the logit of a hazard. It is infinite, and constant, for a
+# hazard of exactly zero or one, which a finite effect then leaves alone.
+function _log_ratio(part::T, rest::T, small) where {T}
+    size = min(primal(part), primal(rest))
+    size <= small || return log(part / rest)
+    primal(rest) > 0 || return convert(T, Inf)
+    primal(part) > 0 || return convert(T, -Inf)
+    return _small_log(part, small) - _small_log(rest, small)
+end
+
+# The log of a number whose reciprocal can be too large to hold; see
+# `_tiny_fraction`.
+@noinline function _small_log(x::T, small) where {T}
+    size = primal(x)
+    size > small && return log(x)
+    size < 2^20 * floatmin(typeof(size)) && return convert(T, log(size))
+    scale = _to_ordinary(size)
+    return log(x * scale) - log(scale)
 end
 
 # Masses worked out as `Float32` can be this much above one.
