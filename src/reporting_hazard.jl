@@ -355,28 +355,32 @@ end
 
 # One delay for all the dates is worked out once.
 function _add_effects!(out, pmf::AbstractVector, effects)
-    base = _replayed(_scale_and_total, _NoLaw(), pmf, LogitLink.g)
+    rest = _replayed(_later_masses, _NoLaw(), pmf)
     for t in 1:size(out, 2)
-        _add_date_effects!(out, base, effects, t)
+        _add_date_effects!(out, pmf, 1, rest, effects, t)
     end
     return out
 end
 function _add_effects!(out, pmfs::AbstractMatrix, effects)
     for t in 1:size(out, 2)
-        base = _replayed(_scale_and_total, _NoLaw(), pmfs[:, t], LogitLink.g)
-        _add_date_effects!(out, base, effects, t)
+        rest = _replayed(_later_masses, _NoLaw(), pmfs[:, t])
+        _add_date_effects!(out, pmfs, t, rest, effects, t)
     end
     return out
 end
 
 # Inlined, as a call for each date slows a gradient by reverse Enzyme.
-@inline function _add_date_effects!(out, base, effects, t)
+@inline function _add_date_effects!(out, pmf, column, rest, effects, t)
     n = size(out, 1)
-    left = base[n]
+    small = _small(typeof(primal(rest[n])))
+    left = pmf[1, column] + rest[1]
     for d in 1:(n - 1)
-        h = LogitLink.invlink(base[d] + _effect_on(effects, d, t))
+        h = _replayed(
+            _moved_hazard, pmf[d, column], rest[d], _effect_on(effects, d, t),
+            small
+        )
         out[d, t] = left * h
-        left *= one(eltype(out)) - h
+        left *= one(h) - h
     end
     # Everything not yet reported is reported at the last delay.
     out[n, t] = left
@@ -386,18 +390,33 @@ end
 # By date, and by delay where there is a single date.
 @inline _effect_on(effects::AbstractVector, d, t) = effects[t + d - 1]
 
-# The hazards of the events that are reported, on the scale of a link, and in
-# place of the last one, which is fixed, the sum of the masses.
-function _scale_and_total(::_NoLaw, pmf::AbstractVector, g::G) where {G}
-    total = sum(pmf)
-    _check_total(primal(total))
-    h = _hazard(pmf, zero(eltype(pmf)))
-    out = Vector{promote_type(eltype(h), typeof(total))}(undef, length(pmf))
-    for d in 1:(length(pmf) - 1)
-        out[d] = g(h[d])
+# The mass of the delays after each one, summed from the end, because
+# subtracting from the total loses the tail to rounding.
+function _later_masses(::_NoLaw, pmf::AbstractVector)
+    n = length(pmf)
+    n == 0 && _throw_no_total()
+    rest = zeros(eltype(pmf), n)
+    for d in (n - 1):-1:1
+        rest[d] = rest[d + 1] + pmf[d + 1]
     end
-    out[end] = total
-    return out
+    _check_total(primal(pmf[1] + rest[1]))
+    return rest
+end
+
+# The hazard of a day with mass `p`, and `rest` after it, once `effect` is added
+# to its logit. This is `p e^effect / (p e^effect + rest)`, which needs no logit
+# and so holds for a hazard of zero or one, and has a derivative there.
+@inline function _moved_hazard(p, rest, effect, small)
+    # A large exponential overflows, so an effect above zero scales the rest
+    # down in place of scaling the day up.
+    up = primal(effect) > 0
+    scale = exp(up ? -effect : effect)
+    part, others = up ? promote(p, rest * scale) : promote(p * scale, rest)
+    whole = part + others
+    primal(whole) <= small || return part / whole
+    # With nothing after it the day takes what is left, unless it is closed.
+    primal(effect) == -Inf && return zero(whole)
+    return _tiny_fraction(part, whole)
 end
 
 # Masses worked out as `Float32` can be this much above one.
