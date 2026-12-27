@@ -85,11 +85,7 @@ modify(Exponential(1.0), 0.5; link = ModifiedDistributions.LogLink)
 
 # output
 
-Modified distribution
-Parameters:
-  dist   = Exponential(1.0)
-  effect = 0.5
-  link   = LogLink
+modify(Exponential(1.0), 0.5)
 ```
 
 # See also
@@ -122,11 +118,7 @@ modify(Exponential(1.0), 0.5; link = ModifiedDistributions.IdentityLink)
 
 # output
 
-Modified distribution
-Parameters:
-  dist   = Exponential(1.0)
-  effect = 0.5
-  link   = IdentityLink
+modify(Exponential(1.0), 0.5; link = identity)
 ```
 
 # See also
@@ -159,11 +151,7 @@ modify(base, fill(0.3, 5); link = ModifiedDistributions.LogitLink)
 
 # output
 
-Modified distribution
-Parameters:
-  dist   = DiscreteNonParametric([0, 1, 2, 3, 4], [0.2, 0.2, 0.2, 0.2, 0.2])
-  effect = [0.3, 0.3, 0.3, 0.3, 0.3]
-  link   = LogitLink
+modify(DiscreteNonParametric([0, 1, 2, 3, 4], [0.2, 0.2, 0.2, 0.2, 0.2]), [0.3, 0.3, 0.3, 0.3, 0.3]; link = logit)
 ```
 
 # See also
@@ -171,16 +159,6 @@ Parameters:
 - [`HazardLink`](@ref): the underlying link type.
 """
 const LogitLink = HazardLink(_logit, _logistic)
-
-# Show the named links compactly rather than dumping the wrapped functions.
-function Base.show(io::IO, l::HazardLink)
-    name = l === LogLink ? "LogLink" :
-        l === IdentityLink ? "IdentityLink" :
-        l === LogitLink ? "LogitLink" :
-        "HazardLink($(l.g), $(l.invlink))"
-    print(io, name)
-    return nothing
-end
 
 @doc "
 
@@ -231,8 +209,8 @@ _as_hazard_link(::typeof(logit)) = LogitLink
 function _as_hazard_link(l)
     throw(
         ArgumentError(
-            "unknown link $(l); use `log`, `identity`, `logit` or " *
-                "`hazard_link(g, invlink)`"
+            "unknown link $(l); use `log`, `identity`, `logit` from " *
+                "LogExpFunctions or `hazard_link(g, invlink)`"
         )
     )
 end
@@ -268,7 +246,7 @@ piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
 
 # output
 
-ModifiedDistributions.PiecewiseEffect{Vector{Float64}, Vector{Float64}}([1.0, 3.0], [1.0, 2.0, 0.5])
+piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
 ```
 
 # See also
@@ -472,12 +450,13 @@ struct Modified{
                         "continuous base"
                 )
             )
+            _check_bins(dist, length(effect))
         elseif discrete
             throw(
                 ArgumentError(
-                    "a discrete base distribution requires a per-bin vector " *
-                        "effect (the discrete-time reporting-hazard path); a " *
-                        "scalar or callable effect modifies a continuous base"
+                    "a discrete base distribution needs a vector with one " *
+                        "effect for each of its points, such as " *
+                        "`fill(effect, n)`; got $(effect)"
                 )
             )
         elseif effect isa PiecewiseEffect
@@ -537,6 +516,9 @@ Modify the hazard of a distribution through a link.
 `modify(d, effect; link = log)` returns a [`Modified`](@ref) distribution
 whose hazard is ``h^{*}(t) = g^{-1}(g(h(t)) + \\text{effect}(t))``, where `g` is
 the `link` (`log` for proportional hazards, `identity` for additive hazards).
+With the default `log` link the hazard is multiplied by `exp(effect)`, so
+`log(0.5)` halves it and an effect of `0.5` raises it by 65%.
+With `identity` the effect is added to the hazard, in events per unit of time.
 The support stays that of `d`: an added hazard stops at its end, so a base
 that may never happen can still never happen.
 The modification is instantiated lazily, so the result composes everywhere a
@@ -554,6 +536,9 @@ chosen by dispatch:
 - a per-bin vector effect requires a discrete base and reshapes each delay
   bin's reporting hazard on the link scale, reconstructing the PMF exactly, for
   any link (including `logit` or a custom `hazard_link`).
+  It needs one effect for each point of the base. A base with no end, such as a
+  `Poisson`, stops at the last effect given, and that point takes all the
+  probability that is left, so its own effect changes nothing.
   An effect that takes the hazard of a bin outside 0 to 1 is a `DomainError`,
   or `-Inf` from `logpdf`; the `logit` link rules this out;
 - a callable `effect(t)` on a continuous base (any link), or a scalar effect
@@ -590,7 +575,7 @@ using ModifiedDistributions, Distributions
 using LogExpFunctions: logit
 
 # Proportional hazards: halve the hazard of a LogNormal delay.
-d = modify(LogNormal(1.5, 0.5), -log(2.0); link = log)
+d = modify(LogNormal(1.5, 0.5), log(0.5); link = log)
 round(ccdf(d, 2.0); digits = 4)
 
 # Additive hazards: a constant extra hazard (a negative effect is allowed too).
@@ -698,26 +683,6 @@ Base.eltype(::Type{<:Modified{D}}) where {D} = _dist_eltype(D)
 minimum(d::Modified) = minimum(d.dist)
 maximum(d::Modified) = maximum(d.dist)
 insupport(d::Modified, x::Real) = _insupport(d.dist, x)
-
-# Show a Modified compactly: base, link, and the scalar effect when there is
-# one (a callable or vector effect is left off to keep the line readable).
-function Base.show(io::IO, ::MIME"text/plain", d::Modified)
-    # As Distributions prints a law, without the totals that follow from it.
-    print(io, "Modified distribution\nParameters:")
-    for name in (:dist, :effect, :link)
-        print(io, "\n  ", rpad(name, 6), " = ")
-        show(io, getfield(d, name))
-    end
-    return nothing
-end
-function Base.show(io::IO, d::Modified)
-    if d.effect isa Real
-        print(io, "Modified(", d.dist, ", ", d.effect, "; link=", d.link, ")")
-    else
-        print(io, "Modified(", d.dist, "; link=", d.link, ")")
-    end
-    return nothing
-end
 
 # ============================================================================
 # Continuous, log link: analytic proportional hazards (scalar effect)
@@ -1775,6 +1740,22 @@ function _listed_support(d::Affine)
     points = _listed_support(get_dist(d))
     return points === nothing ? nothing : d.scale .* points .+ d.shift
 end
+
+# A law that lists its points needs an effect for each. Without this the hazard
+# of the last effect, which is one, would drop the points after it.
+function _check_bins(dist, n)
+    s = _listed_support(dist)
+    s === nothing || length(s) == n || throw(
+        DimensionMismatch(
+            "the base has $(length(s)) points and needs an effect for each; " *
+                "got $n"
+        )
+    )
+    return nothing
+end
+# A change of scale keeps the number of points.
+_check_bins(d::Union{Weighted, Transformed, Affine}, n) =
+    _check_bins(get_dist(d), n)
 
 # The spacing of a regular lattice: 1 for the integers. A law with a wider
 # regular lattice (CensoredDistributions' interval censoring) extends this in

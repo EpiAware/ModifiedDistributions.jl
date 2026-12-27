@@ -161,7 +161,7 @@ d = thin(LogNormal(1.5, 0.5), 0.3)
 "
 function thin(dist, p::Real)
     0 <= primal(p) <= 1 ||
-        throw(ArgumentError("thin probability must be in [0, 1]"))
+        throw(ArgumentError("thin probability must be in [0, 1]; got $(p)"))
     return Transformed(dist, ThinOp(p))
 end
 

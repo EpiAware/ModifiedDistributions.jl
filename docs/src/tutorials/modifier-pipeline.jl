@@ -82,7 +82,7 @@ rand(Xoshiro(1), seen, 5)
 # ## Change the hazard
 #
 # [`modify`](@ref) changes the hazard, the rate at which the event happens among those still waiting.
-# By default it multiplies the hazard by `exp(effect)`.
+# By default it multiplies the hazard by `exp(effect)`, so an effect of `log(0.5)` halves it.
 # A higher hazard brings the event forward, and a lower one delays it.
 
 admission = Weibull(1.5, 2.0)
@@ -93,7 +93,7 @@ compare(
     [
         "original" => admission,
         "hazard doubled" => modify(admission, log(2.0)),
-        "hazard halved" => modify(admission, -log(2.0)),
+        "hazard halved" => modify(admission, log(0.5)),
     ], ts;
     ylabel = "Probability still waiting"
 )
@@ -148,7 +148,7 @@ draw(
 # A modified distribution is a distribution, so it can be modified again.
 # Here an intervention halves the hazard, reports arrive half a day later and 60% of events are seen.
 
-halved = modify(admission, -log(2.0))
+halved = modify(admission, log(0.5))
 reported = affine(halved; shift = 0.5)
 pipeline = thin(reported, 0.6)
 

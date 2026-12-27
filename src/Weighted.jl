@@ -49,12 +49,15 @@ struct Weighted{D, T <: Union{Real, Missing}, S <: ValueSupport} <:
             dist::D, weight::T
         ) where {D, T <: Union{Real, Missing}}
         _check_base_dist(dist)
-        if !ismissing(weight) && weight < 0
-            throw(ArgumentError("weight must be non-negative"))
-        end
+        _check_weight(weight)
         return new{D, T, _value_support(D)}(dist, weight)
     end
 end
+
+_check_weight(::Missing) = missing
+_check_weight(w) = w < 0 ? _throw_negative_weight(w) : w
+@noinline _throw_negative_weight(w) =
+    throw(ArgumentError("weight must be non-negative; got $(w)"))
 
 # Constructor functions.
 
@@ -247,7 +250,7 @@ Expected format: `(value = x, weight = w)`.
 See also: [`pdf`](@ref)
 "
 function logpdf(d::Weighted, obs::NamedTuple{(:value, :weight)})
-    final_weight = combine_weights(d.weight, obs.weight)
+    final_weight = combine_weights(d.weight, _check_weight(obs.weight))
     return _logpdf(get_dist(d), obs.value, final_weight)
 end
 
@@ -307,9 +310,8 @@ end
 _base_logpdf(wd, v, ::Nothing, i) = _ask(logpdf, wd.dist, v)
 _base_logpdf(wd, v, lps, i) = lps[i]
 
-_obs_weight(::Missing, i) = missing
-_obs_weight(w::Real, i) = w
-_obs_weight(w::AbstractVector, i) = w[i]
+_obs_weight(w, i) = _check_weight(w)
+_obs_weight(w::AbstractVector, i) = _check_weight(w[i])
 
 # The base logpdfs from one vectorised `logpdf(dist, values)` call, or
 # `nothing` to score each component in turn. The batched call is taken only
@@ -414,6 +416,23 @@ function loglikelihood(
         obs::NamedTuple{(:values, :weights)}
     )
     return logpdf(d, obs)
+end
+
+# A record under any other names.
+for f in (:logpdf, :loglikelihood)
+    @eval function $f(d::Union{Weighted, _WeightedProduct}, obs::NamedTuple)
+        return _throw_record_names(obs)
+    end
+end
+@noinline function _throw_record_names(obs)
+    throw(
+        ArgumentError(
+            "cannot read a weighted observation from `$(keys(obs))`; give " *
+                "`logpdf` one as `(value = x, weight = w)`, or " *
+                "`loglikelihood` several as `(values = xs, weights = ws)`, " *
+                "with the names in that order"
+        )
+    )
 end
 
 # Other distribution interface methods (delegate to underlying distribution).

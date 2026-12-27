@@ -30,11 +30,13 @@ using ModifiedDistributions, Distributions
 
 admission = Gamma(2.0, 1.0)   # baseline infection-to-admission delay
 
-lagged = affine(modify(admission, -log(2.0)); shift = 0.5)
+lagged = affine(modify(admission, log(0.5)); shift = 0.5)
 pipeline = thin(lagged, 0.6)
 ```
 
-`pipeline` prints as the nested wrapper it is.
+The effect of `modify` is the log of what it multiplies the hazard by, so `log(0.5)` halves it.
+
+`pipeline` prints as the calls that build it.
 
 ```julia
 pipeline
@@ -45,7 +47,7 @@ The `thin` modifier then makes the law defective: only 60% of events occur, so t
 
 ```julia
 (baseline_survival = ccdf(admission, 3.0),
-    after_intervention = ccdf(modify(admission, -log(2.0)), 3.0),
+    after_intervention = ccdf(modify(admission, log(0.5)), 3.0),
     after_reporting_lag = ccdf(lagged, 3.0),
     after_thinning = ccdf(pipeline, 3.0))
 ```

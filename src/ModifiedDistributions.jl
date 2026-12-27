@@ -131,6 +131,7 @@ include("get_dist.jl")
 # get_weight, get_effect/get_link, get_op/get_factor). Included after the
 # wrapper types they read (see accessors.jl).
 include("accessors.jl")
+include("show.jl")
 
 # Public interface-conformance harness (a public submodule).
 include("TestUtils.jl")

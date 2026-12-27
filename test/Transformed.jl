@@ -20,9 +20,7 @@
 
     # The thinning probability is in [0, 1].
     for p in (-0.1, 1.5)
-        @test_throws ArgumentError("thin probability must be in [0, 1]") thin(
-            inner, p
-        )
+        @test_throws "probability must be in [0, 1]; got $p" thin(inner, p)
     end
     for p in (0.0, 1.0)
         @test thin(inner, p).op.factor == p

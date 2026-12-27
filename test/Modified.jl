@@ -195,8 +195,8 @@ end
     ModifiedLaws,
 ] begin
     count = Poisson(3.0)
-    @test_throws "discrete base distribution requires" modify(count, 0.5)
-    @test_throws "discrete base distribution requires" modify(count, steps)
+    @test_throws "discrete base distribution needs" modify(count, 0.5)
+    @test_throws "discrete base distribution needs" modify(count, steps)
     @test_throws "one effect for each bin" modify(count, Float64[])
     @test_throws "per-bin vector effect requires" modify(lognormal, [0.1, 0.2])
     @test_throws "got effect::Tuple" modify(lognormal, (0.1, 0.2))

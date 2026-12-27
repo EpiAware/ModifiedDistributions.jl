@@ -273,7 +273,7 @@ end
     @test !is_defective(md)
 
     # Scalar hazard effect on discrete duck is rejected at construction.
-    @test_throws "requires a per-bin vector effect" modify(duck, 0.2)
+    @test_throws "one effect for each of its points" modify(duck, 0.2)
 
     ts = test_modified_interface(md; name = "duck discrete modify", x = 2)
     @test ts isa Test.AbstractTestSet

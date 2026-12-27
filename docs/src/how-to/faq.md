@@ -3,7 +3,7 @@
 ## How do I create a modified distribution?
 
 Each modifier is a plain function taking a distribution and returning a distribution.
-The printed result below shows each wrapper displaying the distribution it wraps:
+Each prints as the call that builds it:
 
 ```@example faq
 using ModifiedDistributions, Distributions
