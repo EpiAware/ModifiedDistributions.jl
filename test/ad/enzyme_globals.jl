@@ -42,3 +42,37 @@
         end
     end
 end
+
+@testitem "Enzyme takes untyped global delays and effects" tags = [
+    :ad, :enzyme, :enzyme_reverse, :enzyme_forward,
+] begin
+    using ModifiedDistributions: apply_date_effects, apply_hazard_effects
+    using Enzyme: Enzyme
+    using ForwardDiff: ForwardDiff
+
+    a_delay, some_delays = [0.3, 0.2, 0.1], [0.3 0.5; 0.2 0.1; 0.1 0.2]
+    an_effect, some_effects = [0.2, -0.4, 0.1], [0.2 0.3; -0.4 0.1; 0.1 0.5]
+    dated = [0.2, -0.4, 0.1, 0.3]
+    wave(p) = sum(p[i] * sin(1.7 * i) for i in eachindex(p))
+    scores = (
+        θ -> wave(apply_hazard_effects(a_delay, θ[1:3])),
+        θ -> wave(apply_hazard_effects(θ[1:3], an_effect)),
+        θ -> wave(apply_hazard_effects(a_delay, reshape(θ, 3, 2))),
+        θ -> wave(apply_hazard_effects(θ[1:3], some_effects)),
+        θ -> wave(apply_hazard_effects(some_delays, reshape(θ, 3, 2))),
+        θ -> wave(apply_hazard_effects(reshape(θ, 3, 2), some_effects)),
+        θ -> wave(apply_date_effects(a_delay, θ[1:4])),
+        θ -> wave(apply_date_effects(θ[1:3], dated)),
+        θ -> wave(apply_date_effects(some_delays, θ[1:4])),
+        θ -> wave(apply_date_effects(reshape(θ, 3, 2), dated)),
+    )
+    x = [0.2, 0.3, 0.1, 0.25, 0.15, 0.3]
+    for score in scores
+        reference = ForwardDiff.gradient(score, x)
+        for mode in (Enzyme.Forward, Enzyme.Reverse)
+            with = Enzyme.set_runtime_activity(mode)
+            gradient = only(Enzyme.gradient(with, Enzyme.Const(score), x))
+            @test collect(gradient) ≈ reference rtol = 1.0e-8
+        end
+    end
+end

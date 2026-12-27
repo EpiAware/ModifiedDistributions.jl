@@ -47,7 +47,7 @@ public PiecewiseEffect
 # per-bin logit-effect reshaping.
 public delay_hazard
 public hazard_to_pmf
-public apply_hazard_effects
+public apply_hazard_effects, apply_date_effects
 
 # The modifier-payload accessors (public but not exported, mirroring the
 # wrapper types). They expose the modification data each leaf carries so
