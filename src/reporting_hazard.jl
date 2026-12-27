@@ -199,6 +199,8 @@ p^{*} = \operatorname{hazard\_to\_pmf}(h^{*}),
 the epinowcast logit-hazard model: a positive effect speeds reporting at that
 delay and the returned PMF is the modified per-reference-date delay
 distribution. The maximum-delay hazard stays one, so ``p^{*}`` sums to one.
+A `pmf` that sums to less than one is a delay that runs past the last day, and
+that day takes what is left.
 
 A matrix of effects has a column for each reference date and gives a PMF in each
 column.
