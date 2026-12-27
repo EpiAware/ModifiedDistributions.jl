@@ -74,6 +74,31 @@ end
     end
 end
 
+@testitem "the masses of a cut or a shifted law are found" setup = [
+    PointMasses,
+] begin
+    using QuadGK
+
+    # Cutting at 2 leaves the mass at 0, and a shift moves both.
+    whole = 1 - ccdf(Normal(1.0, 1.0), 2.0)
+    for (law, masses, density, lo, hi) in (
+            (
+                truncated(base; upper = 2.0), [0.0 => p0 / whole],
+                t -> pdf(Normal(1.0, 1.0), t) / whole, 0.0, 2.0,
+            ),
+            (
+                base + 1.0, [1.0 => p0, 3.5 => p1],
+                t -> pdf(Normal(2.0, 1.0), t), 1.0, 3.5,
+            ),
+        )
+        total(f) = first(quadgk(t -> f(t) * density(t), lo, hi)) +
+            sum(f(at) * mass for (at, mass) in masses)
+        @test total(one) ≈ 1
+        @test occurrence_probability(thin(law, chance)) ≈ total(chance)
+        @test cdf(thin(law, chance), lo) ≈ chance(lo) * first(masses)[2]
+    end
+end
+
 @testitem "draws of a law with point masses" setup = [PointMasses] begin
     using Random
 
