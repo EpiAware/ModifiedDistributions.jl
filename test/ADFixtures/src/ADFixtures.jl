@@ -184,14 +184,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # The first point is exactly where the shifted law starts, whose density has
-    # to come without a `NaN` derivative.
+    # to come without a `NaN` derivative. A smaller shape has a corner there.
     _push!(
         "Affine, thinned and hazard-modified pdf from the start of the law",
         (θ, obs) -> sum(obs) do x
             d = affine(Gamma(θ[1], θ[2]); scale = θ[3], shift = θ[4])
             pdf(d, x) + pdf(thin(d, 0.4), x) + pdf(modify(d, 0.3), x)
         end,
-        [2.0, 1.5, 2.0, 1.0], (Constant([1.0, 3.5]),)
+        [3.0, 1.5, 2.0, 1.0], (Constant([1.0, 3.5]),)
     )
 
     # A sum integrates each part of a mixture inside a wrapper on its own.
