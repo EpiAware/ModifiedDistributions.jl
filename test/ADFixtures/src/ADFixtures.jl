@@ -1293,6 +1293,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "Date effects with a delay for each date ($size)",
             θ -> waves(date_effects(each_day(θ), by_date(θ))), θ, ()
         )
+        by_place(θ) = [
+            θ[3] * cos(1.0 * d * t + j)
+                for d in 1:delays, j in 1:2, t in 1:dates
+        ]
+        _push!(
+            "Hazard effects by delay, place and date ($size)",
+            θ -> waves(
+                hazard_effects(
+                    hazard_effects(daily(θ, delays), by_place(θ)), by_place(θ)
+                )
+            ), θ, ()
+        )
     end
 
     # Many weighted days under a hazard that changes every day.

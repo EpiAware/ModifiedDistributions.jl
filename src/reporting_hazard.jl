@@ -226,12 +226,15 @@ With a matrix of effects, each column is a date and gives a column of the
 result.
 `pmf` is then one delay for all the dates, or a matrix with a delay in each
 column, such as the result of an earlier call.
+Effects by delay, place and date, or with more dimensions still, work the same
+way, and the result has their shape.
+`pmf` is then one delay for all, or an array of that shape.
 
 # Arguments
-- `pmf`: the probabilities of the delays `0:D`, or a matrix with such a vector
-  in each column.
+- `pmf`: the probabilities of the delays `0:D`, or an array of the shape of
+  `effects`.
 - `effects`: the additive logit-hazard effects ``\eta_d``, one for each delay,
-  or a matrix with such a vector in each column. Use zeros for no modification.
+  or an array whose first dimension is the delay. Use zeros for no modification.
 
 # Examples
 ```jldoctest
@@ -281,6 +284,19 @@ end
 function apply_hazard_effects(pmf::AbstractVecOrMat, effects::AbstractMatrix)
     _check_effect_count(pmf, size(effects, 1))
     return _effects_by_date(pmf, effects, size(effects, 2))
+end
+# Every dimension after the delay is a set of columns.
+function apply_hazard_effects(pmf::AbstractArray, effects::AbstractArray)
+    pmf isa AbstractVector || size(pmf) == size(effects) || throw(
+        DimensionMismatch(
+            "an array of delays needs the shape of the effects; got " *
+                "$(size(pmf)) and $(size(effects))"
+        )
+    )
+    columns(x) = reshape(x, size(x, 1), prod(Base.tail(size(x))))
+    delays = pmf isa AbstractVector ? pmf : columns(pmf)
+    out = apply_hazard_effects(delays, columns(effects))
+    return reshape(out, size(effects))
 end
 
 @doc raw"
