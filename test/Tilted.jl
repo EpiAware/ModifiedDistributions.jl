@@ -253,3 +253,35 @@ end
         LogNormal(NaN, 1.0; check_args = false), -1.0
     )
 end
+
+@testitem "a tilt of a shifted or scaled law" begin
+    using Distributions
+
+    # `affine` has no `mgf`, so its normaliser is a numeric integral.
+    for inner in (LogNormal(0.5, 0.4), Uniform(1.0, 3.0), Beta(2.0, 3.0))
+        for (scale, shift) in ((1.0, 2.0), (2.0, 0.0), (0.5, -1.0))
+            d = tilt(scale * inner + shift, -0.4)
+            expected = tilt(affine(inner; scale, shift), -0.4)
+            @test d.logmgf ≈ expected.logmgf rtol = 1.0e-7
+            for x in quantile.(d, (0.1, 0.5, 0.9))
+                @test logpdf(d, x) ≈ logpdf(expected, x)
+                @test cdf(d, x) ≈ cdf(expected, x)
+            end
+        end
+    end
+end
+
+@testitem "the support of a shifted or scaled law" begin
+    using Distributions
+
+    for inner in (Uniform(1.0, 3.0), LogNormal(0.5, 0.4), Normal(1.0, 2.0))
+        for scale in (2.0, 0.5, -1.5)
+            law = scale * inner - 1.0
+            d = modify(law, 0.4)
+            ends = filter(isfinite, [extrema(law)...])
+            for x in [ends; ends .- 0.1; ends .+ 0.1; 0.7; NaN; Inf; -Inf]
+                @test insupport(d, x) == insupport(law, x)
+            end
+        end
+    end
+end

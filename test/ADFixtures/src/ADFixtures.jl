@@ -1411,6 +1411,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     _push!(
+        "Tilted shifted and scaled LogNormal logpdf",
+        function (θ, x_eval)
+            law = θ[4] * LogNormal(θ[1], θ[2]) + θ[5]
+            return logpdf(tilt(law, θ[3]), x_eval)
+        end,
+        [1.0, 0.5, -0.15, 1.4, 0.3], (Constant(2.5),)
+    )
+    _push!(
         "Tilted Uniform logpdf at a zero rate",
         (θ, x_eval) -> logpdf(tilt(Uniform(θ[1], θ[2]), θ[3]), x_eval),
         [0.5, 3.0, 0.0], (Constant(2.0),)

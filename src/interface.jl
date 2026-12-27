@@ -69,6 +69,18 @@ function _insupport(d, x::Real)
     return minimum(d) <= x <= maximum(d)
 end
 
+# Distributions works out `scale * Inf + shift` for a law with no end, and its
+# `Inf` partial gives the scale a `NaN` gradient under Mooncake reverse.
+function _insupport(
+        d::Distributions.AffineDistribution{<:Real, Continuous}, x::Real
+    )
+    lo, hi = minimum(d.ρ), maximum(d.ρ)
+    from, to = d.σ < 0 ? (hi, lo) : (lo, hi)
+    isnan(x) && return false
+    return (isinf(from) || d.σ * from + d.μ <= x) &&
+        (isinf(to) || x <= d.σ * to + d.μ)
+end
+
 # Reject non-distribution scalars and collections that implement enough of Base
 # / Statistics (`minimum`, `maximum`, `eltype`) to construct silently and fail
 # downstream.
@@ -87,8 +99,24 @@ function _check_base_dist(d)
                 "parameters, as in `Gamma(2.0, 1.0)`"
         )
     )
+    _scales_point_mass(d) && throw(
+        ArgumentError(
+            "scaling a law with a point mass by `*` or `/` gives it the " *
+                "wrong probability there, so it cannot be modified; use " *
+                "`affine(d; scale, shift)` in place of `scale * d + shift`"
+        )
+    )
     return nothing
 end
+
+# Distributions divides a point mass by the scale as if it were a density, and
+# with a negative scale the `cdf` leaves it out.
+_scales_point_mass(d) = false
+_scales_point_mass(d::Distributions.Truncated) =
+    _scales_point_mass(d.untruncated)
+_scales_point_mass(d::Distributions.AffineDistribution) =
+    _scales_point_mass(d.ρ) ||
+    (primal(d.σ) != 1 && !isempty(_point_places(d.ρ)))
 
 # A law holds its own copy of an array, and of the support and probabilities of
 # a discrete base. A caller's constant array beside a fitted value breaks strict

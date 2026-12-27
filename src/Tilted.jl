@@ -149,6 +149,11 @@ function _log_mgf(dist::Distributions.UnivariateDistribution, rate)
 end
 _log_mgf(dist, rate) = _numeric_log_mgf(dist, rate)
 
+# `Distributions.mgf` of a shifted or scaled law calls that of the law inside,
+# which need not have one.
+_log_mgf(dist::Distributions.AffineDistribution, rate) =
+    rate * dist.μ + _log_mgf(dist.ρ, dist.σ * rate)
+
 # `Distributions.mgf` of a `Uniform` is taken about zero, so it overflows for a
 # window far from zero and has no gradient at a rate of zero.
 function _log_mgf(dist::Distributions.Uniform, rate)

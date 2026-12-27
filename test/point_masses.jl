@@ -96,7 +96,30 @@ end
         @test total(one) ≈ 1
         @test occurrence_probability(thin(law, chance)) ≈ total(chance)
         @test cdf(thin(law, chance), lo) ≈ chance(lo) * first(masses)[2]
+        @test tilt(law, -0.3).logmgf ≈ log(total(t -> exp(-0.3 * t)))
     end
+end
+
+@testitem "a law with a scaled point mass is refused" setup = [
+    PointMasses,
+] begin
+    # Distributions gives these the wrong probability at the mass.
+    @test pdf(2.0 * base, 0.0) ≈ p0 / 2
+    cut = truncated(2.0 * base; upper = 3.0)
+    inside = 2.0 * affine(base; shift = 1.0)
+    for law in (2.0 * base, -base, base / 2, cut, inside)
+        for wrap in (
+                d -> thin(d, 0.5), d -> thin(d, chance), d -> tilt(d, -0.3),
+                d -> modify(d, 0.4), d -> weight(d, 2.0), affine, cumulative,
+                d -> conditioned_on(d, x -> x > 0),
+            )
+            @test_throws "use `affine(d; scale, shift)`" wrap(law)
+        end
+    end
+    # A shift alone is right, and so is a scale with no point mass.
+    @test pdf(thin(base + 1.0, 0.5), 1.0) ≈ p0 / 2
+    @test pdf(thin(2.0 * Weibull(1.5, 2.0), 0.5), 1.0) ≈
+        pdf(Weibull(1.5, 4.0), 1.0) / 2
 end
 
 @testitem "draws of a law with point masses" setup = [PointMasses] begin

@@ -43,6 +43,9 @@ end
 
 Create an affine-transformed distribution `Y = scale * X + shift`.
 
+For a distribution with a point mass, such as a `censored` one, use this and not
+`scale * d + shift`, whose density is wrong at the point.
+
 # Arguments
 - `dist`: the inner distribution `X`.
 
