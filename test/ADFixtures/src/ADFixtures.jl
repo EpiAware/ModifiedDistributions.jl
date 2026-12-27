@@ -1233,6 +1233,42 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (Constant([sin(i * j) for i in 1:6, j in 1:4]),)
     )
 
+    # A share that is reported, a delay for each date and an effect by date,
+    # with everything fitted, for a few dates and for many.
+    hazard_effects = ModifiedDistributions.apply_hazard_effects
+    date_effects = ModifiedDistributions.apply_date_effects
+    waves(p) = sum(p[i] * sin(1.7 * i) for i in eachindex(p))
+    function daily(θ, delays)
+        p = [exp(-θ[1] * d) for d in 1:delays]
+        return θ[2] .* p ./ sum(p)
+    end
+    for (size, delays, dates) in (("small", 4, 3), ("large", 15, 40))
+        θ = [0.4, 0.6, 0.3]
+        by_date(θ) = [θ[3] * sin(1.0 * i) for i in 1:(delays + dates - 1)]
+        by_delay(θ) = [θ[3] * sin(1.0 * i) for i in 1:delays]
+        each_day(θ) = [
+            θ[2] * exp(-θ[1] * d) * -expm1(-θ[1]) * (1 - t / 100)
+                for d in 0:(delays - 1), t in 1:dates
+        ]
+        both(θ) = [θ[3] * cos(1.0 * d * t) for d in 1:delays, t in 1:dates]
+        _push!(
+            "Hazard effects on a partly reported delay ($size)",
+            θ -> waves(hazard_effects(daily(θ, delays), by_delay(θ))), θ, ()
+        )
+        _push!(
+            "Hazard effects with a delay for each date ($size)",
+            θ -> waves(hazard_effects(each_day(θ), both(θ))), θ, ()
+        )
+        _push!(
+            "Date effects on one delay ($size)",
+            θ -> waves(date_effects(daily(θ, delays), by_date(θ))), θ, ()
+        )
+        _push!(
+            "Date effects with a delay for each date ($size)",
+            θ -> waves(date_effects(each_day(θ), by_date(θ))), θ, ()
+        )
+    end
+
     # Many weighted days under a hazard that changes every day.
     _push!(
         "Piecewise daily weighted loglikelihood",

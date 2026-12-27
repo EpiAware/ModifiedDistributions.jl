@@ -723,6 +723,87 @@ end
     @test size(apply_hazard_effects(ones(4) / 4, zeros(4, 0))) == (4, 0)
 end
 
+@testitem "effects keep the share that is reported" begin
+    using ModifiedDistributions: apply_date_effects, apply_hazard_effects
+    using ForwardDiff
+
+    pmf, effects = [0.2, 0.3, 0.3, 0.2], [0.8, -0.4, 0.3, 5.0]
+    whole = apply_hazard_effects(pmf, effects)
+    @test sum(whole) ≈ 1
+    for share in (0.6, 0.999, 1.0e-8, 1.0e-300)
+        @test apply_hazard_effects(share .* pmf, effects) ≈ share .* whole
+        @test apply_hazard_effects(share .* pmf, zeros(4)) ≈ share .* pmf
+    end
+    # The gradient in the share is the delay, and in the total it is one.
+    weights = [1.0, -2.0, 0.5, 3.0]
+    score(share) = sum(
+        weights .* apply_hazard_effects(share .* pmf, effects)
+    )
+    @test ForwardDiff.derivative(score, 0.6) ≈ sum(weights .* whole)
+    @test ForwardDiff.gradient(
+        p -> sum(apply_hazard_effects(p, effects)), 0.6 .* pmf
+    ) ≈ ones(4)
+
+    # A tail moved to the last day is reported there.
+    cut = [0.5, 0.3, 0.1]
+    moved = [0.5, 0.3, 0.2]
+    @test apply_hazard_effects(cut, zeros(3))[3] ≈ 0.1
+    @test apply_hazard_effects(moved, zeros(3))[3] ≈ 0.2
+
+    # Rounding is allowed in either size of number, and nothing more is.
+    for T in (Float64, Float32)
+        above = T.(pmf) .* (1 + 8 * eps(Float32))
+        out = apply_hazard_effects(above, T.(effects))
+        @test eltype(out) == T
+        @test sum(out) ≈ sum(above)
+        @test_throws "sum to" apply_hazard_effects(T.(pmf) .* T(1.1), effects)
+    end
+    some = [pmf zeros(4)]
+    for masses in (zeros(4), Float64[])
+        @test_throws "sum to zero" apply_hazard_effects(masses, zero(masses))
+    end
+    @test_throws "sum to zero" apply_hazard_effects(some, zeros(4, 2))
+    @test_throws "sum to zero" apply_date_effects(some, zeros(5))
+    @test all(isnan, apply_hazard_effects([0.5, NaN], zeros(2)))
+end
+
+@testitem "a delay for each date" begin
+    using ModifiedDistributions: apply_date_effects, apply_hazard_effects
+
+    pmfs = [0.2 0.5 0.1; 0.3 0.1 0.0; 0.3 0.0 0.2; 0.2 0.4 0.3]
+    effects = [0.8 0.0 -1.5; 0.4 0.0 2.0; 0.0 0.0 0.3; -0.2 0.0 5.0]
+    together = apply_hazard_effects(pmfs, effects)
+    @test together ≈ stack(
+        apply_hazard_effects(pmfs[:, t], effects[:, t]) for t in 1:3
+    )
+    @test sum(together; dims = 1) ≈ sum(pmfs; dims = 1)
+    # Two effects can be added at once or one after the other.
+    @test apply_hazard_effects(together, 2 .* effects) ≈
+        apply_hazard_effects(pmfs, 3 .* effects)
+
+    by_date = [0.1, -0.5, 0.0, 0.7, 1.2, -0.3]
+    unrolled = [by_date[t + d] for d in 0:3, t in 1:3]
+    for delay in (pmfs[:, 1], pmfs)
+        @test apply_date_effects(delay, by_date) ==
+            apply_hazard_effects(delay, unrolled)
+    end
+    @test apply_date_effects(pmfs, view([0.0; by_date], 2:7)) ==
+        apply_date_effects(pmfs, by_date)
+
+    @test_throws "a column for each date" apply_hazard_effects(
+        pmfs, effects[:, 1:2]
+    )
+    @test_throws "a column for each date" apply_date_effects(pmfs, zeros(7))
+    @test_throws "one entry per delay" apply_hazard_effects(
+        pmfs, effects[1:3, :]
+    )
+    @test_throws "last delay of the last date" apply_date_effects(
+        pmfs[:, 1], zeros(2)
+    )
+    @test size(apply_date_effects(pmfs[:, 1], zeros(3))) == (4, 0)
+    @test apply_date_effects([0.4], [0.1, 0.2]) == [0.4 0.4]
+end
+
 @testitem "breaks past the end of the support leave the gradient alone" begin
     using Distributions, ForwardDiff
 
