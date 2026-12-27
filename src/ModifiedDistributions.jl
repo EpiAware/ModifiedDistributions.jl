@@ -117,6 +117,7 @@ include("TimeThinned.jl")
 include("PiecewiseThin.jl")
 include("quadrature.jl")
 include("ConditionedOn.jl")
+include("censored.jl")
 include("density_breaks.jl")
 include("outer_weight.jl")
 # Discrete-time reporting-hazard vector helpers reused by the discrete
