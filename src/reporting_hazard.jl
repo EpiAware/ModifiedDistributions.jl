@@ -369,21 +369,22 @@ function _add_effects!(out, pmfs::AbstractMatrix, effects)
     return out
 end
 
-function _add_date_effects!(out, base, effects, t)
+# Inlined, as a call for each date slows a gradient by reverse Enzyme.
+@inline function _add_date_effects!(out, base, effects, t)
     n = size(out, 1)
     left = base[n]
     for d in 1:(n - 1)
         h = LogitLink.invlink(base[d] + _effect_on(effects, d, t))
         out[d, t] = left * h
-        left *= one(h) - h
+        left *= one(eltype(out)) - h
     end
     # Everything not yet reported is reported at the last delay.
     out[n, t] = left
     return out
 end
-_effect_on(effects::AbstractMatrix, d, t) = effects[d, t]
+@inline _effect_on(effects::AbstractMatrix, d, t) = effects[d, t]
 # By date, and by delay where there is a single date.
-_effect_on(effects::AbstractVector, d, t) = effects[t + d - 1]
+@inline _effect_on(effects::AbstractVector, d, t) = effects[t + d - 1]
 
 # The hazards of the events that are reported, on the scale of a link, and in
 # place of the last one, which is fixed, the sum of the masses.
