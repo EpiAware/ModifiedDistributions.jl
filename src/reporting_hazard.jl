@@ -227,10 +227,10 @@ result.
 column, such as the result of an earlier call.
 
 # Arguments
-- `pmf`: the probabilities of the delays `0:D`, or a matrix with such a vector in
-  each column.
-- `effects`: the additive logit-hazard effects ``\eta_d``, one for each delay, or
-  a matrix with such a vector in each column. Use zeros for no modification.
+- `pmf`: the probabilities of the delays `0:D`, or a matrix with such a vector
+  in each column.
+- `effects`: the additive logit-hazard effects ``\eta_d``, one for each delay,
+  or a matrix with such a vector in each column. Use zeros for no modification.
 
 # Examples
 ```jldoctest
@@ -297,12 +297,12 @@ gets `effects[t + d]` on the logit scale,
 
 The result has a column for each date `t`, from 1, and a row for each delay `d`,
 from 0.
-It is [`apply_hazard_effects`](@ref) with those effects, so each column keeps the
-sum of its delay.
+It is [`apply_hazard_effects`](@ref) with those effects, so each column keeps
+the sum of its delay.
 
 # Arguments
-- `pmf`: the probabilities of the delays `0:D`, or a matrix with such a vector in
-  each column, one for each date.
+- `pmf`: the probabilities of the delays `0:D`, or a matrix with such a vector
+  in each column, one for each date.
 - `effects`: the effect of each date, from the first event to the last delay of
   the last one, so `n + D` of them for `n` dates.
 
