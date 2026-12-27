@@ -184,6 +184,8 @@ function _batched_eval(f, dist, xs::AbstractVector{<:Real})
     return _ask(_each_of(f), dist, xs)
 end
 _each_of(f::F) where {F} = (dist, xs) -> map(Base.Fix1(f, dist), xs)
+_each_of(::typeof(logpdf)) = _each_of(logpdf_ad_safe)
+_each_of(::typeof(pdf)) = _each_of(pdf_ad_safe)
 
 # `f(dist, x)` for the law a wrapper holds. A law from another package can
 # choose by value, such as whether `x` is in its support, and a compiled
@@ -197,3 +199,8 @@ function _ask(
     ) where {F}
     return f(dist, x)
 end
+
+# The density of the law a wrapper holds. A shifted law puts its start wherever
+# the parameters do, and there the stock density has a `NaN` derivative.
+_inner_logpdf(dist, x::Real) = _ask(logpdf_ad_safe, dist, x)
+_inner_logpdf(dist, x) = _ask(logpdf, dist, x)

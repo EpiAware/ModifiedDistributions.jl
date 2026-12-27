@@ -183,6 +183,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.0, 0.5, 2.0, 1.0], (Constant(obs_aff),)
     )
 
+    # The first point is exactly where the shifted law starts, whose density has
+    # to come without a `NaN` derivative.
+    _push!(
+        "Affine, thinned and hazard-modified pdf from the start of the law",
+        (θ, obs) -> sum(obs) do x
+            d = affine(Gamma(θ[1], θ[2]); scale = θ[3], shift = θ[4])
+            pdf(d, x) + pdf(thin(d, 0.4), x) + pdf(modify(d, 0.3), x)
+        end,
+        [2.0, 1.5, 2.0, 1.0], (Constant([1.0, 3.5]),)
+    )
+
     # Weighted scalar logpdf: a count/aggregated-data likelihood term
     # `n * logpdf(dist, x)`. The count is an inactive `Constant` context; the
     # gradient flows through the delay parameters only. `obs` is shared with

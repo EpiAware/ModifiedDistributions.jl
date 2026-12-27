@@ -37,3 +37,60 @@ end
     @test edge(1.5) == Inf
     @test ForwardDiff.derivative(edge, 1.5) == 0.0
 end
+
+# The start of a shifted law moves with the shift, so a density can be read
+# exactly there. It is zero with no derivative, and not `NaN`.
+@testitem "densities at the start of a shifted law have a derivative" begin
+    using Distributions, EpiAwareADTools, ForwardDiff
+    using ModifiedDistributions: tilt
+
+    effect = piecewise_effect(; breaks = [4.0], multipliers = [0.5, 1.5])
+    wrappers = (
+        identity, d -> weight(d, 3.0), d -> thin(d, 0.4),
+        d -> affine(d; scale = 0.5, shift = 1.0),
+    )
+    # These take a continuous law.
+    continuous = (
+        d -> modify(d, 0.3), d -> modify(d, 0.3; link = identity),
+        d -> thin(d, t -> 0.4), d -> modify(d, effect),
+        d -> conditioned_on(d, <(9.0); prob = 0.5),
+    )
+    batched(d, x) = only(logpdf(d, [x]))
+    densities = (pdf, logpdf, pdf_ad_safe, logpdf_ad_safe)
+    function test_start(law, wrap, densities, shift)
+        build(scale, shift) = wrap(affine(law; scale, shift))
+        d = build(2.0, shift)
+        at = minimum(d)
+        for f in densities
+            in_shift(s) = f(build(2.0, s), at)
+            in_scale(c) = f(build(c, shift), at)
+            in_point(x) = f(d, x)
+            @test in_shift(shift) == f(d, at)
+            @test !isnan(ForwardDiff.derivative(in_shift, shift))
+            @test !isnan(ForwardDiff.derivative(in_scale, 2.0))
+            @test !isnan(ForwardDiff.derivative(in_point, at))
+        end
+        return nothing
+    end
+    laws = (Gamma(2.0, 1.5), LogNormal(1.0, 0.5), Weibull(2.0, 1.5))
+    for shift in (1.0, -1.0, 0.3)
+        for law in laws, wrap in (wrappers..., continuous...)
+            test_start(law, wrap, densities, shift)
+        end
+        for wrap in wrappers
+            test_start(Poisson(2.0), wrap, densities, shift)
+        end
+        for law in laws, wrap in wrappers[1:3]
+            test_start(law, wrap, (batched,), shift)
+        end
+    end
+
+    d = tilt(affine(Gamma(2.0, 1.5); shift = 1.0), 0.1)
+    @test ForwardDiff.derivative(x -> pdf(d, x), 1.0) == 0.0
+
+    # Inside the support the scale is part of the density.
+    law = affine(Gamma(2.0, 1.5); scale = 2.0, shift = -0.3)
+    @test logpdf_ad_safe(law, 2.0) ≈ logpdf(Gamma(2.0, 1.5), 1.15) - log(2)
+    @test pdf_ad_safe(affine(Poisson(2.0); scale = 0.5, shift = 0.25), 1.25) ==
+        pdf(Poisson(2.0), 2)
+end

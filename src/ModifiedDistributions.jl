@@ -62,7 +62,7 @@ using ConvolvedDistributions: Convolved, cdf_bracket_quantile
 using EpiAwareADTools: primal, primal_distribution, forward_differentiated,
     nondifferentiable,
     quantile_ad_safe, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
-    logccdf_ad_safe, safe_partype
+    logccdf_ad_safe, logpdf_ad_safe, pdf_ad_safe, safe_partype
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).

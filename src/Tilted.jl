@@ -188,7 +188,7 @@ See also: [`pdf`](@ref)
 logpdf(d::Tilted, x::Real) = _by_support(_plain_logpdf, d, x)
 
 function _plain_logpdf(d::Tilted, x::Real)
-    lp = logpdf(d.dist, x) + d.rate * x - d.logmgf
+    lp = logpdf_ad_safe(d.dist, x) + d.rate * x - d.logmgf
     return insupport(d, x) ? lp : oftype(lp, -Inf)
 end
 
