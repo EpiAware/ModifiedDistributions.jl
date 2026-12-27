@@ -374,7 +374,7 @@ end
     n = size(out, 1)
     left = base[n]
     for d in 1:(n - 1)
-        h = _moved_hazard(base[d], _effect_on(effects, d, t))
+        h = _logistic(base[d] + _effect_on(effects, d, t))
         out[d, t] = left * h
         left *= one(h) - h
     end
@@ -385,12 +385,6 @@ end
 @inline _effect_on(effects::AbstractMatrix, d, t) = effects[d, t]
 # By date, and by delay where there is a single date.
 @inline _effect_on(effects::AbstractVector, d, t) = effects[t + d - 1]
-
-# An infinite effect opens or closes a day whatever its hazard is.
-@inline function _moved_hazard(logit, effect)
-    isinf(primal(effect)) || return _logistic(logit + effect)
-    return convert(typeof(logit + effect), primal(effect) > 0)
-end
 
 # The logit of each hazard, and in place of the last one, which is fixed, the
 # sum of the masses.
@@ -412,13 +406,14 @@ function _logits_and_total(::_NoLaw, pmf::AbstractVector)
     return out
 end
 
-# `log(part / rest)`, the logit of a hazard. It is infinite, and constant, for a
-# hazard of exactly zero or one, which a finite effect then leaves alone.
+# `log(part / rest)`, the logit of a hazard. For a hazard of exactly zero or one
+# it is a constant so large that no finite effect moves it, and not infinite, as
+# adding an infinite effect of the other sign would give a `NaN`.
 function _log_ratio(part::T, rest::T, small) where {T}
     size = min(primal(part), primal(rest))
     size <= small || return log(part / rest)
-    primal(rest) > 0 || return convert(T, Inf)
-    primal(part) > 0 || return convert(T, -Inf)
+    primal(rest) > 0 || return convert(T, floatmax(typeof(size)))
+    primal(part) > 0 || return convert(T, -floatmax(typeof(size)))
     return _small_log(part, small) - _small_log(rest, small)
 end
 
