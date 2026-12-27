@@ -1753,6 +1753,9 @@ function _check_bins(dist, n)
     )
     return nothing
 end
+# A change of scale keeps the number of points.
+_check_bins(d::Union{Weighted, Transformed, Affine}, n) =
+    _check_bins(get_dist(d), n)
 
 # The spacing of a regular lattice: 1 for the integers. A law with a wider
 # regular lattice (CensoredDistributions' interval censoring) extends this in
