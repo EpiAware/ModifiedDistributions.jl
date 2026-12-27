@@ -253,20 +253,20 @@ const _Thinned = Transformed{<:Any, <:ThinOp}
 
 _thin_prob(d::_Thinned) = d.op.factor
 
-Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * _ask(pdf, d.dist, x)
-function Distributions.logpdf(d::_Thinned, x::Real)
-    return log(_thin_prob(d)) + _ask(logpdf, d.dist, x)
+# A thinned law is the measure of the law it thins times `p`.
+_as_measure(d::_Thinned) =
+    weightedmeasure(log(_thin_prob(d)), asmeasure(d.dist))
+for (f, g) in (
+        (:pdf, :densityof), (:logpdf, :logdensityof), (:cdf, :smf),
+        (:logcdf, :logsmf),
+    )
+    value = Symbol(:_thinned_, f)
+    @eval $value(d, x) = $g(_as_measure(d), x)
+    @eval Distributions.$f(d::_Thinned, x::Real) = _replayed($value, d, x)
 end
-Distributions.cdf(d::_Thinned, x::Real) = _thin_prob(d) * cdf_ad_safe(d.dist, x)
-function Distributions.logcdf(d::_Thinned, x::Real)
-    return log(_thin_prob(d)) + logcdf_ad_safe(d.dist, x)
-end
-function Distributions.ccdf(d::_Thinned, x::Real)
-    p = _thin_prob(d)
-    return (one(p) - p) + p * ccdf_ad_safe(d.dist, x)
-end
-# A log survival of `-Inf` in the base has no derivative, so from the end of its
-# support on the survival is summed before the log is taken.
+# The measure's upper tail leaves out an event that never happens.
+Distributions.ccdf(d::_Thinned, x::Real) = _replayed(_thinned_ccdf, d, x)
+_thinned_ccdf(d, x) = (1 - _thin_prob(d)) + csmf(_as_measure(d), x)
 function Distributions.logccdf(d::_Thinned, x::Real)
     return _replayed(_plain_logccdf, d, x)
 end
@@ -291,11 +291,13 @@ function Distributions.quantile(d::_Thinned, q::Real)
     p = _thin_prob(d)
     _check_quantile_arg(q)
     q <= p || throw(_thin_mass_error(q, p))
-    return quantile_ad_safe(d.dist, p > zero(p) ? q / p : zero(q))
+    return _replayed(_thinned_quantile, d, q)
 end
 
 # Invert the log-survival `log(1 - p F)`: the survival never falls below
 # `1 - p`, so a level at or below `log(1 - p)` is never reached.
+_thinned_quantile(d, q) = invsmf(_as_measure(d), q)
+
 function Distributions.invlogccdf(d::_Thinned, lp::Real)
     p = _thin_prob(d)
     isone(primal(p)) &&

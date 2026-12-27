@@ -859,48 +859,12 @@ function _mod_hazard(d::Modified, u)
 end
 
 
-# `invlogccdf` of an inner leaf. Distributions defines it only for
-# `UnivariateDistribution`, so a duck-typed leaf (no supertype) falls back to
-# its `quantile` via `invlogccdf(d, lp) == quantile(d, 1 - exp(lp))`. The
-# native `invlogccdf` of several families (e.g. `LogNormal`, through
-# StatsFuns' `norminvlogccdf`) converts its argument to `Float64`, which
-# rejects AD number types, so non-plain-float arguments take the same
-# `quantile` route.
-_is_plain_float(::Type{T}) where {T} = T <: Union{Float16, Float32, Float64}
-function _invlogccdf(d::Distributions.UnivariateDistribution, lp::Real)
-    return if _is_plain_float(typeof(lp)) &&
-            _is_plain_float(Distributions.partype(d))
-        invlogccdf(d, lp)
-    else
-        quantile_ad_safe(d, -expm1(lp))
-    end
-end
+# `invlogccdf` of an inner leaf. A duck-typed leaf, with no supertype, falls
+# back to its `quantile`.
 _invlogccdf(d, lp::Real) = quantile(d, -expm1(lp))
-
-# These families invert through special functions with no derivative. The root
-# is found on plain numbers and two Newton steps on the log survival carry the
-# derivatives, as `quantile_ad_safe` does for a probability. The barrier keeps
-# Enzyme from compiling the solve.
-const _SpecialInverse = Union{
-    Gamma, Beta, Distributions.Erlang, Distributions.InverseGamma,
-    Distributions.Chi, Distributions.Chisq, Distributions.BetaPrime,
-    Distributions.FDist, Distributions.TDist,
-}
-function _invlogccdf(d::_SpecialInverse, lp::Real)
-    T = promote_type(float(safe_partype(d)), typeof(float(lp)))
-    lp0 = primal(lp)
-    solve = nondifferentiable(() -> invlogccdf(primal_distribution(d), lp0))
-    x = convert(T, Base.inferencebarrier(solve)())::T
-    lower, upper = primal(minimum(d)), primal(maximum(d))
-    lower < primal(x) < upper || return x
-    for _ in 1:2
-        logS = logccdf_ad_safe(d, x)
-        moved = x + (logS - lp) * exp(logS - logpdf(d, x))
-        lower < primal(moved) < upper || return x
-        x = moved
-    end
-    return x
-end
+_invlogccdf(d::Distributions.ContinuousUnivariateDistribution, lp::Real) =
+    _replayed(invlogcsmf, d, lp)
+_invlogccdf(d::AbstractModifiedDistribution, lp::Real) = invlogccdf(d, lp)
 
 function _check_quantile_arg(p::Real)
     zero(p) <= p <= one(p) ||
