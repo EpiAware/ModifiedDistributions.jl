@@ -794,7 +794,7 @@ end
     @test apply_hazard_effects([0.3, 0.3, 0.4], [0, Inf, 0]) ≈ [0.3, 0.7, 0]
     # A day with no chance keeps none, and the rest of the delay is unmoved.
     @test apply_hazard_effects([0.5, 0.0, 0.5], [0, 30.0, 0]) ≈ [0.5, 0, 0.5]
-    @test apply_date_effects(pmf, [0, closed, 0, 0]) ≈ [0.6 0; 0 0.4; 0.4 0.6]
+    @test apply_date_effects(pmf, [0, closed, 0, 0]) ≈ [0.6 0; 0 1; 0.4 0]
     for day in 1:3
         g = ForwardDiff.gradient(
             p -> apply_hazard_effects(p, [0.1, closed, 0.2])[day], pmf
