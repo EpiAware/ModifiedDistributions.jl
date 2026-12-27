@@ -129,6 +129,9 @@ the standard convention for a law that holds less than unit mass:
 - `quantile` and `invlogccdf` are undefined above the mass `p` and throw a
   `DomainError` there.
 
+`censored(thin(d, p); upper)` records an event that never happens as the limit,
+so its draws and quantiles are never missing.
+
 The same factor scales a downstream count series (`gain = p` on `Convolution`
 or `Recurrence` in
 [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl)),

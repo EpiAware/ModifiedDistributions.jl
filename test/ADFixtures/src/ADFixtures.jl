@@ -1418,6 +1418,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.0], ()
     )
 
+    # An event that never happens is recorded as the limit.
+    seen(θ) = censored(thin(Normal(θ[1], θ[2]), θ[3]); upper = 40.0)
+    for (name, f, x) in (
+            ("logpdf below", logpdf, 35.0), ("logpdf at", logpdf, 40.0),
+            ("quantile below", quantile, 0.4),
+        )
+        _push!(
+            "Censored thinned Normal $name the limit",
+            (θ, x) -> f(seen(θ), x), [30.0, 4.0, 0.7], (Constant(x),)
+        )
+    end
+
     # Exponential tilting: closed forms stay in their family, other bases take
     # a numeric normaliser and cdf (QuadGK).
     _push!(
