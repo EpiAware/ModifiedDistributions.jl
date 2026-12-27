@@ -87,8 +87,24 @@ function _check_base_dist(d)
                 "parameters, as in `Gamma(2.0, 1.0)`"
         )
     )
+    _scales_point_mass(d) && throw(
+        ArgumentError(
+            "scaling a law with a point mass by `*` or `/` gives it the " *
+                "wrong probability there, so it cannot be modified; use " *
+                "`affine(d; scale, shift)` in place of `scale * d + shift`"
+        )
+    )
     return nothing
 end
+
+# Distributions divides a point mass by the scale as if it were a density, and
+# with a negative scale the `cdf` leaves it out.
+_scales_point_mass(d) = false
+_scales_point_mass(d::Distributions.Truncated) =
+    _scales_point_mass(d.untruncated)
+_scales_point_mass(d::Distributions.AffineDistribution) =
+    _scales_point_mass(d.ρ) ||
+    (primal(d.σ) != 1 && !isempty(_point_places(d.ρ)))
 
 # A law holds its own copy of an array, and of the support and probabilities of
 # a discrete base. A caller's constant array beside a fitted value breaks strict
