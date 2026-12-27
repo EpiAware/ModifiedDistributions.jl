@@ -194,6 +194,21 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 1.5, 2.0, 1.0], (Constant([1.0, 3.5]),)
     )
 
+    # A sum integrates each part of a mixture inside a wrapper on its own.
+    _push!(
+        "Shifted, thinned and tilted mixture in a convolution pdf",
+        (θ, x) -> begin
+            mixture = MixtureModel(
+                [Gamma(θ[1], 1.0), Gamma(6.0, θ[2])], [0.3, 0.7]
+            )
+            delay = Gamma(2.0, 1.5)
+            moved = thin(affine(mixture; scale = θ[3], shift = θ[4]), 0.4)
+            pdf(convolved(moved, delay), x) +
+                pdf(convolved(tilt(mixture, θ[5]), delay), x)
+        end,
+        [2.0, 0.5, 1.5, 0.5, -0.1], (Constant(8.0),)
+    )
+
     # Weighted scalar logpdf: a count/aggregated-data likelihood term
     # `n * logpdf(dist, x)`. The count is an inactive `Constant` context; the
     # gradient flows through the delay parameters only. `obs` is shared with
