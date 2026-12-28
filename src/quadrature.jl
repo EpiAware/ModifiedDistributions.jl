@@ -32,6 +32,8 @@ end
 # falls at each break. At an end of the range the fall counts half, and the
 # height there is the average of both sides, so that a law and the layer around
 # it can share a break.
+#
+# With `falls` on plain numbers this is right for one derivative.
 function _moved_breaks(breaks, falls, lo, hi)
     moved = zero(float(eltype(breaks)))
     for (b, fall) in zip(breaks, falls)
@@ -116,14 +118,15 @@ function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
     )
     hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
     hx_p = isfinite(hx_raw) ? hx_raw : zero(hx_raw)
-    return (segs, xk, wk, hm_p, hx_p)
+    return (segs, xk, wk, hm_p, hx_p, knots)
 end
 
 # The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du, summed over the planned
 # segments with branchless first-order Leibniz boundary terms
 # `(xf_raw - xf_p) * hx_p - (m_raw - m_p) * hm_p` that propagate `∂H*/∂x` and
 # `∂H*/∂m` across forward and reverse AD without evaluating `_mod_hazard` on
-# active parameters at a singular boundary `m_p = 0`.
+# active parameters at a singular boundary `m_p = 0`. A `Dual` has terms that
+# are right for a second derivative too (see `_live_mesh`).
 function _cumhazard(d::Modified, x::Real)
     isfinite(primal(minimum(get_dist(d)))) ||
         return _cumhazard_from_tail(d, x)
@@ -156,7 +159,12 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
             )
         )
     end
-    segs, xk, wk, hm_p, hx_p = _integral_plan(d, m_p, xf_p)
+    segs, xk, wk, hm_p, hx_p, knots = _integral_plan(d, m_p, xf_p)
+    if _is_live(Base.promote_op(_mod_hazard, typeof(d), typeof(xf_raw)))
+        return _live_mesh(
+            u -> _mod_hazard(d, u), get_dist(d), m_raw, xf_raw, segs, xk, wk
+        ) + sum(_knot_terms(d, knots, _beside(m_p, xf_p)); init = zero(m_p))
+    end
     seg1 = segs[1]
     total = _kronrod_segment(d, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
@@ -170,6 +178,24 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
         _moved_breaks(breaks, _hazard_falls(d, m_p, xf_p), m_p, xf_p)
 end
 
+# A clamped hazard is zero at a knot, so moving the knot adds nothing to the
+# first derivative. It adds a triangle to the second.
+function _knot_terms(d::Modified, knots, step)
+    return map(knots) do k
+        width, slope = _knot_move(u -> _raw_mod_hazard(d, u), k, step)
+        abs(slope) * width^2 / 2
+    end
+end
+
+# How far the zero `k` of `f` moves, which is zero in value, and the slope of
+# `f` there.
+function _knot_move(f::F, k, step) where {F}
+    slope = primal(f(k + step) - f(k - step)) / 2step
+    here = f(k)
+    width = (primal(here) - here) / slope
+    return (isfinite(slope) && !iszero(slope) ? width : zero(width)), slope
+end
+
 # The cumulative hazard at each of `xs`. One mesh runs to the furthest point
 # and has an edge at every point, so each value is a running total along it.
 function _cumhazards(d::Modified, xs)
@@ -177,10 +203,13 @@ function _cumhazards(d::Modified, xs)
     # With no lower end each point has its own start.
     isfinite(primal(m)) || return _each_point(_cumhazard, d, xs)
     top = float(maximum(get_dist(d)))
-    segs, xk, wk, below, hm_p, hxs_p = _batch_plan(
+    segs, xk, wk, below, hm_p, hxs_p, knots = _batch_plan(
         d, primal(m), map(primal, xs), primal(top)
     )
     isempty(segs) && return _each_point(_cumhazard, d, xs)
+    if _is_live(Base.promote_op(_mod_hazard, typeof(d), eltype(xs)))
+        return _live_cumhazards(d, xs, m, top, segs, below, knots, xk, wk)
+    end
     total = _kronrod_segment(d, segs[1][1], segs[1][2], xk, wk)
     totals = [zero(total), total]
     for idx in 2:length(segs)
@@ -207,6 +236,27 @@ function _cumhazards(d::Modified, xs)
     return out
 end
 
+# The same with the terms of `_live_mesh`. The points share the mesh, so each
+# has a term for its own move, with the hazard read half way along it.
+function _live_cumhazards(d::Modified, xs, m, top, segs, below, knots, xk, wk)
+    base, m_p = get_dist(d), primal(m)
+    hazard(u) = _mod_hazard(d, u)
+    stop = last(segs[end])
+    parts = map(seg -> _live_segment(hazard, seg, m, stop, xk, wk), segs)
+    totals = cumsum(parts)
+    terms = _knot_terms(d, knots, _beside(m_p, stop))
+    return map(xs, below) do x_raw, i
+        x = clamp(float(x_raw), m, top)
+        x_p = primal(x)
+        i > 0 && isfinite(x_p) || return zero(totals[1] + (x - x_p))
+        # The points are edges too, and those next to the start moved with it.
+        edge = _by_start(x_p, m, stop) ? x_p + (m - m_p) : x_p + zero(m - m_p)
+        passed = sum(terms[knots .< x_p]; init = zero(x_p))
+        totals[i] + _live_end(hazard, base, edge, x, m_p) + passed +
+            _live_breaks(hazard, base, m, x, x_p)
+    end
+end
+
 # The segments up to the furthest of `xs`, split at every point, how many lie
 # below each point, and the hazard at the start and at each point.
 function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
@@ -216,9 +266,9 @@ function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
     edges = unique!(sort!(filter(t -> m_p < t < Inf, points)))
     segs = Tuple{T, T}[]
     xk, wk, _ = cachedrule(T, 7)
-    hm_p = zero(T)
+    hm_p, knots = zero(T), T[]
     if !isempty(edges)
-        whole, _, _, hm_p, _ = _integral_plan(d, m_p, last(edges))
+        whole, _, _, hm_p, _, knots = _integral_plan(d, m_p, last(edges))
         for (a, b) in sort!(whole)
             inside = edges[searchsortedfirst(edges, a, lt = <=):end]
             for t in Iterators.takewhile(<(b), inside)
@@ -240,7 +290,7 @@ function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
             ) : zero(T)
         isfinite(h) ? T(h) : zero(T)
     end
-    return segs, xk, wk, below, T(hm_p), hxs_p
+    return segs, xk, wk, below, T(hm_p), hxs_p, knots
 end
 
 # logS*(x) = -H*(x). The caller (`logccdf`) has already returned 0 at or below
@@ -577,7 +627,12 @@ end
 # A node of a rule on `[a, b]`, kept off the ends. A node can round onto an end,
 # where a density can be infinite and its derivative is not a number. The same
 # happens at a time so small that its inverse overflows.
-_node(t, a, b) = min(max(t, nextfloat(a), a + floatmin(a)), prevfloat(b))
+_node(t::AbstractFloat, a, b) =
+    min(max(t, nextfloat(a), a + floatmin(a)), prevfloat(b))
+function _node(t, a, b)
+    at = primal(t)
+    return t + (_node(at, primal(a), primal(b)) - at)
+end
 
 # The 15-point symmetric Gauss-Kronrod rule for `f` on one segment.
 function _kronrod(f, a, b, xk, wk)
@@ -694,13 +749,88 @@ _steady_width(w::_TiltWeight) = inv(abs(primal(w.rate)))
 _steady_width(w::_MomentWeight) = _steady_width(w.inner)
 _steady_width(w::_Callable) = Inf
 
+# The integral of `f` over a mesh that moves with what it depends on. The first
+# derivative needs only the terms for the ends and the breaks that the plain
+# integrals add. A `Dual` may be differentiated again, whether by ForwardDiff or
+# by a backend around it, and has these.
+#
+# An end inside the support has a term, with `f` read half way along the move.
+# At an end of the support, where `f` can be infinite or steep, the nodes next
+# to it move instead. A break has a term for the fall of `f` there.
+function _live_mesh(f::F, dist, lo, hi, segs, xk, wk) where {F}
+    from, to, top = primal(lo), primal(hi), maximum(last, segs)
+    starts = from == primal(minimum(dist)) ? lo : from + zero(lo - from)
+    stops = to == primal(maximum(dist)) ? hi : to + zero(hi)
+    total = sum(segs) do seg
+        last(seg) == to || return _live_segment(f, seg, starts, top, xk, wk)
+        _live_segment(f, (first(seg), stops), starts, top, xk, wk)
+    end
+    isfinite(to) && (total += _live_end(f, dist, stops, hi, from))
+    total -= _live_end(f, dist, starts, lo, top)
+    return total + _live_breaks(f, dist, lo, hi, top)
+end
+
+# What an end that moved from `edge` to `t` takes in, where `other` is the other
+# end of the range.
+function _live_end(f::F, dist, edge, t, other) where {F}
+    width, at = t - edge, primal(t)
+    at_end = at == primal(minimum(dist)) || at == primal(maximum(dist))
+    at_end && return zero(width)
+    inwards = at < other ? _beside(at, other) : -_beside(other, at)
+    at_break = any(b -> primal(b) == at, density_breaks(dist))
+    place = at_break ? at + inwards :
+        _off_point_mass(dist, at, other)
+    height = f(place + (t - at) - width / 2)
+    return width * (isfinite(primal(height)) ? height : zero(height))
+end
+
+# The edges next to the start go with it, as a density that rises steeply there
+# has second derivatives that are large and cancel. Each case has a call of its
+# own, so that the types of the edges are known.
+function _live_segment(f::F, (a, b), lo, top, xk, wk) where {F}
+    move = lo - primal(lo)
+    _by_start(a, lo, top) || return _kronrod(f, a, b, xk, wk)
+    _by_start(b, lo, top) || return _kronrod(f, a + move, b, xk, wk)
+    return _kronrod(f, a + move, b + move, xk, wk)
+end
+function _by_start(edge, lo, top)
+    from = primal(lo)
+    return edge isa AbstractFloat && edge - from <= (top - from) / 100
+end
+
+function _live_breaks(f::F, dist, lo, hi, top) where {F}
+    breaks, from, to = density_breaks(dist), primal(lo), primal(hi)
+    step = _beside(from, top)
+    return sum(breaks; init = zero(from)) do b
+        at = primal(b)
+        width = b - at
+        from <= at <= top || return zero(width)
+        # An end that shares the place of the break has moved with it already.
+        at == from && (width -= lo - at)
+        at == to && (width -= hi - at)
+        fall = f(at - step + width / 2) - f(at + step + width / 2)
+        shared = count(c -> primal(c) == at, breaks)
+        isfinite(primal(fall)) || return zero(width * fall)
+        return width * fall / shared / (from < at < top ? 1 : 2)
+    end
+end
+# Not for a type that Julia cannot work out, where the plain terms do.
+_is_live(::Type{T}) where {T} = isconcretetype(T) && !(T <: AbstractFloat)
+
 # The same integral over a planned mesh, with first-order boundary terms for an
 # active `lo` or `hi`.
-function _mesh_integral(dist, w, lo, hi)
+#
+# `W` is there for speed: Julia does not specialise on a function that is only
+# passed on.
+function _mesh_integral(dist, w::W, lo, hi) where {W}
     lo_p, hi_p = promote(float(primal(lo)), float(primal(hi)))
     dist_p = primal_distribution(dist)
     w_p = _primal_weight(w)
     segs, xk, wk = _integral_plan(dist_p, w_p, lo_p, hi_p)
+    T = promote_type(typeof(lo), typeof(hi))
+    if _is_live(Base.promote_op(_density, typeof(dist), W, T))
+        return _live_mesh(t -> _density(dist, w, t), dist, lo, hi, segs, xk, wk)
+    end
     seg1 = segs[1]
     total = _kronrod_weighted(dist, w, seg1[1], seg1[2], xk, wk)
     for idx in 2:length(segs)
