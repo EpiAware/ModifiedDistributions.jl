@@ -244,15 +244,15 @@ function _live_cumhazards(d::Modified, xs, m, top, segs, below, xk, wk)
     base, m_p = get_dist(d), primal(m)
     hazard(u) = _mod_hazard(d, u)
     stop = last(segs[end])
-    edge(t) = _live_edge(t, m, stop)
-    # The points are edges too, and those next to the start have moved with it.
-    parts = map(((a, b),) -> _kronrod(hazard, edge(a), edge(b), xk, wk), segs)
+    parts = map(seg -> _live_segment(hazard, seg, m, stop, xk, wk), segs)
     totals = cumsum(parts)
     return map(xs, below) do x_raw, i
         x = clamp(float(x_raw), m, top)
         x_p = primal(x)
         i > 0 && isfinite(x_p) || return zero(totals[1] + (x - x_p))
-        width, at = x - edge(x_p), _off_point_mass(base, x_p, m_p)
+        # The points are edges too, and those next to the start moved with it.
+        edge = _by_start(x_p, m, stop) ? x_p + (m - m_p) : x_p + zero(m - m_p)
+        width, at = x - edge, _off_point_mass(base, x_p, m_p)
         x_p in density_breaks(base) && (at -= _beside(m_p, x_p))
         height = hazard(at + (x - x_p) - width / 2)
         isfinite(primal(height)) || (height = zero(height))
@@ -762,20 +762,26 @@ _steady_width(w::_Callable) = Inf
 # moves within the mesh, so its term has the fall of `f` there read half way
 # along the move.
 function _live_mesh(f::F, dist, lo, hi, segs, xk, wk) where {F}
-    from, to = primal(lo), primal(hi)
-    top = maximum(last, segs)
-    total = sum(segs) do (a, b)
-        starts, stops = _live_edge(a, lo, top), _live_edge(b, lo, top)
-        _kronrod(f, starts, b == to ? hi : stops, xk, wk)
+    to, top = primal(hi), maximum(last, segs)
+    total = sum(segs) do seg
+        last(seg) == to || return _live_segment(f, seg, lo, top, xk, wk)
+        _live_segment(f, (first(seg), hi), lo, top, xk, wk)
     end
     return total + _live_breaks(f, dist, lo, hi, top)
 end
 
 # The edges next to the start go with it, as a density that rises steeply there
-# has second derivatives that are large and cancel.
-function _live_edge(edge, lo, top)
+# has second derivatives that are large and cancel. Each case has a call of its
+# own, so that the types of the edges are known.
+function _live_segment(f::F, (a, b), lo, top, xk, wk) where {F}
+    move = lo - primal(lo)
+    _by_start(a, lo, top) || return _kronrod(f, a, b, xk, wk)
+    _by_start(b, lo, top) || return _kronrod(f, a + move, b, xk, wk)
+    return _kronrod(f, a + move, b + move, xk, wk)
+end
+function _by_start(edge, lo, top)
     from = primal(lo)
-    return edge - from <= (top - from) / 100 ? edge + (lo - from) : edge
+    return edge isa AbstractFloat && edge - from <= (top - from) / 100
 end
 
 function _live_breaks(f::F, dist, lo, hi, top) where {F}
