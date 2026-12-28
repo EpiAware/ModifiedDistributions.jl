@@ -6,7 +6,7 @@ JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 
 [sources]
-ConvolvedDistributions = {rev = "6d583892d01a1694aa1910d19aadb55ea03bd485", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+ConvolvedDistributions = {rev = "0fa94376a2cb9d3f7189afa58fc8dff39ff7ab25", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 EpiAwareADTools = {rev = "a86c2d625f596aa5c1ce34a2812d2cd71fc99a2b", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "c305d473a3c412222a0a4c5373c186d112782cd4", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 ModifiedDistributions = {path = "../.."}

@@ -223,6 +223,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [2.0, 0.5, 1.5, 0.5, -0.1], (Constant(8.0),)
     )
 
+    # A part whose own `cdf` is an integral has a `panel_points` method.
+    for (label, wrap) in (
+            ("tilted", (d, r) -> tilt(d, r)),
+            ("thinned", (d, r) -> thin(d, t -> exp(-0.1 * t))),
+            ("modified", (d, r) -> modify(d, t -> 0.3 / (1 + t))),
+            ("lowered", (d, r) -> modify(d, r / 4; link = identity)),
+        )
+        _push!(
+            "Convolved $(label) LogNormal+Uniform pdf and cdf",
+            (θ, x) -> begin
+                d = convolved(
+                    wrap(LogNormal(θ[1], θ[2]), θ[3]), Uniform(0.0, 1.0)
+                )
+                pdf(d, x) + cdf(d, x)
+            end,
+            [1.0, 0.5, -0.2], (Constant(3.0),)
+        )
+    end
+
     # Weighted scalar logpdf: a count/aggregated-data likelihood term
     # `n * logpdf(dist, x)`. The count is an inactive `Constant` context; the
     # gradient flows through the delay parameters only. `obs` is shared with

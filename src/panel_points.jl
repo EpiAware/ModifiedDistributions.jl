@@ -3,6 +3,9 @@
 # over a `cdf` that is itself an integral. One pass over the mesh of that
 # integral gives the mass at every edge, and a few steps inside a segment do the
 # rest. The points need not be exact.
+#
+# They carry no derivative. A function given to a wrapper can hold a number that
+# does, which the caller cannot see, so what it returns is made plain here.
 
 function panel_points(
         d::Union{Tilted, TimeThinned{<:Any, <:_Callable}}, levels::Tuple
@@ -11,7 +14,7 @@ function panel_points(
     isempty(_point_places(dist)) || return _searched_points(d, levels)
     lo, hi = _finite_minimum(dist), float(maximum(dist))
     segs, xk, wk = _integral_plan(dist, w, lo, hi)
-    density(t) = _density(dist, w, t)
+    density(t) = primal(_density(dist, w, t))
     return _points_from_mesh(density, sort(segs), xk, wk) do total
         # From the end that is nearer, as a small difference of masses near one
         # is lost to rounding.
@@ -30,7 +33,7 @@ function panel_points(
         return _searched_points(d, levels)
     # The mass of the events that happen, on the scale of a cumulative hazard.
     targets = map(
-        let mass = occurrence_probability(d)
+        let mass = primal(occurrence_probability(d))
             p -> -log1p(-p * mass)
         end, levels
     )
@@ -38,7 +41,7 @@ function panel_points(
     isfinite(lo) || (lo = _low_end(base))
     hi = _hazard_reaches(d, lo, last(targets))
     segs, xk, wk = _integral_plan(d, lo, hi)
-    hazard(t) = _mod_hazard(d, t)
+    hazard(t) = primal(_mod_hazard(d, t))
     return _points_from_mesh(hazard, sort(segs), xk, wk) do total
         map(target -> (min(target, total), true), targets)
     end

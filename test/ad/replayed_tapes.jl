@@ -234,3 +234,25 @@ end
         @test DiffResults.gradient(result) ≈ ForwardDiff.gradient(target, θ)
     end
 end
+
+@testitem "A tape goes through a sum of a law with a captured effect" tags = [
+    :ad, :reversediff,
+] begin
+    using ADTypes: AutoReverseDiff
+    using ConvolvedDistributions: convolved
+    using DifferentiationInterface: gradient
+    using Distributions: LogNormal, Uniform, cdf, pdf
+    using ForwardDiff: ForwardDiff
+    using ModifiedDistributions: modify
+    using ReverseDiff: ReverseDiff
+
+    # A function's own values are out of sight of the sum, so they are still on
+    # the tape where the panels are placed.
+    function f(θ)
+        d = modify(LogNormal(θ[1], θ[2]), t -> θ[3] / (1 + t))
+        total = convolved(d, Uniform(0.0, 1.0))
+        return pdf(total, 3.0) + cdf(total, 4.0)
+    end
+    θ = [1.0, 0.5, 0.2]
+    @test gradient(f, AutoReverseDiff(), θ) ≈ ForwardDiff.gradient(f, θ)
+end
