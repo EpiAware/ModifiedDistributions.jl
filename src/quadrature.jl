@@ -118,7 +118,7 @@ function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
     )
     hm_p = isfinite(hm_raw) ? hm_raw : zero(hm_raw)
     hx_p = isfinite(hx_raw) ? hx_raw : zero(hx_raw)
-    return (segs, xk, wk, hm_p, hx_p)
+    return (segs, xk, wk, hm_p, hx_p, knots)
 end
 
 # The modified cumulative hazard H*(x) = ∫ₘˣ h*(u) du, summed over the planned
@@ -159,11 +159,11 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
             )
         )
     end
-    segs, xk, wk, hm_p, hx_p = _integral_plan(d, m_p, xf_p)
+    segs, xk, wk, hm_p, hx_p, knots = _integral_plan(d, m_p, xf_p)
     if _is_live(Base.promote_op(_mod_hazard, typeof(d), typeof(xf_raw)))
         return _live_mesh(
             u -> _mod_hazard(d, u), get_dist(d), m_raw, xf_raw, segs, xk, wk
-        ) + _moved_knots(d, m_p, xf_p)
+        ) + sum(_knot_terms(d, knots, _beside(m_p, xf_p)); init = zero(m_p))
     end
     seg1 = segs[1]
     total = _kronrod_segment(d, seg1[1], seg1[2], xk, wk)
@@ -180,10 +180,8 @@ end
 
 # A clamped hazard is zero at a knot, so moving the knot adds nothing to the
 # first derivative. It adds a triangle to the second.
-function _moved_knots(d::Modified, lo, hi)
-    step = _beside(lo, hi)
-    knots = _clamp_knots(primal_distribution(d), lo, hi)
-    return sum(knots; init = zero(lo)) do k
+function _knot_terms(d::Modified, knots, step)
+    return map(knots) do k
         width, slope = _knot_move(u -> _raw_mod_hazard(d, u), k, step)
         abs(slope) * width^2 / 2
     end
@@ -205,12 +203,12 @@ function _cumhazards(d::Modified, xs)
     # With no lower end each point has its own start.
     isfinite(primal(m)) || return _each_point(_cumhazard, d, xs)
     top = float(maximum(get_dist(d)))
-    segs, xk, wk, below, hm_p, hxs_p = _batch_plan(
+    segs, xk, wk, below, hm_p, hxs_p, knots = _batch_plan(
         d, primal(m), map(primal, xs), primal(top)
     )
     isempty(segs) && return _each_point(_cumhazard, d, xs)
     if _is_live(Base.promote_op(_mod_hazard, typeof(d), eltype(xs)))
-        return _live_cumhazards(d, xs, m, top, segs, below, xk, wk)
+        return _live_cumhazards(d, xs, m, top, segs, below, knots, xk, wk)
     end
     total = _kronrod_segment(d, segs[1][1], segs[1][2], xk, wk)
     totals = [zero(total), total]
@@ -240,12 +238,13 @@ end
 
 # The same with the terms of `_live_mesh`. The points share the mesh, so each
 # has a term for its own move, with the hazard read half way along it.
-function _live_cumhazards(d::Modified, xs, m, top, segs, below, xk, wk)
+function _live_cumhazards(d::Modified, xs, m, top, segs, below, knots, xk, wk)
     base, m_p = get_dist(d), primal(m)
     hazard(u) = _mod_hazard(d, u)
     stop = last(segs[end])
     parts = map(seg -> _live_segment(hazard, seg, m, stop, xk, wk), segs)
     totals = cumsum(parts)
+    terms = _knot_terms(d, knots, _beside(m_p, stop))
     return map(xs, below) do x_raw, i
         x = clamp(float(x_raw), m, top)
         x_p = primal(x)
@@ -256,7 +255,8 @@ function _live_cumhazards(d::Modified, xs, m, top, segs, below, xk, wk)
         x_p in density_breaks(base) && (at -= _beside(m_p, x_p))
         height = hazard(at + (x - x_p) - width / 2)
         isfinite(primal(height)) || (height = zero(height))
-        totals[i] + width * height + _moved_knots(d, m_p, x_p) +
+        passed = sum(terms[knots .< x_p]; init = zero(x_p))
+        totals[i] + width * height + passed +
             _live_breaks(hazard, base, m, x, x_p)
     end
 end
@@ -270,9 +270,9 @@ function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
     edges = unique!(sort!(filter(t -> m_p < t < Inf, points)))
     segs = Tuple{T, T}[]
     xk, wk, _ = cachedrule(T, 7)
-    hm_p = zero(T)
+    hm_p, knots = zero(T), T[]
     if !isempty(edges)
-        whole, _, _, hm_p, _ = _integral_plan(d, m_p, last(edges))
+        whole, _, _, hm_p, _, knots = _integral_plan(d, m_p, last(edges))
         for (a, b) in sort!(whole)
             inside = edges[searchsortedfirst(edges, a, lt = <=):end]
             for t in Iterators.takewhile(<(b), inside)
@@ -294,7 +294,7 @@ function _batch_plan(d::Modified, m_p::T, xs, top_p) where {T}
             ) : zero(T)
         isfinite(h) ? T(h) : zero(T)
     end
-    return segs, xk, wk, below, T(hm_p), hxs_p
+    return segs, xk, wk, below, T(hm_p), hxs_p, knots
 end
 
 # logS*(x) = -H*(x). The caller (`logccdf`) has already returned 0 at or below
