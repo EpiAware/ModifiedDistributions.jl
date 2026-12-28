@@ -57,7 +57,7 @@ import EpiAwareADTools: logpdf_ad_safe, map_params, pdf_ad_safe
 # re-exports the names. `get_dist_recursive` needs no method here, so it is
 # imported from ConvolvedDistributions.
 import ConvolvedDistributions: density_breaks, density_scale, get_dist,
-    has_weight, mixture_parts, occurrence_probability
+    has_weight, mixture_parts, occurrence_probability, panel_points
 using ConvolvedDistributions: Convolved, ExponentiallyTilted,
     cdf_bracket_quantile, get_dist_recursive, root_with_derivatives
 using EpiAwareADTools: primal, primal_distribution, forward_differentiated,
@@ -117,6 +117,7 @@ include("Tilted.jl")
 include("TimeThinned.jl")
 include("PiecewiseThin.jl")
 include("quadrature.jl")
+include("panel_points.jl")
 include("ConditionedOn.jl")
 include("censored.jl")
 include("density_breaks.jl")
