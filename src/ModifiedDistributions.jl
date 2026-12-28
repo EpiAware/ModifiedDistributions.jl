@@ -49,7 +49,7 @@ import Distributions: params, insupport, pdf, logpdf, cdf, logcdf,
 import Base: minimum, maximum
 # Types and constructors we use without extension.
 using Distributions: Distributions, Distribution, Beta, Gamma, Exponential,
-    LogNormal, Normal, VariateForm, Univariate, Multivariate, Continuous,
+    LogNormal, Normal, Uniform, VariateForm, Univariate, Multivariate, Continuous,
     Discrete, ValueSupport, Product, product_distribution, Categorical
 import EpiAwareADTools: logpdf_ad_safe, map_params, pdf_ad_safe
 # The shared generics (`get_dist`, `occurrence_probability`) are owned by
@@ -58,8 +58,8 @@ import EpiAwareADTools: logpdf_ad_safe, map_params, pdf_ad_safe
 # imported from ConvolvedDistributions.
 import ConvolvedDistributions: density_breaks, density_scale, get_dist,
     has_weight, mixture_parts, occurrence_probability
-using ConvolvedDistributions: Convolved, cdf_bracket_quantile,
-    get_dist_recursive
+using ConvolvedDistributions: Convolved, ExponentiallyTilted,
+    cdf_bracket_quantile, get_dist_recursive, root_with_derivatives
 using EpiAwareADTools: primal, primal_distribution, forward_differentiated,
     nondifferentiable,
     quantile_ad_safe, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,

@@ -10,7 +10,7 @@ An exponentially tilted continuous distribution, with density
 generating function of `dist` at `rate`.
 
 Construct it with [`tilt`](@ref), which returns the closed-form law for a
-`Gamma`, `Exponential` or `Normal` base and a `Tilted` for any other
+`Gamma`, `Exponential`, `Normal` or `Uniform` base and a `Tilted` for any other
 continuous base.
 The normalising constant uses the base's `mgf` where `Distributions` defines
 one, and a numeric integral otherwise.
@@ -64,6 +64,8 @@ Tilt a continuous distribution exponentially: the density is proportional to
 A negative rate shifts mass to earlier times, a positive rate to later ones.
 `Gamma`, `Exponential` and `Normal` bases stay in their own family:
 `tilt(Gamma(a, θ), r)` is `Gamma(a, θ / (1 - r θ))`.
+A `Uniform(a, b)` base gives the `ExponentiallyTilted(a, b, r)` of
+ConvolvedDistributions.
 Other continuous bases return a [`Tilted`](@ref), with the normalising
 constant from the base's moment generating function or, where it has none, a
 numeric integral.
@@ -111,9 +113,13 @@ function tilt(d::Exponential, rate::Real)
 end
 
 tilt(d::Normal, rate::Real) = Normal(d.μ + rate * d.σ^2, d.σ)
+tilt(d::Uniform, rate::Real) =
+    ExponentiallyTilted(minimum(d), maximum(d), rate)
 
 # Tilts add up, so only their sum has to give a finite normaliser.
 tilt(d::Tilted, rate::Real) = tilt(get_dist(d), get_rate(d) + rate)
+tilt(d::ExponentiallyTilted, rate::Real) =
+    ExponentiallyTilted(d.a, d.b, d.r + rate)
 
 function _check_tilt_rate(rate, margin, bound)
     margin > 0 || throw(
@@ -176,7 +182,7 @@ end
 
 # `Distributions.mgf` of a `Uniform` is taken about zero, so it overflows for a
 # window far from zero and has no gradient at a rate of zero.
-function _log_mgf(dist::Distributions.Uniform, rate)
+function _log_mgf(dist::Uniform, rate)
     a, b = minimum(dist), maximum(dist)
     return rate * a + _log_exprel(rate * (b - a))
 end

@@ -159,6 +159,29 @@ end
     ) ≈ 0.1
 end
 
+@testitem "a tilted Uniform is the closed form of the integral" begin
+    using ConvolvedDistributions: ExponentiallyTilted
+    using Distributions
+    using ModifiedDistributions: Tilted
+
+    base = Uniform(1.0, 3.0)
+    for r in (0.0, 1.0e-9, -1.0e-9, 1.2, -40.0)
+        d, integral = tilt(base, r), Tilted(base, r)
+        @test d === ExponentiallyTilted(1.0, 3.0, r)
+        for x in (1.0, 1.02, 1.7, 2.9, 3.0)
+            @test logpdf(d, x) ≈ logpdf(integral, x) atol = 1.0e-12
+            @test cdf(d, x) ≈ cdf(integral, x) rtol = 1.0e-7
+        end
+        for p in (0.1, 0.5, 0.9)
+            @test quantile(d, p) ≈ quantile(integral, p) rtol = 1.0e-7
+        end
+        @test mean(d) ≈ mean(integral) rtol = 1.0e-7
+        @test var(d) ≈ var(integral) rtol = 1.0e-6
+        # Tilts add up.
+        @test params(tilt(d, 0.5)) == (1.0, 3.0, r + 0.5)
+    end
+end
+
 @testitem "the normaliser of a strong tilt" begin
     using ModifiedDistributions, Distributions
     using ModifiedDistributions: _numeric_log_mgf
@@ -258,7 +281,7 @@ end
     using Distributions
 
     # `affine` has no `mgf`, so its normaliser is a numeric integral.
-    for inner in (LogNormal(0.5, 0.4), Uniform(1.0, 3.0), Beta(2.0, 3.0))
+    for inner in (LogNormal(0.5, 0.4), Beta(2.0, 3.0))
         for (scale, shift) in ((1.0, 2.0), (2.0, 0.0), (0.5, -1.0))
             d = tilt(scale * inner + shift, -0.4)
             expected = tilt(affine(inner; scale, shift), -0.4)

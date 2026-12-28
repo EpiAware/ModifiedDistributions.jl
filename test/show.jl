@@ -32,7 +32,7 @@
                 "piecewise_effect(; breaks = [1.0, 3.0], " *
                 "multipliers = [1, 2, 0]))",
             gate(base, 1.0, 3.0) => "gate(Gamma(2.0, 1.0), 1.0, 3.0)",
-            tilt(Uniform(0.0, 1.0), 0.1) => "tilt(Uniform(0.0, 1.0), 0.1)",
+            tilt(Beta(2.0, 3.0), 0.1) => "tilt(Beta(2.0, 3.0), 0.1)",
             thin(base, seen) => "thin(Gamma(2.0, 1.0), seen)",
             thin(base, [1.0], [0.3, 0.5]) =>
                 "thin(Gamma(2.0, 1.0), [1.0], [0.3, 0.5])",
