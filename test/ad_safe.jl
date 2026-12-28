@@ -102,3 +102,56 @@ end
     @test pdf_ad_safe(affine(Poisson(2.0); scale = 0.5, shift = 0.25), 1.25) ==
         pdf(Poisson(2.0), 2)
 end
+
+# The densities a quadrature reads at the start of a delay. The stock `pdf` and
+# `logpdf` can have a `NaN` derivative there.
+@testitem "AD-safe densities have a derivative at the start of a law" begin
+    using Distributions, EpiAwareADTools, ForwardDiff
+    using ModifiedDistributions: tilt
+
+    # Empty at the start, and not. The formula for a shape of one takes a log of
+    # zero there.
+    laws = (
+        θ -> Gamma(1 + θ, θ), θ -> LogNormal(θ, 0.5), θ -> Exponential(θ),
+        θ -> Gamma(1.0, θ),
+    )
+    others = (
+        θ -> Gamma(2.0, θ), θ -> Weibull(2.0, θ), θ -> Weibull(1.0, θ),
+        θ -> Uniform(0.0, 3θ), θ -> truncated(Normal(θ, 1.0); lower = 0.0),
+    )
+    steps(a) = piecewise_effect(; breaks = [2.0], multipliers = [a, 1.0])
+    wrappers = (
+        weight, (d, a) -> thin(d, a / 3),
+        (d, a) -> thin(d, t -> a / 3 / (1 + t)), (d, a) -> tilt(d, -a / 3),
+        modify, (d, a) -> modify(d, a; link = identity),
+        (d, a) -> modify(d, -a / 9; link = identity),
+        (d, a) -> modify(d, t -> a * t / (1 + t)),
+        (d, a) -> modify(d, steps(a)),
+        (d, a) -> conditioned_on(d, <(9.0); prob = a / 3),
+        (d, a) -> affine(d; scale = a), (d, a) -> thin(modify(d, a), a / 3),
+    )
+    pairs = (
+        Iterators.product(laws, wrappers)...,
+        Iterators.product(others, (weight,))...,
+    )
+    for (law, wrap) in pairs
+        for (safe, stock) in ((pdf_ad_safe, pdf), (logpdf_ad_safe, logpdf))
+            fitted(v) = safe(wrap(law(v[1]), v[2]), 0.0)
+            at(x) = safe(wrap(law(1.5), 1.2), x)
+            @test fitted([1.5, 1.2]) ≈ stock(wrap(law(1.5), 1.2), 0.0)
+            gradient = ForwardDiff.gradient(fitted, [1.5, 1.2])
+            @test all(isfinite, gradient)
+            @test isfinite(ForwardDiff.derivative(at, 0.0))
+            if pdf_ad_safe(wrap(law(1.5), 1.2), 0.0) == 0
+                @test all(iszero, gradient)
+            end
+        end
+    end
+    # A density that is not zero moves with the law: this one is `a / 3 / θ`.
+    @test ForwardDiff.gradient([1.5, 1.2]) do v
+        pdf_ad_safe(thin(Gamma(1.0, v[1]), v[2] / 3), 0.0)
+    end ≈ [-1.2 / 3 / 1.5^2, 1 / 3 / 1.5]
+    # A point mass at zero stays where it is.
+    @test pdf_ad_safe(thin(Dirac(0.0), 0.4), 0.0) == 0.4
+    @test pdf_ad_safe(weight(Poisson(2.0), 3.0), 0) == pdf(Poisson(2.0), 0)
+end

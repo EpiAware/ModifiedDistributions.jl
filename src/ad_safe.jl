@@ -1,3 +1,33 @@
+# The densities for reading at the start of a law, as an integral over it does.
+# The stock ones can have a `NaN` derivative there.
+function logpdf_ad_safe(d::AbstractModifiedDistribution{Univariate}, x::Real)
+    return _replayed(_logpdf_from_start, d, x)
+end
+function pdf_ad_safe(d::AbstractModifiedDistribution{Univariate}, x::Real)
+    return _replayed(_pdf_from_start, d, x)
+end
+function _logpdf_from_start(d, x)
+    primal(x) == primal(minimum(d)) || return logpdf(d, x)
+    T = float(promote_type(safe_partype(d), typeof(x)))
+    here = logpdf(primal_distribution(d), primal(x))
+    return here == -Inf ? T(-Inf) : logpdf(d, _just_inside(d, x, here))
+end
+function _pdf_from_start(d, x)
+    primal(x) == primal(minimum(d)) || return pdf(d, x)
+    T = float(promote_type(safe_partype(d), typeof(x)))
+    here = logpdf(primal_distribution(d), primal(x))
+    return here == -Inf ? zero(T) : pdf(d, _just_inside(d, x, here))
+end
+
+# A `Gamma` or a `Weibull` with a shape of one has a density at zero, but its
+# formula takes the log of zero. The density a hair from there is the same.
+function _just_inside(d, x, here)
+    moves = iszero(primal(x)) && isfinite(here) &&
+        _value_support(typeof(d)) === Continuous && !_is_point_mass(d, x) &&
+        !_starts_empty(get_dist_recursive(d), x)
+    return moves ? x + floatmin(typeof(float(primal(x)))) : x
+end
+
 # Differentiable inversion of a bracketed root.
 
 # The bracketed root on primal values. It is a constant to every backend:
