@@ -251,12 +251,8 @@ function _live_cumhazards(d::Modified, xs, m, top, segs, below, knots, xk, wk)
         i > 0 && isfinite(x_p) || return zero(totals[1] + (x - x_p))
         # The points are edges too, and those next to the start moved with it.
         edge = _by_start(x_p, m, stop) ? x_p + (m - m_p) : x_p + zero(m - m_p)
-        width, at = x - edge, _off_point_mass(base, x_p, m_p)
-        x_p in density_breaks(base) && (at -= _beside(m_p, x_p))
-        height = hazard(at + (x - x_p) - width / 2)
-        isfinite(primal(height)) || (height = zero(height))
         passed = sum(terms[knots .< x_p]; init = zero(x_p))
-        totals[i] + width * height + passed +
+        totals[i] + _live_end(hazard, base, edge, x, m_p) + passed +
             _live_breaks(hazard, base, m, x, x_p)
     end
 end
@@ -758,16 +754,34 @@ _steady_width(w::_Callable) = Inf
 # integrals add. A `Dual` may be differentiated again, whether by ForwardDiff or
 # by a backend around it, and has these.
 #
-# The nodes next to an end of the range move with it, which is exact. A break
-# moves within the mesh, so its term has the fall of `f` there read half way
-# along the move.
+# An end inside the support has a term, with `f` read half way along the move.
+# At an end of the support, where `f` can be infinite or steep, the nodes next
+# to it move instead. A break has a term for the fall of `f` there.
 function _live_mesh(f::F, dist, lo, hi, segs, xk, wk) where {F}
-    to, top = primal(hi), maximum(last, segs)
+    from, to, top = primal(lo), primal(hi), maximum(last, segs)
+    starts = from == primal(minimum(dist)) ? lo : from + zero(lo - from)
+    stops = to == primal(maximum(dist)) ? hi : to + zero(hi)
     total = sum(segs) do seg
-        last(seg) == to || return _live_segment(f, seg, lo, top, xk, wk)
-        _live_segment(f, (first(seg), hi), lo, top, xk, wk)
+        last(seg) == to || return _live_segment(f, seg, starts, top, xk, wk)
+        _live_segment(f, (first(seg), stops), starts, top, xk, wk)
     end
+    isfinite(to) && (total += _live_end(f, dist, stops, hi, from))
+    total -= _live_end(f, dist, starts, lo, top)
     return total + _live_breaks(f, dist, lo, hi, top)
+end
+
+# What an end that moved from `edge` to `t` takes in, where `other` is the other
+# end of the range.
+function _live_end(f::F, dist, edge, t, other) where {F}
+    width, at = t - edge, primal(t)
+    at_end = at == primal(minimum(dist)) || at == primal(maximum(dist))
+    at_end && return zero(width)
+    inwards = at < other ? _beside(at, other) : -_beside(other, at)
+    at_break = any(b -> primal(b) == at, density_breaks(dist))
+    place = at_break ? at + inwards :
+        _off_point_mass(dist, at, other)
+    height = f(place + (t - at) - width / 2)
+    return width * (isfinite(primal(height)) ? height : zero(height))
 end
 
 # The edges next to the start go with it, as a density that rises steeply there
