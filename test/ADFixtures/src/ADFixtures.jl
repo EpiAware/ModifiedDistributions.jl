@@ -27,7 +27,8 @@ using ComposedDistributions: compete, event, resolve, sequential,
 # below.
 using ConvolvedDistributions: convolved, logmass, mass
 using CensoredDistributions: primary_censored, interval_censored
-using EpiAwareADTools: cdf_ad_safe, truncated_ad_safe
+using EpiAwareADTools: cdf_ad_safe, logpdf_ad_safe, pdf_ad_safe,
+    truncated_ad_safe
 using LogExpFunctions: logit
 # Loading SurvivalDistributions activates the package's hazard-family extension.
 using SurvivalDistributions: cumhazard, hazard, loghazard
@@ -192,6 +193,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             pdf(d, x) + pdf(thin(d, 0.4), x) + pdf(modify(d, 0.3), x)
         end,
         [3.0, 1.5, 2.0, 1.0], (Constant([1.0, 3.5]),)
+    )
+
+    # What a quadrature reads at the start of a delay: zero for the first law,
+    # and not for the second.
+    _push!(
+        "AD-safe densities at the start of a modified and a thinned law",
+        (θ, x) -> begin
+            empty = modify(Gamma(2.0, θ[1]), t -> θ[2] * t / (1 + t))
+            full = thin(modify(Exponential(θ[1]), θ[2]), θ[3])
+            pdf_ad_safe(empty, x) + pdf_ad_safe(full, x) +
+                logpdf_ad_safe(full, x)
+        end,
+        [1.5, 0.4, 0.7], (Constant(0.0),)
     )
 
     # A sum integrates each part of a mixture inside a wrapper on its own.
