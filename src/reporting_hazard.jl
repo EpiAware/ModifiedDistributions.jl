@@ -207,6 +207,8 @@ them off to later ones.
 Whatever is still to be reported by the last delay is reported on it, so the
 last effect changes nothing.
 An effect of `-Inf` closes a day, and its reports go to the next one.
+A day with a chance of exactly zero is taken as fixed: its result is zero, and
+so is the gradient of that result.
 
 `pmf` can sum to less than one, when some events are never reported.
 The effects then act on the events that are, and the result keeps the sum: they
@@ -376,11 +378,6 @@ function _add_effects!(out, pmf::AbstractVector, effects)
     for t in 1:size(out, 2)
         _add_date_effects!(out, base, effects, t)
     end
-    _any_zero(pmf) || return out
-    ratios, days = _replayed(_zero_ratios, _NoLaw(), pmf), _zero_days(pmf)
-    for t in 1:size(out, 2)
-        _add_zero_days!(out, effects, t, ratios, days)
-    end
     return out
 end
 function _add_effects!(out, pmfs::AbstractMatrix, effects)
@@ -388,15 +385,8 @@ function _add_effects!(out, pmfs::AbstractMatrix, effects)
         base = _replayed(_logits_and_total, _NoLaw(), pmfs[:, t])
         _add_date_effects!(out, base, effects, t)
     end
-    _any_zero(pmfs) || return out
-    for t in 1:size(out, 2)
-        pmf = pmfs[:, t]
-        ratios = _replayed(_zero_ratios, _NoLaw(), pmf)
-        _add_zero_days!(out, effects, t, ratios, _zero_days(pmf))
-    end
     return out
 end
-_any_zero(pmf) = any(p -> iszero(primal(p)), pmf)
 
 # Inlined, as a call for each date slows a gradient by reverse Enzyme.
 @inline function _add_date_effects!(out, base, effects, t)
@@ -410,57 +400,6 @@ _any_zero(pmf) = any(p -> iszero(primal(p)), pmf)
     # Everything not yet reported is reported at the last delay.
     out[n, t] = left
     return out
-end
-
-# A chance of zero has a constant for its logit, which loses how the result
-# moves with that chance. This adds it, as terms that are zero in value. An
-# infinite effect moves everything, or nothing, whatever the chance.
-function _add_zero_days!(out, effects, t, ratios, days)
-    n = size(out, 1)
-    for d in Iterators.reverse(days.zeros)
-        effect = _effect_on(effects, d, t)
-        isinf(primal(effect)) && continue
-        # It takes from the days after it.
-        h = ratios[d] * exp(min(effect, _LARGE_EFFECT))
-        for later in (d + 1):n
-            moved = h * out[later, t]
-            out[later, t] -= moved
-            out[d, t] += moved
-        end
-    end
-    # The days after the last with any chance take from that one.
-    last = days.last
-    effect = _effect_on(effects, last, t)
-    (last == n || isinf(primal(effect))) && return out
-    scale = out[last, t] * exp(min(-effect, _LARGE_EFFECT))
-    for later in (last + 1):n
-        moved = scale * ratios[later]
-        out[later, t] += moved
-        out[last, t] -= moved
-    end
-    return out
-end
-const _LARGE_EFFECT = 80
-
-# The last day with any chance, and those before it that have none.
-function _zero_days(pmf::AbstractVector)
-    last = something(findlast(p -> !iszero(primal(p)), pmf), lastindex(pmf))
-    return (zeros = findall(d -> iszero(primal(pmf[d])), 1:(last - 1)), last)
-end
-
-# Zero, with a derivative, for each chance of zero: over what comes after it, or
-# over the last day that has any chance if nothing does. A plain zero otherwise.
-function _zero_ratios(::_NoLaw, pmf::AbstractVector)
-    ratios = zeros(float(eltype(pmf)), length(pmf))
-    last = _zero_days(pmf).last
-    after = zero(eltype(ratios))
-    for d in length(pmf):-1:1
-        if iszero(primal(pmf[d]))
-            ratios[d] = _fraction(pmf[d], d > last ? pmf[last] : after)
-        end
-        after += pmf[d]
-    end
-    return ratios
 end
 @inline _effect_on(effects::AbstractMatrix, d, t) = effects[d, t]
 # By date, and by delay where there is a single date.
