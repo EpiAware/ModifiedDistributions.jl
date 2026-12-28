@@ -179,13 +179,13 @@ _has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
 # batched-versus-scalar evaluation tolerance (a numeric-quadrature inner
 # may share one grid across a batch), and the branch is on the
 # wrapped distribution's type, never on a sampled value, so it is AD-safe.
-function _batched_eval(f, dist, xs::AbstractVector{<:Real})
+function _batched_eval(
+        f, dist, xs::AbstractVector{<:Real}, point = _by_point(f, dist)
+    )
     _has_batched_method(f, dist) && return f(dist, xs)
-    return _ask(_each_of(f), dist, xs)
+    return _ask(_each_of(point), dist, xs)
 end
 _each_of(f::F) where {F} = (dist, xs) -> map(Base.Fix1(f, dist), xs)
-_each_of(::typeof(logpdf)) = _each_of(logpdf_ad_safe)
-_each_of(::typeof(pdf)) = _each_of(pdf_ad_safe)
 
 # `f(dist, x)` for the law a wrapper holds. A law from another package can
 # choose by value, such as whether `x` is in its support, and a compiled
@@ -200,7 +200,15 @@ function _ask(
     return f(dist, x)
 end
 
-# The density of the law a wrapper holds. A shifted law puts its start wherever
-# the parameters do, and there the stock density has a `NaN` derivative.
-_inner_logpdf(dist, x::Real) = _ask(logpdf_ad_safe, dist, x)
-_inner_logpdf(dist, x) = _ask(logpdf, dist, x)
+# The density of the law a wrapper holds. The stock one has a `NaN` derivative
+# at the start of a shifted law, which the parameters can put on any point.
+# `Affine` sees to its own start, and these are the laws Distributions shifts.
+const _Shifted = Union{
+    Distributions.AffineDistribution,
+    Distributions.Truncated{<:Distributions.AffineDistribution},
+}
+_by_point(f, dist) = f
+_by_point(::typeof(logpdf), ::_Shifted) = logpdf_ad_safe
+_by_point(::typeof(pdf), ::_Shifted) = pdf_ad_safe
+_inner_logpdf(dist, x) = _ask(_by_point(logpdf, dist), dist, x)
+_inner_pdf(dist, x) = _ask(_by_point(pdf, dist), dist, x)

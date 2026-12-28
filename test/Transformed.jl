@@ -45,10 +45,9 @@ end
     inner = base_dist()
     for d in (cumulative(inner), series_transform(inner, s -> 0.5 .* s))
         for x in (0.5, 1.0, 2.0, 4.0)
-            for f in (logpdf, cdf, logcdf, ccdf, logccdf)
+            for f in (pdf, logpdf, cdf, logcdf, ccdf, logccdf)
                 @test f(d, x) == f(inner, x)
             end
-            @test pdf(d, x) ≈ pdf(inner, x) rtol = 1.0e-14
         end
         @test quantile(d, 0.4) == quantile(inner, 0.4)
         for f in (

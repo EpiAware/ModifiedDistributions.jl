@@ -57,8 +57,8 @@ end
     )
     batched(d, x) = only(logpdf(d, [x]))
     densities = (pdf, logpdf, pdf_ad_safe, logpdf_ad_safe)
-    function test_start(law, wrap, densities, shift)
-        build(scale, shift) = wrap(affine(law; scale, shift))
+    function test_start(law, wrap, densities, shift; move = affine)
+        build(scale, shift) = wrap(move(law; scale, shift))
         d = build(2.0, shift)
         at = minimum(d)
         for f in densities
@@ -72,6 +72,7 @@ end
         end
         return nothing
     end
+    move(law; scale, shift) = scale * law + shift
     laws = (Gamma(2.0, 1.5), LogNormal(1.0, 0.5), Weibull(2.0, 1.5))
     for shift in (1.0, -1.0, 0.3)
         for law in laws, wrap in (wrappers..., continuous...)
@@ -82,6 +83,13 @@ end
         end
         for law in laws, wrap in wrappers[1:3]
             test_start(law, wrap, (batched,), shift)
+        end
+        # A law that Distributions moves is as good inside a wrapper.
+        for law in laws, wrap in (wrappers[2:end]..., continuous...)
+            test_start(law, wrap, densities, shift; move)
+        end
+        for law in laws, wrap in wrappers[2:3]
+            test_start(law, wrap, (batched,), shift; move)
         end
     end
 
