@@ -38,6 +38,14 @@
     @test sum(p * pdf(c, 4.0) for (p, c) in parts) ≈ pdf(d, 4.0)
     @test sum(p * pdf(c, 4.501) for (p, c) in parts) ≈ pdf(d, 4.501)
 
+    # At this rate the first law has no finite mean of `exp(rate * t)`, and the
+    # normaliser of a mixture is exact.
+    heavy = MixtureModel([Gamma(2.0, 4.0), Gamma(3.0, 1.0)], [0.3, 0.7])
+    @test_throws DomainError tilt(heavy, 0.5)
+    @test_throws DomainError tilt(2.0 * Gamma(2.0, 2.0) + 1.0, 0.5)
+    @test exp(tilt(heavy, 0.1).logmgf) ≈
+        0.3 * (1 - 0.4)^-2 + 0.7 * (1 - 0.1)^-3
+
     # A law that is no mixture is its own part, and so is one with an effect on
     # its hazard.
     laws = (
