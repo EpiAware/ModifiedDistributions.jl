@@ -721,6 +721,27 @@ end
         ones(3) / 3, effects
     )
     @test size(apply_hazard_effects(ones(4) / 4, zeros(4, 0))) == (4, 0)
+
+    # Effects by delay, place and date are a column for each place and date.
+    effects = [0.3 * sin(2.0 * i + j - k) for i in 1:4, j in 1:2, k in 1:3]
+    pmf = [0.2, 0.3, 0.3, 0.1]
+    every = @inferred apply_hazard_effects(pmf, effects)
+    @test size(every) == (4, 2, 3)
+    for j in 1:2, k in 1:3
+        @test every[:, j, k] == apply_hazard_effects(pmf, effects[:, j, k])
+    end
+    again = apply_hazard_effects(every, -effects)
+    @test again ≈ repeat(pmf, 1, 2, 3)
+    @test size(apply_hazard_effects(pmf, zeros(4, 0, 3))) == (4, 0, 3)
+    @test_throws "one entry per delay" apply_hazard_effects(
+        pmf, zeros(3, 2, 3)
+    )
+    @test_throws "the shape of the effects" apply_hazard_effects(
+        every, zeros(4, 3, 2)
+    )
+    @test_throws "the shape of the effects" apply_hazard_effects(
+        every, zeros(4)
+    )
 end
 
 @testitem "effects keep the share that is reported" begin
@@ -999,4 +1020,55 @@ end
     end
     @test past([2.5, 0.6, 0.7]) ≈ 1 - 0.4 * exp(-0.7 * 2.5)
     @test cdf(law([2.5, 0.6, 0.7]), Inf) ≈ past([2.5, 0.6, 0.7])
+end
+
+# A chance of exactly zero has no logit, but it has a derivative, as it can only
+# grow. It is compared with a small step in high precision, without logits.
+@testitem "hazard effects on a chance of zero keep its derivative" begin
+    using ModifiedDistributions: apply_date_effects, apply_hazard_effects
+    using ForwardDiff
+
+    function by_odds(pmf, effects)
+        out, left = zero(pmf), sum(pmf)
+        for d in 1:(length(pmf) - 1)
+            odds = pmf[d] * exp(effects[d])
+            rest = sum(pmf[(d + 1):end])
+            hazard = iszero(odds + rest) ? one(odds) : odds / (odds + rest)
+            out[d] = left * hazard
+            left -= out[d]
+        end
+        out[end] = left
+        return out
+    end
+    step = big(1.0e-30)
+    pmfs = (
+        [0.0, 0.5, 0.3, 0.2], [0.4, 0.0, 0.4, 0.2], [0.4, 0.3, 0.2, 0.0],
+        [0.5, 0.5, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0], [0.3, 0.0, 0.0, 0.7],
+    )
+    for pmf in pmfs, effects in (zeros(4), [0.4, -0.7, 1.1, 0.2])
+        start = by_odds(big.(pmf), effects)
+        @test apply_hazard_effects(pmf, effects) ≈ start
+        columns = ForwardDiff.jacobian(
+            p -> apply_hazard_effects(p, effects), pmf
+        )
+        each_date = ForwardDiff.jacobian(
+            p -> vec(apply_hazard_effects(p, [effects zeros(4)])),
+            [pmf pmf]
+        )
+        @test each_date[1:4, 1:4] ≈ columns
+        for i in 1:4
+            moved = big.(pmf)
+            moved[i] += step
+            @test columns[:, i] ≈ (by_odds(moved, effects) - start) / step
+        end
+    end
+
+    second_day(q) = apply_date_effects([1 - q, q], [0.0, 0.0])[2]
+    @test ForwardDiff.derivative(second_day, 0.0) == 1
+
+    # Dividing by the smallest numbers there are would give an infinity.
+    for pmf in ([1.0, 2.0e-313, 0.0], [1.0, 0.0, 2.0e-313])
+        columns = ForwardDiff.jacobian(p -> apply_hazard_effects(p, pmf), pmf)
+        @test all(isfinite, columns)
+    end
 end
