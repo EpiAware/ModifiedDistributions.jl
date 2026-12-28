@@ -934,8 +934,7 @@ end
 
 # The points between neighbours in `grid` where `f` changes sign, each bisected
 # down to a knot: where a clamped rate switches between active and clamped. `f`
-# acts on primal values, so a knot carries no derivative. That is correct,
-# because the integrand is zero there and moving the boundary adds nothing.
+# acts on primal values, so a knot carries no derivative.
 function _scan_crossings(f, grid)
     knots = float(eltype(grid))[]
     for (left, right) in zip(grid, Iterators.drop(grid, 1))
@@ -1008,6 +1007,15 @@ function _identity_knots(d::_IdentityModified, x)
     return _hazard_crossings(d.dist, float(minimum(d.dist)), x, -d.effect)
 end
 
+# The hazard is zero at a knot, so how the knot moves matters only to a second
+# derivative.
+function _live_knots(d::_IdentityModified, knots, lo, hi, total)
+    _is_fixed(total) && return knots
+    step = _beside(primal(lo), primal(hi))
+    raw(u) = _base_hazard(d.dist, u) + d.effect
+    return map(k -> k + first(_knot_move(raw, k, step)), knots)
+end
+
 # The clamped additive cumulative hazard H*(x) = ∫ₘˣ max(h(u) + β, 0) du,
 # summed exactly over the active panels between the clamp knots.
 # `knots` are those up to `x` or beyond it, when a batch has found them.
@@ -1029,13 +1037,15 @@ function _identity_cumhazard_clamped(
     xf > m || return convert(T, start)
     finish = -_end_logccdf(d.dist, xf)
     isfinite(finish) || return convert(T, Inf)
+    H0 = convert(T, start)
     if _is_point_mass(d.dist, xf)
         xf = oftype(xf, _just_before(d.dist, primal(xf)))
     end
     c = -β
     found = isnothing(knots) ? _identity_knots(d, primal(xf)) : knots
-    edges = [m; filter(<(primal(xf)), found); xf]
-    H = convert(T, start)
+    below = filter(<(primal(xf)), found)
+    edges = [m; _live_knots(d, below, m, xf, H0); xf]
+    H = H0
     @inbounds for i in 1:(length(edges) - 1)
         a = edges[i]
         b = edges[i + 1]

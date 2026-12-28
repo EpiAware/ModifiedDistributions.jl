@@ -155,3 +155,56 @@ end
     @test pdf_ad_safe(thin(Dirac(0.0), 0.4), 0.0) == 0.4
     @test pdf_ad_safe(weight(Poisson(2.0), 3.0), 0) == pdf(Poisson(2.0), 0)
 end
+
+# A Hessian is compared with differences of the gradient, whose own derivatives
+# are covered elsewhere.
+@testitem "laws found by an integral have a second derivative" begin
+    using Distributions, ForwardDiff
+
+    unit(i, n) = Float64.(1:n .== i)
+    function differences(f, θ, step = 1.0e-4)
+        slope(θ) = ForwardDiff.gradient(f, θ)
+        columns = map(eachindex(θ)) do i
+            by = step .* unit(i, length(θ))
+            (
+                8 .* (slope(θ + by) - slope(θ - by)) -
+                    (slope(θ + 2by) - slope(θ - 2by))
+            ) ./ 12step
+        end
+        return reduce(hcat, columns)
+    end
+
+    wave(t) = 0.3 * sin(t)
+    delay(θ) = LogNormal(θ[1], 0.5)
+    stepped(θ) = thin(delay(θ), [8 * θ[2], 3.0], [0.3, 0.9, 0.5])
+    # Its density rises steeply from a start that moves.
+    shifted(θ) = affine(Gamma(1.5, θ[1]); shift = θ[2])
+    laws = (
+        θ -> tilt(delay(θ), -θ[2]),
+        θ -> thin(delay(θ), t -> exp(-θ[2] * t)),
+        θ -> modify(delay(θ), t -> θ[2] * t / (1 + t)),
+        # A hazard that reaches zero, at a point that moves.
+        θ -> modify(delay(θ), -0.5 * θ[2]; link = identity),
+        θ -> modify(delay(θ), t -> -θ[2] * t / (1 + t); link = identity),
+        # A break and a start that move.
+        θ -> modify(stepped(θ), wave), θ -> tilt(stepped(θ), -0.2),
+        θ -> modify(shifted(θ), wave), θ -> tilt(shifted(θ), -0.3),
+    )
+    # Where the density is highest, and out in the tail.
+    for law in laws, f in (cdf, logpdf), x in (2.0, 9.0)
+        target(θ) = f(law(θ), θ[3])
+        θ = [1.0, 0.2, x]
+        @test ForwardDiff.hessian(target, θ) ≈ differences(target, θ) rtol =
+            1.0e-4
+    end
+
+    # A batch shares one mesh between its points.
+    xs = [2.0, 0.0, 5.0, 5.0, 1.6, 14.0]
+    for law in laws[[5, 6, 8]]
+        together(θ) = sum(cdf(law(θ), θ[3] .+ xs))
+        apart(θ) = sum(x -> cdf(law(θ), θ[3] + x), xs)
+        θ = [1.0, 0.2, 0.3]
+        @test ForwardDiff.hessian(together, θ) ≈
+            ForwardDiff.hessian(apart, θ) rtol = 1.0e-6
+    end
+end
