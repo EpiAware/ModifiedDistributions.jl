@@ -156,12 +156,6 @@ logpdf(d::_UnivariateCond, x::Real) = _conditioned_logpdf(d, x)
 logpdf(d::_MultivariateCond, x::_Vec) = _conditioned_logpdf(d, x)
 logpdf(d::ConditionedOn, x::_Record) = _conditioned_logpdf(d, x)
 
-@doc "
-
-Compute the probability density function.
-
-See also: [`logpdf`](@ref)
-"
 pdf(d::_UnivariateCond, x::Real) = exp(logpdf(d, x))
 pdf(d::_MultivariateCond, x::_Vec) = exp(logpdf(d, x))
 pdf(d::ConditionedOn, x::_Record) = exp(logpdf(d, x))

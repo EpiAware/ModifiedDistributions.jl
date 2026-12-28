@@ -128,12 +128,6 @@ function _plain_logpdf(d::TimeThinned, x::Real)
     return log(_checked_prob(d.prob, x)) + _inner_logpdf(d.dist, x)
 end
 
-@doc "
-
-Compute the probability density function.
-
-See also: [`logpdf`](@ref)
-"
 pdf(d::TimeThinned, x::Real) = _by_support(_plain_pdf, d, x)
 
 # A product and not the exponential of `logpdf`, which has no derivative where a
@@ -159,12 +153,6 @@ function _plain_cdf(d::TimeThinned, x::Real)
     return _numeric_timethin_cdf(d, x)
 end
 
-@doc "
-
-Compute the log cumulative distribution function.
-
-See also: [`cdf`](@ref)
-"
 logcdf(d::TimeThinned, x::Real) = log(cdf(d, x))
 
 @doc "
@@ -184,12 +172,6 @@ function _plain_ccdf(d::TimeThinned, x::Real)
     return _numeric_timethin_ccdf(d, x)
 end
 
-@doc "
-
-Compute the log complementary cumulative distribution function.
-
-See also: [`ccdf`](@ref)
-"
 logccdf(d::TimeThinned, x::Real) = log(ccdf(d, x))
 
 @doc "
@@ -214,12 +196,6 @@ function _plain_quantile(d::TimeThinned, p::Real)
     return _bracketed_quantile(d, p)
 end
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function.
-
-See also: [`quantile`](@ref), [`logccdf`](@ref)
-"
 invlogccdf(d::TimeThinned, lp::Real) = quantile(d, -expm1(lp))
 
 # An event at `t` is observed with probability `p(t)`: draw from the base and

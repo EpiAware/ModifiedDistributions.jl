@@ -212,12 +212,6 @@ function _plain_logpdf(d::Tilted, x::Real)
     return insupport(d, x) ? lp : oftype(lp, -Inf)
 end
 
-@doc "
-
-Compute the probability density function.
-
-See also: [`logpdf`](@ref)
-"
 pdf(d::Tilted, x::Real) = exp(logpdf(d, x))
 
 @doc "
@@ -236,12 +230,6 @@ function _plain_cdf(d::Tilted, x::Real)
     return _numeric_tilt_cdf(d, x)
 end
 
-@doc "
-
-Compute the log cumulative distribution function.
-
-See also: [`cdf`](@ref)
-"
 logcdf(d::Tilted, x::Real) = log(cdf(d, x))
 
 @doc "
@@ -261,28 +249,10 @@ function _plain_ccdf(d::Tilted, x::Real)
     return _numeric_tilt_ccdf(d, x)
 end
 
-@doc "
-
-Compute the log complementary cumulative distribution function.
-
-See also: [`ccdf`](@ref)
-"
 logccdf(d::Tilted, x::Real) = log(ccdf(d, x))
 
-@doc "
-
-Compute the quantile by inverting the numeric `cdf`.
-
-See also: [`cdf`](@ref)
-"
 quantile(d::Tilted, p::Real) = _replayed(_bracketed_quantile, d, p)
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function.
-
-See also: [`quantile`](@ref), [`logccdf`](@ref)
-"
 invlogccdf(d::Tilted, lp::Real) = quantile(d, -expm1(lp))
 
 # Draw by inverting the cdf.
