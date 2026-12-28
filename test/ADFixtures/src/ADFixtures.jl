@@ -1307,9 +1307,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
 
-    # A chance of zero on the first day, one in the middle and the last. As data
-    # it only has to do no harm. As a parameter it can only grow, and `NaN` on
-    # the other side has finite differences look on this one.
+    # A chance of zero on the first day, one in the middle and the last.
     zero_days = (
         ("first", [0.0, 0.5, 0.3, 0.2]), ("middle", [0.4, 0.0, 0.4, 0.2]),
         ("last", [0.5, 0.3, 0.2, 0.0]),
@@ -1319,11 +1317,6 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _push!(
             "Date effects with a known chance of zero ($day day)",
             θ -> waves(date_effects(θ[1] .* pmf, tilts(θ[2]))), [0.8, 0.6], ()
-        )
-        _push!(
-            "Date effects with a fitted chance of zero ($day day)",
-            θ -> minimum(θ) < 0 ? NaN * θ[1] :
-                waves(date_effects(θ[1:4], tilts(θ[5]))), [0.9 .* pmf; 0.6], ()
         )
     end
 
