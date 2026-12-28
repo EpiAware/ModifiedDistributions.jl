@@ -200,9 +200,9 @@ function _ask(
     return f(dist, x)
 end
 
-# The density of the law a wrapper holds. The stock one has a `NaN` derivative at
-# the start of a shifted law, which the parameters can put on any point. `Affine`
-# sees to its own start, and these are the laws that Distributions shifts.
+# The density of the law a wrapper holds. The stock one has a `NaN` derivative
+# at the start of a shifted law, which the parameters can put on any point.
+# `Affine` sees to its own start, and these are the laws Distributions shifts.
 const _Shifted = Union{
     Distributions.AffineDistribution,
     Distributions.Truncated{<:Distributions.AffineDistribution},
