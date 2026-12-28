@@ -444,46 +444,18 @@ for f in (:mean, :var, :std, :mode, :median, :skewness, :kurtosis, :entropy)
     @eval Distributions.$f(d::Weighted) = Distributions.$f(get_dist(d))
 end
 
-@doc "
-
-Compute the cumulative distribution function (delegates to underlying
-distribution).
-
-See also: [`logcdf`](@ref)
-"
 function cdf(d::Weighted, x::Real)
     return cdf_ad_safe(get_dist(d), x)
 end
 
-@doc "
-
-Compute the log cumulative distribution function (delegates to underlying
-distribution).
-
-See also: [`cdf`](@ref)
-"
 function logcdf(d::Weighted, x::Real)
     return logcdf_ad_safe(get_dist(d), x)
 end
 
-@doc "
-
-Compute the complementary cumulative distribution function (delegates to
-underlying distribution).
-
-See also: [`cdf`](@ref)
-"
 function ccdf(d::Weighted, x::Real)
     return ccdf_ad_safe(get_dist(d), x)
 end
 
-@doc "
-
-Compute the log complementary cumulative distribution function (delegates to
-underlying distribution).
-
-See also: [`logcdf`](@ref)
-"
 function logccdf(d::Weighted, x::Real)
     return logccdf_ad_safe(get_dist(d), x)
 end
@@ -497,39 +469,19 @@ for f in (:pdf, :cdf, :logcdf, :ccdf, :logccdf)
     end
 end
 
-@doc "
-
-Compute the quantile function (delegates to underlying distribution).
-
-See also: [`cdf`](@ref)
-"
 function quantile(d::Weighted, p::Real)
     return quantile_ad_safe(get_dist(d), p)
 end
 
-@doc "
-
-Compute the log-survival quantile (delegates to the underlying distribution).
-
-See also: [`cdf`](@ref), `invlogccdf`
-"
 function invlogccdf(d::Weighted, lp::Real)
     return _invlogccdf(get_dist(d), lp)
 end
 
-@doc "
-
-Generate a random sample (delegates to underlying distribution).
-
-See also: [`quantile`](@ref)
-"
 Base.rand(rng::AbstractRNG, d::Weighted) = rand(rng, get_dist(d))
 
 @doc "
 
 Create a sampler for efficient sampling (delegates to underlying distribution).
-
-See also: [`rand`](@ref)
 "
 # The weight never touches sampling, so batch sampling uses the base
 # distribution's specialised sampler directly. Re-wrapping it in `Weighted`

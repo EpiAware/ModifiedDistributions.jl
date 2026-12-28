@@ -119,12 +119,6 @@ maximum(d::Affine) = _affine_bound(d, maximum(d.dist))
 
 insupport(d::Affine, y::Real) = _insupport(d.dist, _affine_inv(d, y))
 
-@doc "
-
-Compute the probability density function.
-
-See also: [`logpdf`](@ref)
-"
 pdf(d::Affine, y::Real) = exp(logpdf(d, y))
 
 @doc "
@@ -150,37 +144,12 @@ function _affine_logpdf(d::Affine, x, lp)
     return _on_support_points(d.dist, x) ? lp : oftype(lp, -Inf)
 end
 
-@doc "
-
-Compute the cumulative distribution function.
-
-See also: [`logcdf`](@ref), [`quantile`](@ref)
-"
 cdf(d::Affine, y::Real) = cdf_ad_safe(d.dist, _affine_inv(d, y))
 
-@doc "
-
-Compute the log cumulative distribution function.
-
-See also: [`cdf`](@ref)
-"
 logcdf(d::Affine, y::Real) = logcdf_ad_safe(d.dist, _affine_inv(d, y))
 
-@doc "
-
-Compute the complementary cumulative distribution function via change of
-variables (avoids the `1 - cdf` fallback, keeping precision in the upper tail).
-
-See also: [`cdf`](@ref), [`logccdf`](@ref)
-"
 ccdf(d::Affine, y::Real) = ccdf_ad_safe(d.dist, _affine_inv(d, y))
 
-@doc "
-
-Compute the log complementary cumulative distribution function.
-
-See also: [`ccdf`](@ref)
-"
 logccdf(d::Affine, y::Real) = logccdf_ad_safe(d.dist, _affine_inv(d, y))
 
 # Batched observations. A vector observation on a modifier is per-point (the
@@ -206,101 +175,36 @@ function logpdf(d::Affine, y::AbstractVector{<:Real})
     return _affine_logpdf.(Ref(d), x, lps)
 end
 
-@doc "
-
-Compute the probability density for a vector of observations, per point
-(one batched inner call through the vector [`logpdf`](@ref)).
-
-See also: [`logpdf`](@ref)
-"
 pdf(d::Affine, y::AbstractVector{<:Real}) = exp.(logpdf(d, y))
 
-@doc "
-
-Compute the cumulative distribution function for a vector of observations,
-per point (a single batched inner call when available).
-
-See also: [`cdf`](@ref)
-"
 function cdf(d::Affine, y::AbstractVector{<:Real})
     return _batched_eval(cdf, d.dist, _affine_inv.(Ref(d), y))
 end
 
-@doc "
-
-Compute the log cumulative distribution function for a vector of
-observations, per point (a single batched inner call when available).
-
-See also: [`logcdf`](@ref)
-"
 function logcdf(d::Affine, y::AbstractVector{<:Real})
     return _batched_eval(logcdf, d.dist, _affine_inv.(Ref(d), y))
 end
 
-@doc "
-
-Compute the complementary cumulative distribution function for a vector of
-observations, per point (a single batched inner call when available).
-
-See also: [`ccdf`](@ref)
-"
 function ccdf(d::Affine, y::AbstractVector{<:Real})
     return _batched_eval(ccdf, d.dist, _affine_inv.(Ref(d), y))
 end
 
-@doc "
-
-Compute the log complementary cumulative distribution function for a vector
-of observations, per point (a single batched inner call when available).
-
-See also: [`logccdf`](@ref)
-"
 function logccdf(d::Affine, y::AbstractVector{<:Real})
     return _batched_eval(logccdf, d.dist, _affine_inv.(Ref(d), y))
 end
 
-@doc "
-
-Compute the quantile function (inverse CDF).
-
-See also: [`cdf`](@ref), `invlogccdf`
-"
 function quantile(d::Affine, p::Real)
     return d.scale * quantile_ad_safe(d.dist, p) + d.shift
 end
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function.
-
-See also: [`logccdf`](@ref), [`quantile`](@ref)
-"
 invlogccdf(d::Affine, lp::Real) = d.scale * _invlogccdf(d.dist, lp) + d.shift
 
-@doc "
-
-Generate a random sample by transforming an inner draw.
-
-See also: [`quantile`](@ref)
-"
 function Base.rand(rng::AbstractRNG, d::Affine)
     return d.scale * rand(rng, d.dist) + d.shift
 end
 
-@doc "
-
-Compute the mean via the affine transform of the inner mean.
-
-See also: [`var`](@ref)
-"
 mean(d::Affine) = d.scale * mean(d.dist) + d.shift
 
-@doc "
-
-Compute the variance via the affine transform of the inner variance.
-
-See also: [`mean`](@ref)
-"
 var(d::Affine) = d.scale^2 * var(d.dist)
 
 # Remaining summary statistics via the affine identities. These functions are

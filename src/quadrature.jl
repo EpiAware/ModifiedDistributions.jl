@@ -833,8 +833,6 @@ end
 @doc "
 
 Compute the mean by numeric integration, given that the event happens.
-
-See also: [`var`](@ref)
 "
 mean(d::_NumericMoments) = _replayed(_plain_mean, d)
 _plain_mean(d) = _moment(d, zero(float(minimum(d))), 1)
@@ -842,29 +840,15 @@ _plain_mean(d) = _moment(d, zero(float(minimum(d))), 1)
 @doc "
 
 Compute the variance by numeric integration, given that the event happens.
-
-See also: [`mean`](@ref)
 "
 var(d::_NumericMoments) = _replayed(_plain_var, d)
 _plain_var(d) = _moment(d, _plain_mean(d), 2)
 
-@doc "
-
-Compute the mean from the reconstructed PMF.
-
-See also: [`var`](@ref)
-"
 function mean(d::_DiscreteModified)
     grid = _discrete_grid(d)
     return sum(grid .* _modified_pmf(d, grid))
 end
 
-@doc "
-
-Compute the variance from the reconstructed PMF.
-
-See also: [`mean`](@ref)
-"
 function var(d::_DiscreteModified)
     grid = _discrete_grid(d)
     pmf = _modified_pmf(d, grid)

@@ -698,24 +698,12 @@ insupport(d::Modified, x::Real) = _insupport(d.dist, x)
 
 const _LogModified{D} = Modified{D, <:Real, typeof(LogLink), Continuous}
 
-@doc "
-
-Compute the log survival function on the proportional-hazards path.
-
-See also: [`ccdf`](@ref), [`logpdf`](@ref)
-"
 function logccdf(d::_LogModified, x::Real)
     _none_left(d.dist, x) && return oftype(float(x), -Inf)
     θ = exp(d.effect)
     return θ * logccdf_ad_safe(d.dist, x)
 end
 
-@doc "
-
-Compute the log probability density on the proportional-hazards path.
-
-See also: [`pdf`](@ref), [`ccdf`](@ref)
-"
 function logpdf(d::_LogModified, x::Real)
     return _replayed(_plain_logpdf, d, x)
 end
@@ -732,24 +720,11 @@ function _plain_logpdf(d::_LogModified, x::Real)
     return lp + (θ - one(θ)) * logccdf_ad_safe(d.dist, x)
 end
 
-@doc "
-
-Compute the quantile by closed-form inversion of the modified survival.
-
-See also: [`cdf`](@ref), `invlogccdf`
-"
 function quantile(d::_LogModified, p::Real)
     _check_quantile_arg(p)
     return invlogccdf(d, log1p(-p))
 end
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function on the
-proportional-hazards path (`log S*(t) = θ log S(t)`).
-
-See also: [`logccdf`](@ref), [`quantile`](@ref)
-"
 function invlogccdf(d::_LogModified, lp::Real)
     return _replayed(_plain_invlogccdf, d, lp)
 end
@@ -762,12 +737,6 @@ function _plain_invlogccdf(d::_LogModified, lp::Real)
     return _invlogccdf(d.dist, lp / θ)
 end
 
-@doc "
-
-Generate a random sample by hazard inversion of the modified survival.
-
-See also: `invlogccdf`, [`quantile`](@ref)
-"
 function Base.rand(rng::AbstractRNG, d::_LogModified)
     return _rand_occurrence(rng, d, occurrence_probability(d))
 end
@@ -1080,12 +1049,6 @@ function _identity_cumhazard_clamped(
     return H + finish
 end
 
-@doc "
-
-Compute the log survival function on the additive-hazards path.
-
-See also: [`ccdf`](@ref), [`logpdf`](@ref)
-"
 function logccdf(d::_IdentityModified, x::Real)
     return _replayed(_plain_logccdf, d, x)
 end
@@ -1103,12 +1066,6 @@ function _plain_logccdf(d::_IdentityModified, x::Real, knots = nothing)
     return logccdf_ad_safe(d.dist, x) - β * (min(x, maximum(d.dist)) - m)
 end
 
-@doc "
-
-Compute the log probability density on the additive-hazards path.
-
-See also: [`pdf`](@ref), [`ccdf`](@ref)
-"
 function logpdf(d::_IdentityModified, x::Real)
     return _replayed(_plain_logpdf, d, x)
 end
@@ -1163,13 +1120,6 @@ function _plain_quantile(d::_IdentityModified, p::Real)
     return _cdf_quantile(d, p)
 end
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function on the
-additive-hazards path by bracketing `logccdf`.
-
-See also: [`logccdf`](@ref), [`quantile`](@ref)
-"
 function invlogccdf(d::_IdentityModified, lp::Real)
     return _replayed(_plain_invlogccdf, d, lp)
 end
@@ -1208,12 +1158,6 @@ const _NumericModified = Union{
     Modified{<:Any, <:Real, <:HazardLink, Continuous},
 }
 
-@doc "
-
-Compute the log survival function on the numeric cumulative-hazard path.
-
-See also: [`ccdf`](@ref), [`logpdf`](@ref)
-"
 function logccdf(d::_NumericModified, x::Real)
     return _replayed(_plain_logccdf, d, x)
 end
@@ -1225,12 +1169,6 @@ function _plain_logccdf(d::_NumericModified, x::Real, cumhaz = nothing)
     return _numeric_logccdf(d, x, cumhaz) + _points_logccdf(d, x, m)
 end
 
-@doc "
-
-Compute the log probability density on the numeric cumulative-hazard path.
-
-See also: [`pdf`](@ref), [`ccdf`](@ref)
-"
 function logpdf(d::_NumericModified, x::Real)
     return _replayed(_plain_logpdf, d, x)
 end
@@ -1379,13 +1317,6 @@ function _hazard_between(multiplier, from::T, to::T) where {T}
     return convert(T, multiplier * (from - to))
 end
 
-@doc "
-
-Compute the log survival function on the piecewise-constant
-proportional-hazards path.
-
-See also: [`ccdf`](@ref), [`logpdf`](@ref)
-"
 logccdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_logccdf, d, x)
 
 function _plain_logccdf(d::_PiecewiseModified, x::Real)
@@ -1406,13 +1337,6 @@ function _segment_hazard(d::_PiecewiseModified, x::Real)
     return i, here, convert(T, cumhaz[i]) + added
 end
 
-@doc "
-
-Compute the log probability density on the piecewise-constant
-proportional-hazards path.
-
-See also: [`pdf`](@ref), [`ccdf`](@ref)
-"
 logpdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_logpdf, d, x)
 
 function _plain_logpdf(d::_PiecewiseModified, x::Real)
@@ -1507,36 +1431,12 @@ const _ContinuousModified = Modified{
     <:Any, <:Union{Real, _Callable, PiecewiseEffect}, <:HazardLink, Continuous,
 }
 
-@doc "
-
-Compute the probability density function.
-
-See also: [`logpdf`](@ref)
-"
 pdf(d::_ContinuousModified, x::Real) = exp(logpdf(d, x))
 
-@doc "
-
-Compute the complementary cumulative distribution function.
-
-See also: [`logccdf`](@ref)
-"
 ccdf(d::_ContinuousModified, x::Real) = exp(logccdf(d, x))
 
-@doc "
-
-Compute the cumulative distribution function.
-
-See also: [`ccdf`](@ref), [`logcdf`](@ref)
-"
 cdf(d::_ContinuousModified, x::Real) = -expm1(logccdf(d, x))
 
-@doc "
-
-Compute the log cumulative distribution function.
-
-See also: [`cdf`](@ref)
-"
 logcdf(d::_ContinuousModified, x::Real) = log1mexp(logccdf(d, x))
 
 # The log survival has no derivative past the end of a law that is certain to
@@ -1569,13 +1469,6 @@ function _plain_quantile(d::_NumericModified, p::Real)
     return _cdf_quantile(d, p)
 end
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function on the
-numeric cumulative-hazard path by bracketing `logccdf`.
-
-See also: [`logccdf`](@ref), [`quantile`](@ref)
-"
 function invlogccdf(d::_NumericModified, lp::Real)
     return _replayed(_plain_invlogccdf, d, lp)
 end
@@ -1888,12 +1781,6 @@ function loglikelihood(d::_DiscreteModified, xs::AbstractVector{<:Real})
     return sum(logpdf(d, xs))
 end
 
-@doc "
-
-Compute the cumulative distribution function on the discrete per-bin path.
-
-See also: [`logcdf`](@ref)
-"
 function cdf(d::_DiscreteModified, x::Real)
     grid = _discrete_grid(d)
     p = _modified_pmf(d, grid)
@@ -1914,31 +1801,12 @@ function _cumulated(totals, d, grid, x)
     return x < first(grid) ? zero(eltype(totals)) : one(eltype(totals))
 end
 
-@doc "
-
-Compute the complementary cumulative distribution on the discrete per-bin path.
-
-See also: [`cdf`](@ref)
-"
 ccdf(d::_DiscreteModified, x::Real) = 1 - cdf(d, x)
 ccdf(d::_DiscreteModified, xs::AbstractVector{<:Real}) = 1 .- cdf(d, xs)
 
-@doc "
-
-Compute the log cumulative distribution on the discrete per-bin path.
-
-See also: [`cdf`](@ref)
-"
 logcdf(d::_DiscreteModified, x::Real) = log(cdf(d, x))
 logcdf(d::_DiscreteModified, xs::AbstractVector{<:Real}) = log.(cdf(d, xs))
 
-@doc "
-
-Compute the log complementary cumulative distribution on the discrete per-bin
-path.
-
-See also: [`ccdf`](@ref)
-"
 logccdf(d::_DiscreteModified, x::Real) = log(ccdf(d, x))
 logccdf(d::_DiscreteModified, xs::AbstractVector{<:Real}) = log.(ccdf(d, xs))
 
@@ -1961,13 +1829,6 @@ function quantile(d::_DiscreteModified, q::Real)
     return last(grid)
 end
 
-@doc "
-
-Compute the inverse log complementary cumulative distribution function on the
-discrete per-bin reporting-hazard path.
-
-See also: [`logccdf`](@ref)
-"
 function invlogccdf(d::_DiscreteModified, lp::Real)
     _check_invlogccdf_arg(lp)
     grid = _discrete_grid(d)
@@ -1983,12 +1844,6 @@ function invlogccdf(d::_DiscreteModified, lp::Real)
     return grid[n]
 end
 
-@doc "
-
-Generate a random sample by inversion of the reconstructed PMF.
-
-See also: [`pdf`](@ref), `invlogccdf`
-"
 Base.rand(rng::AbstractRNG, d::_DiscreteModified) = only(rand(rng, d, 1))
 
 # The draws are support points, which are floats on a non-integer lattice, so a
