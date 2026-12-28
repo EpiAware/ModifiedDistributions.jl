@@ -206,7 +206,9 @@ A positive effect brings reports forward to that delay, and a negative one puts
 them off to later ones.
 Whatever is still to be reported by the last delay is reported on it, so the
 last effect changes nothing.
-An effect of `-Inf` closes a day, and its reports go to the next one.
+An effect of `-Inf` closes a day, and its reports spread over the later days in
+the usual proportions.
+Holding them until the next open day is another model, which this is not.
 A day with a chance of exactly zero is taken as fixed: its result is zero, and
 so is the gradient of that result.
 
