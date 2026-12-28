@@ -154,6 +154,26 @@ _log_mgf(dist, rate) = _numeric_log_mgf(dist, rate)
 _log_mgf(dist::Distributions.AffineDistribution, rate) =
     rate * dist.μ + _log_mgf(dist.ρ, dist.σ * rate)
 
+# The sum over the parts, scaled by its largest term so that it cannot overflow.
+function _log_mgf(dist::Distributions.UnivariateMixture, rate)
+    weights = Distributions.probs(dist)
+    logs = [_log_mgf(part, rate) for part in Distributions.components(dist)]
+    top = maximum(primal, logs)
+    isfinite(top) || return oftype(first(logs), top)
+    return top + log(sum(weights .* exp.(logs .- top)))
+end
+
+# `Distributions.mgf` gives a number, and no error, at a rate where the integral
+# has no finite value.
+_log_mgf(dist::Gamma, rate) =
+    _gamma_log_mgf(Distributions.shape(dist), Distributions.scale(dist), rate)
+_log_mgf(dist::Exponential, rate) =
+    _gamma_log_mgf(1, Distributions.scale(dist), rate)
+function _gamma_log_mgf(shape, scale, rate)
+    left = 1 - rate * scale
+    return left > 0 ? -shape * log(left) : oftype(float(shape * left), Inf)
+end
+
 # `Distributions.mgf` of a `Uniform` is taken about zero, so it overflows for a
 # window far from zero and has no gradient at a rate of zero.
 function _log_mgf(dist::Distributions.Uniform, rate)
@@ -188,7 +208,7 @@ See also: [`pdf`](@ref)
 logpdf(d::Tilted, x::Real) = _by_support(_plain_logpdf, d, x)
 
 function _plain_logpdf(d::Tilted, x::Real)
-    lp = logpdf(d.dist, x) + d.rate * x - d.logmgf
+    lp = logpdf_ad_safe(d.dist, x) + d.rate * x - d.logmgf
     return insupport(d, x) ? lp : oftype(lp, -Inf)
 end
 

@@ -725,7 +725,7 @@ function _plain_logpdf(d::_LogModified, x::Real)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
     θ = exp(β)
-    lp = β + logpdf(d.dist, x)
+    lp = β + logpdf_ad_safe(d.dist, x)
     # Far out both terms are infinite, with opposite signs when θ < 1.
     lp == -Inf && return lp
     _spent(d.dist, x) && return _logpdf_at_end(d, x)
@@ -820,13 +820,13 @@ function _base_hazard(dist, u)
         logS = logccdf(dist, u)
     end
     isfinite(logS) || return oftype(logS, Inf)
-    return exp(logpdf(dist, u) - logS)
+    return exp(logpdf_ad_safe(dist, u) - logS)
 end
 
 function _base_loghazard(dist, u)
     logS = logccdf_ad_safe(dist, u)
     isfinite(logS) || return oftype(float(u), Inf)
-    return logpdf(dist, u) - logS
+    return logpdf_ad_safe(dist, u) - logS
 end
 
 # The hazard modification at `u`: a scalar effect broadcast over time, or a
@@ -1128,7 +1128,7 @@ function _plain_logpdf(d::_IdentityModified, x::Real, knots = nothing)
     m = minimum(d.dist)
     # The added hazard is then all there is.
     _starts_empty(d.dist, x) && return log(β) - β * (x - m)
-    logf = logpdf(d.dist, x)
+    logf = logpdf_ad_safe(d.dist, x)
     logS = logccdf_ad_safe(d.dist, x)
     # f*(x) = (f(x) + β S(x)) e^{-β (x - m)}, evaluated in log space so an upper
     # support edge (S -> 0, base hazard -> Inf) stays finite instead of Inf-Inf.
@@ -1254,7 +1254,7 @@ function _spent(dist, x)
 end
 
 function _logpdf_at_end(d::Modified, x)
-    lp = logpdf(d.dist, x)
+    lp = logpdf_ad_safe(d.dist, x)
     isfinite(lp) || return lp
     if d.link === LogLink
         # The density goes as the survival to the power `exp(effect) - 1`.
@@ -1426,7 +1426,7 @@ function _plain_logpdf(d::_PiecewiseModified, x::Real)
     _spent(d.dist, x) && return convert(typeof(H), _logpdf_at_end(d, x))
     # With no survival left the hazard is infinite. `_base_hazard` handles that.
     isfinite(here) || return log(θ * _base_hazard(d.dist, x)) - H
-    return log(θ) + logpdf(d.dist, x) - here - H
+    return log(θ) + logpdf_ad_safe(d.dist, x) - here - H
 end
 
 pdf(d::_PiecewiseModified, x::Real) = _by_segment(_plain_pdf, d, x)
@@ -1438,7 +1438,7 @@ function _plain_pdf(d::_PiecewiseModified, x::Real)
     inside = insupport(d, x) && isfinite(x) && isfinite(here) &&
         !_is_point_mass(d.dist, x) && !_spent(d.dist, x)
     inside || return exp(_plain_logpdf(d, x))
-    return d.effect.multipliers[i] * exp(logpdf(d.dist, x) - here - H)
+    return d.effect.multipliers[i] * exp(logpdf_ad_safe(d.dist, x) - here - H)
 end
 
 @doc "

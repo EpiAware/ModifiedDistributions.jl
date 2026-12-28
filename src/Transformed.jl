@@ -237,7 +237,7 @@ end
 
 for f in (:pdf, :logpdf)
     @eval function Distributions.$f(d::Transformed, x::Real)
-        return _ask(Distributions.$f, d.dist, x)
+        return _ask($(Symbol(f, :_ad_safe)), d.dist, x)
     end
 end
 Distributions.invlogccdf(d::Transformed, x::Real) = _invlogccdf(d.dist, x)
@@ -256,9 +256,10 @@ const _Thinned = Transformed{<:Any, <:ThinOp}
 
 _thin_prob(d::_Thinned) = d.op.factor
 
-Distributions.pdf(d::_Thinned, x::Real) = _thin_prob(d) * _ask(pdf, d.dist, x)
+Distributions.pdf(d::_Thinned, x::Real) =
+    _thin_prob(d) * _ask(pdf_ad_safe, d.dist, x)
 function Distributions.logpdf(d::_Thinned, x::Real)
-    return log(_thin_prob(d)) + _ask(logpdf, d.dist, x)
+    return log(_thin_prob(d)) + _inner_logpdf(d.dist, x)
 end
 Distributions.cdf(d::_Thinned, x::Real) = _thin_prob(d) * cdf_ad_safe(d.dist, x)
 function Distributions.logcdf(d::_Thinned, x::Real)
