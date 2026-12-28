@@ -721,6 +721,27 @@ end
         ones(3) / 3, effects
     )
     @test size(apply_hazard_effects(ones(4) / 4, zeros(4, 0))) == (4, 0)
+
+    # Effects by delay, place and date are a column for each place and date.
+    effects = [0.3 * sin(2.0 * i + j - k) for i in 1:4, j in 1:2, k in 1:3]
+    pmf = [0.2, 0.3, 0.3, 0.1]
+    every = @inferred apply_hazard_effects(pmf, effects)
+    @test size(every) == (4, 2, 3)
+    for j in 1:2, k in 1:3
+        @test every[:, j, k] == apply_hazard_effects(pmf, effects[:, j, k])
+    end
+    again = apply_hazard_effects(every, -effects)
+    @test again ≈ repeat(pmf, 1, 2, 3)
+    @test size(apply_hazard_effects(pmf, zeros(4, 0, 3))) == (4, 0, 3)
+    @test_throws "one entry per delay" apply_hazard_effects(
+        pmf, zeros(3, 2, 3)
+    )
+    @test_throws "the shape of the effects" apply_hazard_effects(
+        every, zeros(4, 3, 2)
+    )
+    @test_throws "the shape of the effects" apply_hazard_effects(
+        every, zeros(4)
+    )
 end
 
 @testitem "effects keep the share that is reported" begin
