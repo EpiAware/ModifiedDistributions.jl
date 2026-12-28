@@ -15,7 +15,9 @@ function panel_points(
     return _points_from_mesh(density, sort(segs), xk, wk) do total
         # From the end that is nearer, as a small difference of masses near one
         # is lost to rounding.
-        map(p -> p <= 0.5 ? (p * total, true) : ((1 - p) * total, false), levels)
+        map(levels) do p
+            p <= 0.5 ? (p * total, true) : ((1 - p) * total, false)
+        end
     end
 end
 
