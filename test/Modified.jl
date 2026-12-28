@@ -1065,4 +1065,10 @@ end
 
     second_day(q) = apply_date_effects([1 - q, q], [0.0, 0.0])[2]
     @test ForwardDiff.derivative(second_day, 0.0) == 1
+
+    # Dividing by the smallest numbers there are would give an infinity.
+    for pmf in ([1.0, 2.0e-313, 0.0], [1.0, 0.0, 2.0e-313])
+        columns = ForwardDiff.jacobian(p -> apply_hazard_effects(p, pmf), pmf)
+        @test all(isfinite, columns)
+    end
 end

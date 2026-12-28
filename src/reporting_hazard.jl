@@ -456,7 +456,7 @@ function _zero_ratios(::_NoLaw, pmf::AbstractVector)
     after = zero(eltype(ratios))
     for d in length(pmf):-1:1
         if iszero(primal(pmf[d]))
-            ratios[d] = pmf[d] / (d > last ? pmf[last] : after)
+            ratios[d] = _fraction(pmf[d], d > last ? pmf[last] : after)
         end
         after += pmf[d]
     end
