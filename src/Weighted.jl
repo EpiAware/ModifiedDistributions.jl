@@ -188,7 +188,7 @@ Return the probability density from the underlying distribution (unweighted).
 See also: [`logpdf`](@ref)
 "
 function pdf(d::Weighted, x::Real)
-    return _ask(pdf_ad_safe, get_dist(d), x)
+    return _inner_pdf(get_dist(d), x)
 end
 
 # The `-Inf` sentinel for a missing or zero weight, seeded from the promoted

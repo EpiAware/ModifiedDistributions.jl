@@ -124,8 +124,8 @@ See also: [`pdf`](@ref)
 logpdf(d::TimeThinned, x::Real) = _by_support(_plain_logpdf, d, x)
 
 function _plain_logpdf(d::TimeThinned, x::Real)
-    insupport(d, x) || return oftype(float(logpdf_ad_safe(d.dist, x)), -Inf)
-    return log(_checked_prob(d.prob, x)) + logpdf_ad_safe(d.dist, x)
+    insupport(d, x) || return oftype(float(_inner_logpdf(d.dist, x)), -Inf)
+    return log(_checked_prob(d.prob, x)) + _inner_logpdf(d.dist, x)
 end
 
 @doc "
@@ -139,8 +139,8 @@ pdf(d::TimeThinned, x::Real) = _by_support(_plain_pdf, d, x)
 # A product and not the exponential of `logpdf`, which has no derivative where a
 # fitted probability is zero.
 function _plain_pdf(d::TimeThinned, x::Real)
-    insupport(d, x) || return zero(float(pdf_ad_safe(d.dist, x)))
-    return _checked_prob(d.prob, x) * pdf_ad_safe(d.dist, x)
+    insupport(d, x) || return zero(float(_inner_pdf(d.dist, x)))
+    return _checked_prob(d.prob, x) * _inner_pdf(d.dist, x)
 end
 
 @doc "
