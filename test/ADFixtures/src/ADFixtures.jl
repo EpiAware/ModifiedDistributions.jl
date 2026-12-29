@@ -1290,8 +1290,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     _push!(
         "Hazard effects with a linear trend over whole days",
         function (θ, pmf)
-            up = ModifiedDistributions.apply_hazard_effects(pmf, θ[1] .* (1:6))
-            down = ModifiedDistributions.apply_hazard_effects(pmf, (1:6) ./ θ[2])
+            change = ModifiedDistributions.apply_hazard_effects
+            up, down = change(pmf, θ[1] .* (1:6)), change(pmf, (1:6) ./ θ[2])
             return sum((up[i] + 2 * down[i]) * sin(1.7 * i) for i in 1:6)
         end,
         [0.2, 8.0], (Constant([0.1, 0.25, 0.3, 0.2, 0.1, 0.05]),)
