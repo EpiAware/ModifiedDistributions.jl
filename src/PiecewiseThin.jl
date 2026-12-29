@@ -37,7 +37,7 @@ struct PiecewiseProbability{
                     "$(length(probabilities)) probabilities"
             )
         )
-        issorted(breaks; lt = <=) || throw(
+        _in_order(breaks) || throw(
             ArgumentError(
                 "piecewise thin breakpoints must be strictly increasing; " *
                     "got $(breaks)"
@@ -54,6 +54,10 @@ struct PiecewiseProbability{
     end
 end
 
+# A break at `Inf` is never reached, so there can be several.
+_in_order(breaks) = issorted(map(primal, breaks); lt = _not_before)
+_not_before(a, b) = a <= b && a < Inf
+
 function (f::PiecewiseProbability)(t::Real)
     return f.probabilities[_piecewise_segment(f.breaks, t)]
 end
@@ -68,6 +72,8 @@ breakpoints.
 [`PiecewiseProbability`](@ref)).
 The mass, `cdf` and `ccdf` are exact.
 The breaks and the probabilities are parameters, so a fit can estimate them.
+A break at `Inf` is never reached, and several can be, so a period that does not
+happen is one from `Inf` to `Inf`.
 
 # Arguments
 - `d`: a continuous distribution.

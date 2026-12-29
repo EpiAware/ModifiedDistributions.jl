@@ -467,7 +467,7 @@ end
     for base in bases, (link, effect) in effects
         link === identity && minimum(base) == -Inf && continue
         d = modify(base, effect; link)
-        @test ModifiedDistributions._has_batched_method(logpdf, d) ==
+        @test ModifiedDistributions.has_batched_method(logpdf, d) ==
             (effect !== 0.2)
         # Out of order, repeated, outside the support, at its ends and far out.
         xs = [

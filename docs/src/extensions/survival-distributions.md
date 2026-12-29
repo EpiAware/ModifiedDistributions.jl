@@ -15,9 +15,3 @@ using SurvivalDistributions: hazard, cumhazard
 d = modify(Weibull(1.5, 2.0), 0.3)
 hazard(d, 1.0), cumhazard(d, 1.0)
 ```
-
-## Public API
-
-```@autodocs
-Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsSurvivalDistributionsExt)]
-```

@@ -61,7 +61,7 @@ end
 
 _is_gate(effect) = false
 _is_gate(effect::PiecewiseEffect) =
-    _has_held(effect) && effect.multipliers == [0, 1, 0]
+    has_fixed_multipliers(effect) && effect.multipliers == [0, 1, 0]
 
 Base.show(io::IO, h::_Held) = show(io, h.values)
 Base.show(io::IO, e::PiecewiseEffect) = _print_call(

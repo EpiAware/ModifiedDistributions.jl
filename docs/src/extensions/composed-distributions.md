@@ -19,9 +19,3 @@ chain = sequential(
 )
 affine(chain; scale = 2.0)  # an affine map of the onset-to-death total
 ```
-
-## Public API
-
-```@autodocs
-Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsComposedDistributionsExt)]
-```

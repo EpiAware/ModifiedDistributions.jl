@@ -309,7 +309,34 @@ Base.@propagate_inbounds Base.getindex(h::_Held, i::Int) = h.values[i]
 Base.getindex(h::_Held, r::AbstractUnitRange{Int}) = _Held(h.values[r])
 _own(h::_Held) = _Held(copy(h.values))
 
-_has_held(effect::PiecewiseEffect) = effect.multipliers isa _Held
+@doc "
+
+Whether the multipliers of a [`PiecewiseEffect`](@ref) are not parameters.
+
+`has_fixed_multipliers(effect)` is `true` for the effect of a [`gate`](@ref),
+where only the breaks can be fitted.
+
+# Arguments
+- `effect`: a `PiecewiseEffect`, as [`get_effect`](@ref) returns it.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+using ModifiedDistributions: get_effect, has_fixed_multipliers
+
+window = gate(Gamma(2.0, 1.0), 1.0, 3.0)
+step = modify(
+    Gamma(2.0, 1.0),
+    piecewise_effect(; breaks = [1.0], multipliers = [1.0, 0.5])
+)
+map(has_fixed_multipliers ∘ get_effect, (window, step))
+
+# output
+
+(true, false)
+```
+"
+has_fixed_multipliers(effect::PiecewiseEffect) = effect.multipliers isa _Held
 
 @doc "
 
@@ -1875,8 +1902,8 @@ end
 # unlike the Product{Weighted} joint-scalar convention. A closed form maps the
 # scalar methods. The discrete path has its own methods, which build the PMF
 # once, and a law whose hazard is integrated or scanned does that once.
-_has_batched_method(f, ::_DiscreteModified) = true
-_has_batched_method(f, d::Modified) = _shares_work(d)
+has_batched_method(f, ::_DiscreteModified) = true
+has_batched_method(f, d::Modified) = _shares_work(d)
 _shares_work(d) = false
 _shares_work(::_NumericModified) = true
 _shares_work(::_LogModified) = false

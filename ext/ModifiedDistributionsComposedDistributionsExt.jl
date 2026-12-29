@@ -47,7 +47,7 @@ import ModifiedDistributions: affine, weight, thin, cumulative,
 import ModifiedDistributions: _declared_intensity
 using ModifiedDistributions: ModifiedDistributions
 using ModifiedDistributions: get_dist, AbstractModifiedDistribution, Affine,
-    _has_held,
+    has_fixed_multipliers,
     Weighted, Transformed, Modified, TimeThinned, Tilted, ThinOp,
     PiecewiseEffect, PiecewiseProbability, get_prob, get_scale, get_shift,
     get_weight, get_effect, get_link, get_op, get_factor, get_rate
@@ -294,7 +294,7 @@ _effect_names(::Function) = Symbol[]
 _effect_names(effect::AbstractVector) = _numbered(:effect, length(effect))
 function _effect_names(effect::PiecewiseEffect)
     breaks = _numbered(:breaks, length(effect.breaks))
-    _has_held(effect) && return breaks
+    has_fixed_multipliers(effect) && return breaks
     return vcat(breaks, _numbered(:multiplier, length(effect.multipliers)))
 end
 
@@ -323,7 +323,7 @@ function _effect_params(effect::AbstractVector)
 end
 function _effect_params(effect::PiecewiseEffect)
     breaks = [_extra(b, (-Inf, Inf)) for b in effect.breaks]
-    _has_held(effect) && return breaks
+    has_fixed_multipliers(effect) && return breaks
     return vcat(breaks, [_extra(m, (0.0, Inf)) for m in effect.multipliers])
 end
 
@@ -393,7 +393,8 @@ _effect_with(::AbstractVector, vals, ks) = [vals[k] for k in ks]
 function _effect_with(effect::PiecewiseEffect, vals, ks)
     nbreaks = length(effect.breaks)
     breaks = [vals[ks[i]] for i in 1:nbreaks]
-    _has_held(effect) && return PiecewiseEffect(breaks, effect.multipliers)
+    has_fixed_multipliers(effect) &&
+        return PiecewiseEffect(breaks, effect.multipliers)
     multipliers = [vals[ks[i]] for i in (nbreaks + 1):length(ks)]
     return PiecewiseEffect(breaks, multipliers)
 end

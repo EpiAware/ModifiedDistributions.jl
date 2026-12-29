@@ -6,9 +6,3 @@
 
 Load Enzyme to differentiate modified distributions with it.
 Gradients through `logpdf`, `cdf` and `quantile` of a modified law work with `AutoEnzyme`.
-
-## Public API
-
-```@autodocs
-Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsEnzymeExt)]
-```

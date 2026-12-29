@@ -82,13 +82,13 @@ end
     conv = convolved(Gamma(2.0, 1.0), LogNormal(0.3, 0.4))
     # The traits route whole-batch evaluation of a wrapped Convolved
     # through its single-solve quadrature methods.
-    @test ModifiedDistributions._has_batched_method(logpdf, conv)
-    @test ModifiedDistributions._has_batched_method(
+    @test ModifiedDistributions.has_batched_method(logpdf, conv)
+    @test ModifiedDistributions.has_batched_method(
         Distributions.logpdf, conv
     )
-    @test ModifiedDistributions._has_batched_method(Distributions.pdf, conv)
-    @test ModifiedDistributions._has_batched_method(Distributions.cdf, conv)
-    @test !ModifiedDistributions._has_batched_method(
+    @test ModifiedDistributions.has_batched_method(Distributions.pdf, conv)
+    @test ModifiedDistributions.has_batched_method(Distributions.cdf, conv)
+    @test !ModifiedDistributions.has_batched_method(
         Distributions.logccdf, conv
     )
 

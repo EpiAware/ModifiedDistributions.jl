@@ -15,9 +15,3 @@ using ModifiedDistributions, Distributions, CensoredDistributions
 d = ModifiedDistributions.weight(Gamma(2.0, 1.0), 2.0)
 primary_censored(d, Uniform(0.0, 1.0))  # a weighted primary-censored Gamma
 ```
-
-## Public API
-
-```@autodocs
-Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsCensoredDistributionsExt)]
-```

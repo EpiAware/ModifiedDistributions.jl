@@ -153,24 +153,43 @@ end
 # type of the law inside.
 _own_partype(::AbstractModifiedDistribution) = Union{}
 
-# Batched observation plumbing shared by the modifier leaves.
-#
-# Whether `dist` provides a specialised batched method
-# `f(dist, ::AbstractVector{<:Real})` worth a single vectorised call. No
-# plain distribution does (Distributions' array evaluations are deprecated
-# per-point maps); a downstream package adds hooks for a type that caches
-# shared work across a batch of observations, e.g. a convolved
-# distribution's single-solve batched quadrature.
-_has_batched_method(f, dist) = false
+@doc "
+
+Whether `f(dist, xs)` for a vector `xs` shares work between the points.
+
+`has_batched_method(f, dist)` is `false` unless a law says otherwise.
+A modifier then calls `f` once for each point.
+A law that is integrated numerically can use one integral for a whole vector,
+and a modifier around it passes the vector on.
+Add a method for a law of your own that does this.
+
+# Arguments
+- `f`: `logpdf`, `pdf`, `cdf` or another function of a law and a point.
+- `dist`: the law.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+using ModifiedDistributions: has_batched_method
+
+numeric = modify(Gamma(2.0, 1.0), t -> 0.1 * t)
+has_batched_method(logpdf, Gamma(2.0, 1.0)), has_batched_method(logpdf, numeric)
+
+# output
+
+(false, true)
+```
+"
+has_batched_method(f, dist) = false
 
 # A `Convolved` provides specialised whole-batch `logpdf`, `pdf` and `cdf` (one
 # quadrature solve for the batch), so a modifier wrapping one delegates vector
 # observations in a single call rather than a scalar map. The remaining
 # cdf-family functions have no batched `Convolved` methods, so they keep the
 # default scalar-map path.
-_has_batched_method(::typeof(Distributions.logpdf), ::Convolved) = true
-_has_batched_method(::typeof(Distributions.pdf), ::Convolved) = true
-_has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
+has_batched_method(::typeof(Distributions.logpdf), ::Convolved) = true
+has_batched_method(::typeof(Distributions.pdf), ::Convolved) = true
+has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
 
 # Evaluate `f` over a whole batch through a wrapped distribution: one
 # batched call when the distribution declares a specialised method,
@@ -182,7 +201,7 @@ _has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
 function _batched_eval(
         f, dist, xs::AbstractVector{<:Real}, point = _by_point(f, dist)
     )
-    _has_batched_method(f, dist) && return f(dist, xs)
+    has_batched_method(f, dist) && return f(dist, xs)
     return _ask(_each_of(point), dist, xs)
 end
 _each_of(f::F) where {F} = (dist, xs) -> map(Base.Fix1(f, dist), xs)

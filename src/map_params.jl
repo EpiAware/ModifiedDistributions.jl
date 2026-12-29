@@ -93,7 +93,8 @@ _map_own(::typeof(_open), f::Function) = _open(f)
 # shorter than a step that goes through every break.
 # `args` stay separate: as one tuple they grow when `f` comes back here through
 # `cdf`, and Julia then gives up on the type.
-_by_segment(f::F, d, args...) where {F} = _by_steps(f, d, _steps(d), args...)
+_by_segment(f::F, d, args::Vararg{Any, N}) where {F, N} =
+    _by_steps(f, d, _steps(d), args...)
 function _by_steps(
         f::F, d, breaks, args::Vararg{Any, N}
     ) where {F, N}
