@@ -788,6 +788,57 @@ end
     @test all(isnan, apply_hazard_effects([0.5, NaN], zeros(2)))
 end
 
+@testitem "the reverse rule for hazard effects is the derivative" begin
+    using ModifiedDistributions: apply_date_effects, _hazard_walk,
+        _hazard_walk_back!, _logits_and_total, _NoLaw
+    using ForwardDiff
+
+    delays = (
+        [0.4, 0.3, 0.2, 0.1], [0.0, 0.5, 0.0, 0.3], [0.5, 0.2, 0.0, 0.0],
+        [0.6, 0.0, 0.0, 0.0], [1.0e-200, 0.3, 1.0e-12, 1.0e-200],
+    )
+    by_date = [0.2, -0.5, 0.4, -40.0, 0.7, 36.0, 0.1]
+    closed = [-Inf, 0.3, -Inf, -Inf, -Inf, -Inf, 0.1]
+    by_day = [0.3 * sin(2.0 * i + j) for i in 1:4, j in 1:4]
+    weights = [sin(i * j) for i in 1:4, j in 1:4]
+    for pmf in delays, effects in (by_date, closed, by_day)
+        base = _logits_and_total(_NoLaw(), pmf)
+        out = _hazard_walk(base, effects, 4)
+        dbase, deffects = zero(base), zeros(size(effects))
+        _hazard_walk_back!(dbase, deffects, out, weights)
+        score(b, e) = sum(weights .* _hazard_walk(b, e, 4))
+        # One minus a hazard close to one is known to about 1e-16.
+        for (rule, plain) in (
+                dbase => ForwardDiff.gradient(b -> score(b, effects), base),
+                deffects => ForwardDiff.gradient(e -> score(base, e), effects),
+            )
+            @test rule ≈ plain rtol = 1.0e-10 atol = 1.0e-15
+        end
+
+        # Either can be left out, and the rule adds to what is there.
+        only_base = copy(dbase)
+        _hazard_walk_back!(only_base, nothing, out, weights)
+        @test only_base ≈ 2 .* dbase
+        only_effects = copy(deffects)
+        _hazard_walk_back!(nothing, only_effects, out, weights)
+        @test only_effects ≈ 2 .* deffects
+    end
+
+    # Finite differences agree away from a hazard that is fixed.
+    pmf = first(delays)
+    score(e) = sum(weights .* apply_date_effects(pmf, e))
+    effects = [0.2, -0.5, 0.4, -4.0, 0.7, 3.0, 0.1]
+    step = 1.0e-6
+    differences = map(eachindex(effects)) do i
+        up, down = copy(effects), copy(effects)
+        up[i] += step
+        down[i] -= step
+        (score(up) - score(down)) / 2step
+    end
+    @test ForwardDiff.gradient(score, effects) ≈ differences rtol = 1.0e-6
+    @test_throws DimensionMismatch apply_date_effects(ones(3, 2) / 3, effects)
+end
+
 @testitem "a day that is certain stays so" begin
     using ModifiedDistributions: apply_date_effects, apply_hazard_effects
     using ForwardDiff

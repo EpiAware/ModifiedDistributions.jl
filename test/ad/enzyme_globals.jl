@@ -76,3 +76,38 @@ end
         end
     end
 end
+
+@testitem "The rule for date effects leaves constant arrays as they are" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] begin
+    using ModifiedDistributions: _hazard_walk
+    using Enzyme: Enzyme, Active, BatchDuplicated, Const, Duplicated,
+        autodiff, set_runtime_activity
+    using ForwardDiff: ForwardDiff
+
+    base, effects = [0.2, -0.4, 0.1, 0.9], [0.3 * sin(i) for i in 1:6]
+    kept = copy(base)
+    function score(base, effects)
+        p = _hazard_walk(base, effects, 3)
+        return sum(p[i] * sin(1.7 * i) for i in eachindex(p))
+    end
+    reference = ForwardDiff.gradient(e -> score(base, e), effects)
+
+    # With runtime activity a constant is its own shadow.
+    slope = zero(effects)
+    autodiff(
+        set_runtime_activity(Enzyme.Reverse), Const(score), Active,
+        Duplicated(base, base), Duplicated(effects, slope)
+    )
+    @test slope ≈ reference
+    @test base == kept
+
+    # Two derivatives at once.
+    slopes = (zero(effects), ones(6))
+    autodiff(
+        Enzyme.Reverse, Const(score), Active, Const(base),
+        BatchDuplicated(effects, slopes)
+    )
+    @test slopes[1] ≈ reference
+    @test slopes[2] ≈ 1 .+ reference
+end

@@ -6,11 +6,11 @@
 # arithmetic after each of them carries the derivative.
 module ModifiedDistributionsMooncakeExt
 
-using Mooncake: Mooncake
+using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_fcodual
 using ModifiedDistributions: _integral_plan, _bracket_root, _log_peak,
     _clamp_points, _hazard_crossings, _low_end, _open_ends, _batch_plan,
     _batch_knots, _hazard_falls, _density_falls,
-    _end_densities, _to_ordinary
+    _end_densities, _to_ordinary, _hazard_walk, _hazard_walk_back!, _HeldFloat
 
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_integral_plan), Vararg}
@@ -51,5 +51,27 @@ Mooncake.@zero_derivative(
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_to_ordinary), Vararg}
 )
+
+# The walk along the hazards of many dates, in reverse only.
+Mooncake.@is_primitive(
+    Mooncake.DefaultCtx, Mooncake.ReverseMode, Tuple{
+        typeof(_hazard_walk), Vector{P}, Union{Vector{P}, Matrix{P}}, Int,
+    } where {P <: _HeldFloat}
+)
+function Mooncake.rrule!!(
+        ::CoDual{typeof(_hazard_walk)}, base::CoDual{Vector{P}},
+        effects::CoDual{<:Union{Vector{P}, Matrix{P}}}, dates::CoDual{Int}
+    ) where {P <: _HeldFloat}
+    out = zero_fcodual(
+        _hazard_walk(primal(base), primal(effects), primal(dates))
+    )
+    function hazard_walk_pullback(::NoRData)
+        _hazard_walk_back!(
+            tangent(base), tangent(effects), primal(out), tangent(out)
+        )
+        return NoRData(), NoRData(), NoRData(), NoRData()
+    end
+    return out, hazard_walk_pullback
+end
 
 end # module

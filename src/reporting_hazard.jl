@@ -368,19 +368,61 @@ function _effects_by_date(pmf, effects, dates)
                 "$(size(pmf, 2)) columns and effects for $dates dates"
         )
     )
+    pmf isa AbstractVector && return _hazard_walk(
+        _replayed(_logits_and_total, _NoLaw(), pmf), effects, dates
+    )
     T = float(promote_type(eltype(pmf), eltype(effects)))
     return _add_effects!(
         Matrix{T}(undef, size(pmf, 1), dates), pmf, effects
     )
 end
 
-# One delay for all the dates is worked out once.
-function _add_effects!(out, pmf::AbstractVector, effects)
-    base = _replayed(_logits_and_total, _NoLaw(), pmf)
-    for t in 1:size(out, 2)
+# One delay for all the dates, worked out once. Enzyme and Mooncake have a rule
+# for this in reverse, as recording every step takes them longer than the walk.
+@noinline function _hazard_walk(base, effects, dates)
+    T = promote_type(eltype(base), float(eltype(effects)))
+    out = Matrix{T}(undef, length(base), dates)
+    for t in 1:dates
         _add_date_effects!(out, base, effects, t)
     end
     return out
+end
+
+# The rule: adds what `dout`, the derivatives by the result `out`, says of
+# `base` and of `effects`. Either is `nothing` where it is not wanted. What was
+# left at each delay is summed again from the last one.
+function _hazard_walk_back!(dbase, deffects, out, dout)
+    n = size(out, 1)
+    @inbounds for t in axes(out, 2)
+        after = out[n, t]
+        by_left = dout[n, t]
+        for d in (n - 1):-1:1
+            here = out[d, t]
+            left = here + after
+            # With nothing left, no hazard makes a difference.
+            h, rest = iszero(left) ? (zero(left), one(left)) :
+                (here / left, after / left)
+            by_logit = here * rest * (dout[d, t] - by_left)
+            dbase === nothing || (dbase[d] += by_logit)
+            _add_effect_on!(deffects, by_logit, d, t)
+            by_left = h * dout[d, t] + rest * by_left
+            after = left
+        end
+        dbase === nothing || (dbase[n] += by_left)
+    end
+    return nothing
+end
+@inline _add_effect_on!(::Nothing, x, d, t) = nothing
+Base.@propagate_inbounds _add_effect_on!(to::AbstractMatrix, x, d, t) =
+    to[d, t] += x
+Base.@propagate_inbounds _add_effect_on!(to::AbstractVector, x, d, t) =
+    to[t + d - 1] += x
+const _HeldFloat = Union{Float32, Float64}
+
+# One delay with an effect on each of its days.
+function _add_effects!(out, pmf::AbstractVector, effects)
+    base = _replayed(_logits_and_total, _NoLaw(), pmf)
+    return _add_date_effects!(out, base, effects, 1)
 end
 function _add_effects!(out, pmfs::AbstractMatrix, effects)
     for t in 1:size(out, 2)
