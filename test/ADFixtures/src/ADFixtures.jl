@@ -1346,6 +1346,50 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
 
+    # Each part fitted alone, as the other is then not differentiated, with
+    # reports closed on two dates and a delay that is a law of the user's own.
+    closed = [0.2, -Inf, 0.4, -0.3, -Inf, 0.1]
+    falls = [0.4, 0.3, 0.2, 0.1]
+    _push!(
+        "Date effects with only the effects fitted",
+        (θ, pmf) -> waves(date_effects(pmf, θ)),
+        [0.2, -0.5, 0.4, -0.3, 0.7, 0.1], (Constant(falls),)
+    )
+    _push!(
+        "Date effects with only the delay fitted and closed dates",
+        (θ, effects) -> waves(date_effects(θ, effects)),
+        falls, (Constant(closed),)
+    )
+    _push!(
+        "Hazard effects with only the effects fitted",
+        (θ, pmf) -> waves(hazard_effects(pmf, reshape(θ, 4, 3))),
+        [0.3 * cos(2.0 * i) for i in 1:12], (Constant(falls),)
+    )
+    _push!(
+        "Date effects on a modified delay with closed dates",
+        function (θ, closes)
+            delay = affine(modify(Gamma(θ[1], θ[2]), θ[3]); shift = -0.5)
+            edges = [cdf(delay, Float64(d)) for d in 0:4]
+            open_days = map(c -> isfinite(c) ? c : 0.0, closes)
+            effects = θ[4] .* open_days .+ (closes .- open_days)
+            return waves(date_effects(diff(edges), effects))
+        end,
+        [2.0, 1.2, 0.3, 0.6], (Constant(closed),)
+    )
+    # The result is written over before the reverse pass.
+    _push!(
+        "Date effects changed in place",
+        function (θ, pmf)
+            p = date_effects(pmf, θ)
+            total = waves(p)
+            for i in eachindex(p)
+                p[i] = p[i]^2 + total
+            end
+            return waves(p)
+        end,
+        [0.2, -0.5, 0.4, -0.3, 0.7, 0.1], (Constant(falls),)
+    )
+
     # Many weighted days under a hazard that changes every day.
     _push!(
         "Piecewise daily weighted loglikelihood",
