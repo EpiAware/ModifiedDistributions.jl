@@ -64,7 +64,9 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing
 end
 _shadow(::Const, i) = nothing
-_shadow(x::Duplicated, i) = x.dval
-_shadow(x::BatchDuplicated, i) = x.dval[i]
+_shadow(x::Duplicated, i) = _own_shadow(x.dval, x.val)
+_shadow(x::BatchDuplicated, i) = _own_shadow(x.dval[i], x.val)
+# With runtime activity a constant array is its own shadow.
+_own_shadow(dval, val) = dval === val ? nothing : dval
 
 end # module
