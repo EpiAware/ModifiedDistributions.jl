@@ -58,7 +58,7 @@ round.(ModifiedDistributions.delay_hazard(pmf); digits = 4)
 - [`apply_hazard_effects`](@ref): add logit-scale per-bin effects.
 "
 function delay_hazard(pmf::AbstractVector)
-    return _replayed(_plain_delay_hazard, _NoLaw(), pmf)
+    return _replayed(_plain_delay_hazard, _NoLaw(), _of_one_type(pmf))
 end
 
 # Stands in for the law of `_replayed` where there are only numbers.
@@ -77,7 +77,7 @@ end
 # The hazard of masses with `surv` more after them.
 function _hazard(pmf::AbstractVector, surv)
     n = length(pmf)
-    T = eltype(pmf)
+    T = nonmissingtype(eltype(pmf))
     h = zeros(T, n)
     small = _small(typeof(primal(surv)))
     # The mass not yet reported is summed from the end, because subtracting from
@@ -178,7 +178,8 @@ round.(ModifiedDistributions.hazard_to_pmf(h); digits = 4)
 - [`delay_hazard`](@ref): the forward map (PMF -> hazard).
 - [`apply_hazard_effects`](@ref): add logit-scale per-bin effects.
 "
-function hazard_to_pmf(h::AbstractVector)
+function hazard_to_pmf(hazard::AbstractVector)
+    h = _of_one_type(hazard)
     n = length(h)
     T = eltype(h)
     p = zeros(T, n)
@@ -281,6 +282,7 @@ round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
 - [`delay_hazard`](@ref), [`hazard_to_pmf`](@ref): the hazard <-> PMF maps.
 "
 function apply_hazard_effects(pmf::AbstractVector, effects::AbstractVector)
+    pmf, effects = _of_one_type(pmf), _of_one_type(effects)
     _check_effect_count(pmf, length(effects))
     T = float(promote_type(eltype(pmf), eltype(effects)))
     return _add_effects!(Vector{T}(undef, length(pmf)), pmf, effects)
@@ -362,6 +364,7 @@ function apply_date_effects(pmf::AbstractVecOrMat, effects::AbstractVector)
 end
 
 function _effects_by_date(pmf, effects, dates)
+    pmf, effects = _of_one_type(pmf), _of_one_type(effects)
     pmf isa AbstractMatrix && size(pmf, 2) != dates && throw(
         DimensionMismatch(
             "a matrix of delays needs a column for each date; got " *

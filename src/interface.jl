@@ -122,7 +122,18 @@ _scales_point_mass(d::Distributions.AffineDistribution) =
 # a discrete base. A caller's constant array beside a fitted value breaks strict
 # Enzyme activity analysis.
 _own(x) = x
-_own(x::AbstractArray) = copy(x)
+_own(x::AbstractArray) =
+    isconcretetype(eltype(x)) ? copy(x) : _of_one_type(x)
+
+# An array that can hold several types, such as a `Vector{Real}`, as one of the
+# type that its values share. Enzyme takes the value of a constant in such an
+# array for its derivative once the array is copied, with no error.
+# One that could hold `missing` is neither copied nor converted: converting it
+# is right for constants, and hides an error of Enzyme where one is fitted.
+function _of_one_type(x::AbstractArray{T}) where {T}
+    (isconcretetype(nonmissingtype(T)) || isempty(x)) && return x
+    return convert(AbstractArray{mapreduce(typeof, promote_type, x)}, x)
+end
 function _own(d::Distributions.DiscreteNonParametric)
     return Distributions.DiscreteNonParametric(
         copy(Distributions.support(d)), copy(Distributions.probs(d));

@@ -94,6 +94,14 @@ Outside a composed tree, `params(d)` lists the base parameters followed by a sca
 `shift_effect(effect, s)` moves a calendar-time piecewise effect to time since an origin at `s`.
 Breakpoints at or before `s` are dropped, so the shifted effect starts from the multiplier in force at `s`.
 
+## Why does Enzyme refuse my vector, or give a wrong gradient with it?
+
+Check the type of its elements.
+Enzyme can get a vector such as a `Vector{Real}` or a `Vector{Union{Missing, Float64}}` wrong, and a `Vector{Float64}` is right.
+For a `Vector{Real}` given to `thin`, `modify`, `weight` or `apply_hazard_effects` it throws an `EnzymeRuntimeActivityError`.
+If your own code copies such a vector and writes a fitted value into it, forward mode gives a wrong gradient with no error, which this package cannot prevent.
+Convert the data first, for example with `Float64.(probabilities)`.
+
 ## How do I condition a law on an event?
 
 `conditioned_on(d, pred; prob)` is the law of a draw of `d` given that `pred` holds of it.

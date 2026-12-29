@@ -1308,6 +1308,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [0.2], (Constant([0, 1, 3, 4]),)
     )
 
+    # A segment with no length, as `cdf(LogNormal(mu, sigma), 0.0)` has a
+    # gradient of `NaN`.
+    _push!(
+        "Mean of a piecewise thin with a break where the law starts",
+        (θ, breaks) -> mean(
+            thin(LogNormal(θ[1], θ[2]), breaks, [0.5, θ[3], 0.9, 1.0])
+        ),
+        [1.0, 0.5, 0.7], (Constant([0.0, 2.0, 4.0]),)
+    )
+
     # A share that is reported, a delay for each date and an effect by date,
     # with everything fitted, for a few dates and for many.
     hazard_effects = ModifiedDistributions.apply_hazard_effects

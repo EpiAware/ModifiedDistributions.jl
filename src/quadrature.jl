@@ -952,6 +952,8 @@ function _moment(d::_PiecewiseThinned, center, power)
     total = sum(1:(count(<(Inf), f.breaks) + 1)) do i
         a = i == 1 ? lo : clamp(f.breaks[i - 1], lo, hi)
         c = i == n ? hi : clamp(f.breaks[i], lo, hi)
+        # A break on the edge of the support leaves a segment with no length.
+        primal(a) < primal(c) || return zero(eltype(d))
         from_start = primal(a) <= primal(lo) < primal(c)
         return f.probabilities[i] *
             _weighted_integral(base, w, a, c; from_start)
