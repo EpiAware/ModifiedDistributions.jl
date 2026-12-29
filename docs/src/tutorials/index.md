@@ -158,7 +158,7 @@ Downstream packages can extend `get_dist` for their own wrappers to join the sam
 
 Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) alongside this package activates an extension that lets the modifier verbs apply to a composed `Sequential` chain.
 The modifier then changes the one scalar quantity the chain observes.
-The [Modifiers across composed chains](@ref composed-chains) tutorial explains why there is exactly one observed scalar.
+That is the total delay from the first event to the last, as the times between are not observed.
 For example:
 
 ```julia
@@ -184,7 +184,7 @@ cdf(total, 5.0)
 ```
 
 For count-series convolutions with ascertainment (`gain = p` on `Convolution` or `Recurrence`) or cumulative counts (`cumsum(Convolution(...)(x))`), use [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) alongside [CensoredDistributions.jl](https://github.com/EpiAware/CensoredDistributions.jl).
-See the [Convolving modified distributions](@ref convolved-modifiers) tutorial for a worked example.
+See the [Convolving modified distributions](@ref convolved-modifiers) tutorial for modified delays that are added together.
 
 ## Learning more
 

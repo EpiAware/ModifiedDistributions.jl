@@ -316,13 +316,13 @@ _obs_weight(w::AbstractVector, i) = _check_weight(w[i])
 # The base logpdfs from one vectorised `logpdf(dist, values)` call, or
 # `nothing` to score each component in turn. The batched call is taken only
 # when every component wraps the same distribution and that distribution
-# provides a specialised batched `logpdf` (`_has_batched_method`). Both
+# provides a specialised batched `logpdf` (`has_batched_method`). Both
 # conditions are on the data (the wrapped distribution's type and object
 # identity), never on a sampled parameter value, so the branch is AD-safe.
 function _batched_base_logpdfs(components, values)
     shared = _shared_weighted_dist(components)
     shared === nothing && return nothing
-    _has_batched_method(logpdf, shared) || return nothing
+    has_batched_method(logpdf, shared) || return nothing
     return logpdf(shared, collect(values))
 end
 

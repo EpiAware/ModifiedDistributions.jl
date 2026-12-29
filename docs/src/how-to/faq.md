@@ -110,7 +110,7 @@ Without `prob`, `logpdf` throws an error.
 Yes.
 Loading [ComposedDistributions.jl](https://github.com/EpiAware/ComposedDistributions.jl) activates a package extension that lets the modifier verbs apply to a chain.
 On a `Sequential` a verb modifies the total the chain observes, and on a `Parallel` it modifies each branch.
-See the [Modifiers across composed chains](@ref composed-chains) tutorial for why a chain has exactly one observed scalar and a worked example.
+See the [Modifiers across composed chains](@ref composed-chains) tutorial for a worked example.
 
 ## How do I cite ModifiedDistributions?
 

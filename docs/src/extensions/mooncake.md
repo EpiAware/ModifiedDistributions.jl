@@ -6,9 +6,3 @@
 
 Load Mooncake to differentiate modified distributions with it, in forward or reverse mode.
 Gradients through `logpdf`, `cdf` and `quantile` of a modified law work with `AutoMooncake`.
-
-## Public API
-
-```@autodocs
-Modules = [Base.get_extension(ModifiedDistributions, :ModifiedDistributionsMooncakeExt)]
-```

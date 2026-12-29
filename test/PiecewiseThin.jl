@@ -36,10 +36,42 @@ end
     three = [0.5, 0.5, 0.5]
     @test_throws "strictly increasing" thin(Exponential(2.0), [2.0, 1.0], three)
     @test_throws "strictly increasing" thin(Exponential(2.0), [1.0, 1.0], three)
+    @test_throws "strictly increasing" thin(Exponential(2.0), [Inf, 1.0], three)
     @test_throws "must lie in [0, 1]" thin(Exponential(2.0), [1.0], [0.5, 1.5])
     @test_throws "must lie in [0, 1]" thin(Exponential(2.0), [1.0], [-0.1, 0.5])
     dnp = DiscreteNonParametric([1, 2], [0.5, 0.5])
     @test_throws "defined for a continuous" thin(dnp, [1.5], [0.5, 0.5])
+end
+
+@testitem "a closed period from Inf to Inf thins nothing" begin
+    using ModifiedDistributions, Distributions, ForwardDiff
+
+    for base in (Gamma(2.0, 1.5), Uniform(0.0, 4.0), LogNormal(0.5, 0.4))
+        never = thin(base, [Inf, Inf], [1.0, 0.0, 1.0])
+        # A period that starts and does not end.
+        cut = thin(base, [1.0, Inf], [1.0, 0.0, 1.0])
+        @test occurrence_probability(never) == 1
+        @test occurrence_probability(cut) ≈ cdf(base, 1.0)
+        for x in (0.5, 2.0, 3.5)
+            for f in (pdf, logpdf, cdf, ccdf)
+                @test f(never, x) ≈ f(base, x)
+            end
+            @test pdf(cut, x) ≈ (x < 1) * pdf(base, x)
+            @test cdf(cut, x) ≈ cdf(base, min(x, 1.0))
+        end
+        @test quantile(never, 0.3) ≈ quantile(base, 0.3)
+        @test mean(never) ≈ mean(base)
+    end
+
+    # The chance in a period that never comes has no effect.
+    law(p) = thin(LogNormal(p[1], p[2]), [p[4], p[5]], [1.0, p[3], 1.0])
+    for f in (logpdf, cdf, ccdf)
+        slope = ForwardDiff.gradient(
+            p -> f(law(p), 2.0), [2.0, 1.5, 0.3, Inf, Inf]
+        )
+        plain = ForwardDiff.gradient(p -> f(LogNormal(p...), 2.0), [2.0, 1.5])
+        @test slope ≈ [plain; zeros(3)]
+    end
 end
 
 @testitem "the piecewise thin has exact mass, cdf and ccdf" begin

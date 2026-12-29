@@ -943,13 +943,13 @@ function _moment(d, center, power)
 end
 
 # The detection probability jumps at its breaks, so each segment is integrated
-# apart.
+# apart. One that starts at `Inf` holds nothing.
 function _moment(d::_PiecewiseThinned, center, power)
     base, f = get_dist(d), d.prob
     lo, hi = _finite_minimum(base), float(maximum(base))
     w = _MomentWeight(Returns(one(lo)), center, power)
     n = length(f.probabilities)
-    total = sum(1:n) do i
+    total = sum(1:(count(<(Inf), f.breaks) + 1)) do i
         a = i == 1 ? lo : clamp(f.breaks[i - 1], lo, hi)
         c = i == n ? hi : clamp(f.breaks[i], lo, hi)
         from_start = primal(a) <= primal(lo) < primal(c)

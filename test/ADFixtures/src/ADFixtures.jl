@@ -732,6 +732,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [1.5, 2.0, 1.2, 0.4, 0.9], ()
     )
 
+    # A closed period that does not happen, and one that does not end.
+    _push!(
+        "TimeThinned piecewise with breaks at Inf",
+        (θ, x) -> sum(((Inf, Inf), (θ[4], Inf))) do (closes, opens)
+            d = thin(
+                LogNormal(θ[1], θ[2]), [closes, opens], [1.0, θ[3], 1.0]
+            )
+            return logpdf(d, x) + cdf(d, x) + ccdf(d, x) + mean(d)
+        end,
+        [1.0, 0.5, 0.3, 2.0], (Constant(3.0),)
+    )
+
     # A calendar-time piecewise effect re-origined to time since an origin: the
     # gradient reaches the origin offset through the shifted breaks.
     _push!(

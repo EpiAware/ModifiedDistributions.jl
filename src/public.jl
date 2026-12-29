@@ -41,6 +41,8 @@ public hazard_link
 # `get_effect(d).breaks`/`.multipliers` off a `PiecewiseEffect`-modified
 # leaf); constructed through the exported `piecewise_effect`/`gate` verbs.
 public PiecewiseEffect
+# Whether its multipliers are the shape of a `gate` and not parameters.
+public has_fixed_multipliers
 
 # The discrete-time reporting-hazard vector helpers reused by the discrete
 # `modify` path (public but not exported): the PMF <-> hazard maps and the
@@ -67,6 +69,9 @@ public get_op
 public get_factor
 public get_prob
 public get_rate
+
+# Whether a law shares work across a vector of points.
+public has_batched_method
 
 # `TestUtils.test_modified_interface(d)` lets a downstream author verify a
 # new modifier leaf against the interface contract.

@@ -29,7 +29,7 @@ end
             d.nvector[] += 1
             return map(Base.Fix1(Distributions.$f, d.dist), x)
         end
-        @eval function ModifiedDistributions._has_batched_method(
+        @eval function ModifiedDistributions.has_batched_method(
                 ::typeof(Distributions.$f), ::SpyDist
             )
             return true
