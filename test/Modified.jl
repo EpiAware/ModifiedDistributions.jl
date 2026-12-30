@@ -194,6 +194,8 @@ end
 @testitem "an effect or link that does not fit is refused" setup = [
     ModifiedLaws,
 ] begin
+    using QuadGK
+
     count = Poisson(3.0)
     @test_throws "discrete base distribution needs" modify(count, 0.5)
     @test_throws "discrete base distribution needs" modify(count, steps)
@@ -213,7 +215,9 @@ end
     end
     # The hazard of a density can be above one, where `logit` has no value.
     narrow = modify(Gamma(2.0, 0.2), 0.5; link = logit)
-    @test isfinite(logpdf(narrow, 0.02))
+    raised(t) = logistic(logit(hazard(Gamma(2.0, 0.2), t)) + 0.5)
+    @test logpdf(narrow, 0.02) ≈
+        log(raised(0.02)) - quadgk(raised, 0.0, 0.02)[1]
     @test_throws "hazard between 0 and 1" logpdf(narrow, 3.0)
     @test_throws "hazard between 0 and 1" cdf(narrow, 3.0)
 
@@ -836,7 +840,9 @@ end
         (score(up) - score(down)) / 2step
     end
     @test ForwardDiff.gradient(score, effects) ≈ differences rtol = 1.0e-6
-    @test_throws DimensionMismatch apply_date_effects(ones(3, 2) / 3, effects)
+    @test_throws "a column for each date" apply_date_effects(
+        ones(3, 2) / 3, effects
+    )
 end
 
 @testitem "a day that is certain stays so" begin
@@ -849,10 +855,9 @@ end
     for effect in (-20.0, -36.0, -40.0, -800.0, 3.0, 800.0)
         effects = [0.0, effect, 0.0]
         @test apply_hazard_effects(pmf, effects) ≈ pmf rtol = 1.0e-15
-        gradient = ForwardDiff.gradient(
-            e -> sum(weights .* apply_hazard_effects(pmf, e)), effects
-        )
-        @test all(isfinite, gradient)
+        score(e) = sum(weights .* apply_hazard_effects(pmf, e))
+        gradient = ForwardDiff.gradient(score, effects)
+        @test gradient ≈ ForwardDiff.gradient(score, zeros(3))
         @test gradient[2] == 0
     end
     # A closed day holds its reports over to the next one that is open, and the
@@ -867,12 +872,16 @@ end
     # A day with no chance keeps none, and the rest of the delay is unmoved.
     @test apply_hazard_effects([0.5, 0.0, 0.5], [0, 30.0, 0]) ≈ [0.5, 0, 0.5]
     @test apply_date_effects(pmf, [0, closed, 0, 0]) ≈ [0.6 0; 0 1; 0.4 0]
-    for day in 1:3
-        g = ForwardDiff.gradient(
-            p -> apply_hazard_effects(p, [0.1, closed, 0.2])[day], pmf
+    # The first day is as without the closure, and the last takes the rest.
+    slopes(effect) = map(1:3) do day
+        ForwardDiff.gradient(
+            p -> apply_hazard_effects(p, [0.1, effect, 0.2])[day], pmf
         )
-        @test all(isfinite, g)
     end
+    before, shut, after = slopes(closed)
+    @test before ≈ first(slopes(0.0))
+    @test shut == zeros(3)
+    @test after ≈ 1 .- before
 end
 
 @testitem "a delay for each date" begin

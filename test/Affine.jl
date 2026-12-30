@@ -132,19 +132,22 @@ end
 
     # Hours to days, and two steps in a row: dividing by the scale again does
     # not give back a whole number.
+    once = affine(Poisson(3.0); scale = 0.1, shift = 0.7)
+    values = DiscreteNonParametric([0.1, 0.2, 0.7], [0.2, 0.3, 0.5])
     laws = (
-        affine(Poisson(3.0); scale = 1 / 24, shift = 0.5),
-        affine(Poisson(200.0); scale = 1 / 24),
-        affine(affine(Poisson(3.0); scale = 0.1, shift = 0.7); scale = 1 / 7),
-        affine(Skellam(2.0, 3.0); scale = 0.1),
-        affine(
-            DiscreteNonParametric([0.1, 0.2, 0.7], [0.2, 0.3, 0.5]); scale = 0.3
-        ),
+        Poisson(3.0) => affine(Poisson(3.0); scale = 1 / 24, shift = 0.5),
+        Poisson(200.0) => affine(Poisson(200.0); scale = 1 / 24),
+        Poisson(3.0) => affine(once; scale = 1 / 7),
+        Skellam(2.0, 3.0) => affine(Skellam(2.0, 3.0); scale = 0.1),
+        values => affine(values; scale = 0.3),
     )
-    for d in laws
+    for (base, d) in laws
         y = rand(Xoshiro(1), d, 1000)
-        @test all(isfinite, logpdf.(d, y))
-        @test all(isfinite, logpdf(d, y))
+        # The same draws of the law inside, whose chances they keep.
+        rng = Xoshiro(1)
+        chances = [logpdf(base, rand(rng, base)) for _ in 1:1000]
+        @test logpdf.(d, y) ≈ chances
+        @test logpdf(d, y) ≈ chances
         @test all(insupport.(d, y))
     end
 
