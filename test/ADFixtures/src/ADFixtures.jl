@@ -1308,6 +1308,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [0.2], (Constant([0, 1, 3, 4]),)
     )
 
+    # Whole-number breaks, beside the ends of the support, which are not.
+    _push!(
+        "Piecewise thin with whole-number breaks",
+        (θ, breaks) -> cdf(
+            thin(Gamma(θ[1], θ[2]), breaks, [0.2, θ[3], 0.9]), 3
+        ),
+        [2.0, 4.0, 0.5], (Constant([1, 5]),)
+    )
+
     # A segment with no length, as `cdf(LogNormal(mu, sigma), 0.0)` has a
     # gradient of `NaN`.
     _push!(
@@ -1316,6 +1325,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             thin(LogNormal(θ[1], θ[2]), breaks, [0.5, θ[3], 0.9, 1.0])
         ),
         [1.0, 0.5, 0.7], (Constant([0.0, 2.0, 4.0]),)
+    )
+
+    # A time given as a whole number, as days often are.
+    _push!(
+        "Modified and thinned Weibull at a whole-number time",
+        (θ, x) -> logpdf(modify(Weibull(θ[1], θ[2]), θ[3]), x) +
+            cdf(thin(Weibull(θ[1], θ[2]), 0.3), x),
+        [2.0, 4.0, 0.3], (Constant(3),)
     )
 
     # A share that is reported, a delay for each date and an effect by date,

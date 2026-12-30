@@ -49,7 +49,11 @@ struct PiecewiseProbability{
                     "got $(probabilities)"
             )
         )
-        held = _own(breaks), _own(probabilities)
+        # The breaks go with the ends of the support, which are never whole
+        # numbers by type, and Enzyme cannot follow a mix of the two.
+        places = _own(breaks)
+        eltype(places) <: Integer && (places = float(places))
+        held = places, _own(probabilities)
         return new{map(typeof, held)...}(held...)
     end
 end

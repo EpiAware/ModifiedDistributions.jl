@@ -83,6 +83,8 @@ end
             @test gradient(f, allowed, at, Constant(vector)) ≈ right
             strict = AutoEnzyme(; mode)
             @test_throws refusal gradient(f, strict, at, Constant(vector))
+            # A gradient leaves the constants as they were.
+            @test vector == values
             # The same with a vector of one type.
             layout === beside || continue
             @test gradient(f, strict, at, Constant(values)) ≈ right
