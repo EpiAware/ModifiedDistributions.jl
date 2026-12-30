@@ -20,6 +20,10 @@
     # memoryless exponential past 1 is 1 plus its mean).
     xs = rand(Xoshiro(1), d, 20_000)
     @test all(>(1.0), xs)
+    for x in (1.5, 3.0, 6.0)
+        share = quadgk(t -> pdf(d, t), 1.0, x)[1]
+        @test count(<=(x), xs) / length(xs) ≈ share atol = 0.01
+    end
     @test mean(xs) ≈ 3.0 atol = 0.08
 end
 

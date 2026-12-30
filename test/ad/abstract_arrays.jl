@@ -7,6 +7,9 @@
 # right answer.
 
 @testmodule AbstractVectors begin
+    using ADTypes: AutoForwardDiff
+    using DifferentiationInterface: Constant, gradient
+    using ForwardDiff: ForwardDiff
     using ModifiedDistributions
     using ModifiedDistributions: apply_date_effects, apply_hazard_effects,
         delay_hazard, hazard_to_pmf
@@ -62,7 +65,16 @@
         return score(p, own)
     end
     at = [1.0, 0.98]
-    export cases, uncopied, beside, inside, at
+    # The cases, by number, whose gradient a backend gets wrong.
+    function wrong_cases(backend)
+        all_cases = [(c, l) for c in cases for l in (beside, inside)]
+        return findall(all_cases) do ((values, score), layout)
+            f, vector = layout(score), convert(Vector{Real}, values)
+            right = gradient(f, AutoForwardDiff(), at, Constant(vector))
+            return !(gradient(f, backend, at, Constant(vector)) ≈ right)
+        end
+    end
+    export cases, uncopied, beside, inside, at, wrong_cases
 end
 
 @testitem "Enzyme gives no wrong gradient of an abstract vector" tags = [
@@ -143,26 +155,38 @@ end
     end
 end
 
-@testitem "Mooncake and ReverseDiff take an abstract vector" tags = [
+@testitem "Mooncake reverse takes an abstract vector" tags = [
     :ad, :mooncake, :mooncake_reverse,
 ] setup = [AbstractVectors] begin
-    using ADTypes: AutoForwardDiff, AutoMooncake, AutoMooncakeForward,
-        AutoReverseDiff
-    using DifferentiationInterface: Constant, gradient
-    using ForwardDiff: ForwardDiff
+    using ADTypes: AutoMooncake
     using Mooncake: Mooncake
+
+    @test isempty(wrong_cases(AutoMooncake(; config = nothing)))
+end
+
+@testitem "Mooncake forward takes an abstract vector" tags = [
+    :ad, :mooncake, :mooncake_forward,
+] setup = [AbstractVectors] begin
+    using ADTypes: AutoMooncakeForward
+    using Mooncake: Mooncake
+
+    @test isempty(wrong_cases(AutoMooncakeForward()))
+end
+
+@testitem "ReverseDiff takes an abstract vector" tags = [
+    :ad, :reversediff,
+] setup = [AbstractVectors] begin
+    using ADTypes: AutoReverseDiff
     using ReverseDiff: ReverseDiff
 
-    backends = (
-        AutoMooncake(; config = nothing), AutoMooncakeForward(),
-        AutoReverseDiff(), AutoReverseDiff(; compile = true),
-    )
-    for (values, score) in cases, layout in (beside, inside)
-        f = layout(score)
-        vector = convert(Vector{Real}, values)
-        right = gradient(f, AutoForwardDiff(), at, Constant(vector))
-        for backend in backends
-            @test gradient(f, backend, at, Constant(vector)) ≈ right
-        end
-    end
+    @test isempty(wrong_cases(AutoReverseDiff()))
+end
+
+@testitem "Compiled ReverseDiff takes an abstract vector" tags = [
+    :ad, :reversediff_compiled,
+] setup = [AbstractVectors] begin
+    using ADTypes: AutoReverseDiff
+    using ReverseDiff: ReverseDiff
+
+    @test isempty(wrong_cases(AutoReverseDiff(; compile = true)))
 end

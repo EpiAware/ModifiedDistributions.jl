@@ -185,8 +185,18 @@ end
         change = first(Dict(modifiers)[name])
         test_leaf_protocol_completeness(change; name)
     end
-    test_sampling_consistency(shifted(delay))
-    test_sampling_consistency(weight(delay, 2.0))
+    # A `gate` can have no event, and a conditioned law has no `cdf`, so their
+    # own tests check their draws.
+    for law in (
+            shifted(delay), affine(Poisson(3.0); scale = 0.5),
+            weight(delay, 2.0), modify(delay, 0.5), modify(delay, steps),
+            modify(
+                Binomial(4, 0.5), [0.1, 0.2, -0.1, 0.3, 0.0]; link = LogitLink
+            ),
+            tilt(Uniform(0.0, 3.0), 0.7),
+        )
+        test_sampling_consistency(law)
+    end
 end
 
 @testitem "a modifier's own parameters can take priors" setup = [
