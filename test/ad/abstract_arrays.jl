@@ -104,9 +104,21 @@ end
         vector = convert(Vector{T}, values)
         right = gradient(score, AutoForwardDiff(), at, Constant(values))
         for mode in (Enzyme.Forward, Enzyme.Reverse)
+            # On Julia 1.12 Enzyme refuses an array that could hold `missing`
+            # in reverse. The type of the result has it too, and taking it out
+            # would make a wrong gradient on 1.13 where a value is fitted.
+            refused = VERSION < v"1.13-" && mode === Enzyme.Reverse &&
+                T !== Real
             for with in (mode, Enzyme.set_runtime_activity(mode))
                 backend = AutoEnzyme(; mode = with)
-                @test gradient(score, backend, at, Constant(vector)) ≈ right
+                if refused
+                    @test_throws Enzyme.Compiler.EnzymeNoTypeError gradient(
+                        score, backend, at, Constant(vector)
+                    )
+                else
+                    found = gradient(score, backend, at, Constant(vector))
+                    @test found ≈ right
+                end
             end
         end
     end
