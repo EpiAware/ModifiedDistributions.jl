@@ -29,16 +29,18 @@
         f, unique(sort!([lo; hi; filter(p -> lo < p < hi, points)]))...;
         rtol = 1.0e-12, atol = 1.0e-15
     )[1]
+    # The default solver of ConvolvedDistributions is within 1e-10 here, and off
+    # by 1e-6 or more where it does not know the breaks.
     function check_sum(d, f, points; upper = Inf)
         total = convolved(d, other)
         for z in (0.8, 2.0, 4.0, 7.0)
             hi = min(z, upper)
             @test pdf(total, z) ≈ integrate(
                 t -> f(t) * other_pdf(z - t), 0.0, hi, points
-            ) atol = 1.0e-12
+            ) atol = 1.0e-9
             @test cdf(total, z) ≈ integrate(
                 t -> f(t) * other_cdf(z - t), 0.0, hi, points
-            ) atol = 1.0e-12
+            ) atol = 1.0e-9
         end
     end
     steps(breaks, multipliers) = piecewise_effect(; breaks, multipliers)

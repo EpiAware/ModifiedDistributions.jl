@@ -1285,6 +1285,37 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (Constant([sin(i * j) for i in 1:6, j in 1:4]),)
     )
 
+    # A linear trend, written as a parameter times a range of whole numbers. On
+    # its own such a product has a gradient of zero under Enzyme.
+    _push!(
+        "Hazard effects with a linear trend over whole days",
+        function (θ, pmf)
+            change = ModifiedDistributions.apply_hazard_effects
+            up, down = change(pmf, θ[1] .* (1:6)), change(pmf, (1:6) ./ θ[2])
+            return sum((up[i] + 2 * down[i]) * sin(1.7 * i) for i in 1:6)
+        end,
+        [0.2, 8.0], (Constant([0.1, 0.25, 0.3, 0.2, 0.1, 0.05]),)
+    )
+    _push!(
+        "Modified NegativeBinomial with a linear trend by day",
+        (θ, xs) -> sum(
+            x -> logpdf(
+                modify(
+                    NegativeBinomial(3.0, 0.4), θ[1] .* (1:5); link = logit
+                ), x
+            ), xs
+        ),
+        [0.2], (Constant([0, 1, 3, 4]),)
+    )
+
+    # A time given as a whole number, as days often are.
+    _push!(
+        "Modified and thinned Weibull at a whole-number time",
+        (θ, x) -> logpdf(modify(Weibull(θ[1], θ[2]), θ[3]), x) +
+            cdf(thin(Weibull(θ[1], θ[2]), 0.3), x),
+        [2.0, 4.0, 0.3], (Constant(3),)
+    )
+
     # A share that is reported, a delay for each date and an effect by date,
     # with everything fitted, for a few dates and for many.
     hazard_effects = ModifiedDistributions.apply_hazard_effects
