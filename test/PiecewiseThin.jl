@@ -21,6 +21,12 @@
     @test logpdf(d, 1.7) ≈ log(0.9) + logpdf(Exponential(2.0), 1.7)
     @test pdf(d, 0.5) ≈ 0.2 * pdf(Exponential(2.0), 0.5)
 
+    # A vector that can hold several types is held as one of a single type.
+    mixed = get_prob(thin(Exponential(2.0), Real[1, 2.5], Real[0, 0.9, 1]))
+    @test mixed.breaks isa Vector{Float64}
+    @test mixed.probabilities isa Vector{Float64}
+    @test mixed.probabilities == [0.0, 0.9, 1.0]
+
     # A probability of one on every segment leaves the law whole.
     whole = thin(Gamma(2.0, 1.5), [1.0], [1.0, 1.0])
     @test occurrence_probability(whole) ≈ 1.0
