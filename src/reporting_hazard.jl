@@ -282,7 +282,6 @@ round.(ModifiedDistributions.apply_hazard_effects(pmf, effects); digits = 4)
 - [`delay_hazard`](@ref), [`hazard_to_pmf`](@ref): the hazard <-> PMF maps.
 "
 function apply_hazard_effects(pmf::AbstractVector, effects::AbstractVector)
-    pmf, effects = _of_one_type(pmf), _of_one_type(effects)
     _check_effect_count(pmf, length(effects))
     T = float(promote_type(eltype(pmf), eltype(effects)))
     return _add_effects!(Vector{T}(undef, length(pmf)), pmf, effects)
@@ -364,7 +363,6 @@ function apply_date_effects(pmf::AbstractVecOrMat, effects::AbstractVector)
 end
 
 function _effects_by_date(pmf, effects, dates)
-    pmf, effects = _of_one_type(pmf), _of_one_type(effects)
     pmf isa AbstractMatrix && size(pmf, 2) != dates && throw(
         DimensionMismatch(
             "a matrix of delays needs a column for each date; got " *

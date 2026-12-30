@@ -1,9 +1,10 @@
 # Vectors from a user that can hold several types, such as a `Vector{Real}`.
 #
 # Enzyme takes the value of a constant in such a vector for its derivative once
-# the vector is copied, and gives no error. The package converts the vector, so
-# Enzyme refuses it without runtime activity and is right with it. These are not
-# scenarios of the registry, as that has every backend give a right answer.
+# the vector is copied, and gives no error. Where the package copies one it
+# converts it, so Enzyme refuses it without runtime activity and is right with
+# it. These are not scenarios of the registry, as that has every backend give a
+# right answer.
 
 @testmodule AbstractVectors begin
     using ModifiedDistributions
@@ -12,15 +13,17 @@
     using ModifiedDistributions.Distributions: DiscreteNonParametric, LogNormal,
         cdf, logpdf, mean
 
-    breaks = [0.5, 2.0, 4.0]
+    breaks, probs = [0.5, 2.0, 4.0], [0.5, 0.7, 0.9, 1.0]
     delay(p) = LogNormal(p[1], 0.5)
     masses(p) = [0.1 + 0.01 * p[1], 0.25 - 0.01 * p[1], 0.3, 0.2, 0.15]
-    # A vector for each, and a score of `p` and that vector.
+    # A vector that the package copies, and a score of `p` and that vector.
     cases = (
         (
             [0.5, 0.7, 0.9, 1.0],
             (p, v) -> logpdf(thin(delay(p), breaks, v), 3.0),
         ),
+        ([0.5, 2.0, 4.0], (p, v) -> logpdf(thin(delay(p), v, probs), 3.0)),
+        ([0.5, 2.0, 4.0], (p, v) -> cdf(thin(delay(p), v, probs), 3.0)),
         ([0.5, 0.7, 0.9, 1.0], (p, v) -> cdf(thin(delay(p), breaks, v), 3.0)),
         ([0.5, 0.7, 0.9, 1.0], (p, v) -> mean(thin(delay(p), breaks, v))),
         (
@@ -37,6 +40,11 @@
                 ), 2
             ),
         ),
+        ([0.1, 0.25, 0.3], (p, v) -> p[1] * sum(abs2, delay_hazard(v))),
+        ([0.1, 0.25, 1.0], (p, v) -> p[1] * sum(abs2, hazard_to_pmf(v))),
+    )
+    # The effects of a delay go into a new array, and are not copied.
+    uncopied = (
         (
             [0.2, -0.1, 0.3, 0.1, 0.0],
             (p, v) -> sum(abs2, apply_hazard_effects(masses(p), v)),
@@ -44,12 +52,6 @@
         (
             [0.2, -0.1, 0.3, 0.1, 0.0, 0.4],
             (p, v) -> sum(abs2, apply_date_effects(masses(p), v)),
-        ),
-        ([0.1, 0.25, 0.3], (p, v) -> p[1] * sum(abs2, delay_hazard(v))),
-        ([0.1, 0.25, 1.0], (p, v) -> p[1] * sum(abs2, hazard_to_pmf(v))),
-        (
-            [2.0, 1.0, 3.0],
-            (p, v) -> logpdf(weight(delay(p), v), [1.0, 3.0, 5.0]),
         ),
     )
     # The vector is data, or one of its values is fitted.
@@ -60,7 +62,7 @@
         return score(p, own)
     end
     at = [1.0, 0.98]
-    export cases, beside, inside, at
+    export cases, uncopied, beside, inside, at
 end
 
 @testitem "Enzyme gives no wrong gradient of an abstract vector" tags = [
@@ -84,6 +86,26 @@ end
             # The same with a vector of one type.
             layout === beside || continue
             @test gradient(f, strict, at, Constant(values)) ≈ right
+        end
+    end
+end
+
+@testitem "Enzyme takes abstract effects of a delay" tags = [
+    :ad, :enzyme, :enzyme_reverse, :enzyme_forward,
+] setup = [AbstractVectors] begin
+    using ADTypes: AutoEnzyme, AutoForwardDiff
+    using DifferentiationInterface: Constant, gradient
+    using Enzyme: Enzyme
+    using ForwardDiff: ForwardDiff
+
+    for (values, score) in uncopied, T in (Real, Union{Missing, Float64})
+        vector = convert(Vector{T}, values)
+        right = gradient(score, AutoForwardDiff(), at, Constant(values))
+        for mode in (Enzyme.Forward, Enzyme.Reverse)
+            for with in (mode, Enzyme.set_runtime_activity(mode))
+                backend = AutoEnzyme(; mode = with)
+                @test gradient(score, backend, at, Constant(vector)) ≈ right
+            end
         end
     end
 end

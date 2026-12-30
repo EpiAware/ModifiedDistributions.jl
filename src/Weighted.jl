@@ -136,9 +136,7 @@ true
 - [`Weighted`](@ref): The underlying weighted distribution type
 """
 function weight(dist, weights::AbstractVector{<:Real})
-    return product_distribution(
-        [Weighted(dist, w) for w in _of_one_type(weights)]
-    )
+    return product_distribution([Weighted(dist, w) for w in weights])
 end
 
 @doc "
