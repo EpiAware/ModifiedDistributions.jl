@@ -1308,6 +1308,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [0.2], (Constant([0, 1, 3, 4]),)
     )
 
+    # A time given as a whole number, as days often are.
+    _push!(
+        "Modified and thinned Weibull at a whole-number time",
+        (θ, x) -> logpdf(modify(Weibull(θ[1], θ[2]), θ[3]), x) +
+            cdf(thin(Weibull(θ[1], θ[2]), 0.3), x),
+        [2.0, 4.0, 0.3], (Constant(3),)
+    )
+
     # A share that is reported, a delay for each date and an effect by date,
     # with everything fitted, for a few dates and for many.
     hazard_effects = ModifiedDistributions.apply_hazard_effects
