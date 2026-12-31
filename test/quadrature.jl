@@ -599,3 +599,38 @@ end
         @test ForwardDiff.gradient(f, x) ≈ steps atol = 1.0e-5
     end
 end
+
+@testitem "moments of a gate follow the time that it closes" begin
+    using Distributions, ForwardDiff
+
+    # Over an `Exponential(1)` the events that happen are those of the same law
+    # on the window. Nothing has a density after it closes.
+    gated(x) = gate(Exponential(1.0), x[1], x[2])
+    stepped(x) = modify(
+        Exponential(1.0),
+        piecewise_effect(; breaks = x, multipliers = [0.0, 1.0, 0.0]),
+    )
+    function exact(x)
+        w = x[2] - x[1]
+        return [
+            x[1] + 1 - w / expm1(w), 1 - w^2 * exp(w) / expm1(w)^2,
+        ]
+    end
+    second(f, x) = ForwardDiff.jacobian(y -> ForwardDiff.jacobian(f, y), x)
+    x = [1.0, 2.5]
+    for law in (gated, stepped)
+        moments(x) = [f(law(x)) for f in (mean, var)]
+        @test moments(x) ≈ exact(x)
+        @test ForwardDiff.jacobian(moments, x) ≈ ForwardDiff.jacobian(exact, x)
+        @test second(moments, x) ≈ second(exact, x) rtol = 1.0e-5
+    end
+
+    # The same law thinned by a function: the integral of `exp(-t)` times the
+    # density, which is `exp(-(t - x[1]))` on the window.
+    detected(x) =
+        occurrence_probability(thin(gated(x), t -> exp(-t)))
+    exact_mass(x) = exp(-x[1]) * -expm1(-2 * (x[2] - x[1])) / 2
+    @test detected(x) ≈ exact_mass(x)
+    @test ForwardDiff.gradient(detected, x) ≈
+        ForwardDiff.gradient(exact_mass, x)
+end

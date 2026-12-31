@@ -31,15 +31,16 @@ end
 # fixed mesh does not see, so this adds that. `falls` is how far the integrand
 # falls at each break. At an end of the range the fall counts half, and the
 # height there is the average of both sides, so that a law and the layer around
-# it can share a break.
+# it can share a break. A mesh with no upper end stops at `hi` by itself, as
+# where a gate closes, and nothing else has the other half: `limit` is `Inf`.
 #
 # With `falls` on plain numbers this is right for one derivative.
-function _moved_breaks(breaks, falls, lo, hi)
+function _moved_breaks(breaks, falls, lo, hi, limit = hi)
     moved = zero(float(eltype(breaks)))
     for (b, fall) in zip(breaks, falls)
         at = primal(b)
         lo <= at <= hi || continue
-        moved += (b - at) * (lo < at < hi ? fall : fall / 2)
+        moved += (b - at) * (lo < at < limit ? fall : fall / 2)
     end
     return moved
 end
@@ -811,7 +812,7 @@ function _live_breaks(f::F, dist, lo, hi, top) where {F}
         fall = f(at - step + width / 2) - f(at + step + width / 2)
         shared = count(c -> primal(c) == at, breaks)
         isfinite(primal(fall)) || return zero(width * fall)
-        return width * fall / shared / (from < at < top ? 1 : 2)
+        return width * fall / shared / (from < at < to ? 1 : 2)
     end
 end
 # Not for a type that Julia cannot work out, where the plain terms do.
@@ -841,7 +842,7 @@ function _mesh_integral(dist, w::W, lo, hi) where {W}
     top = maximum(last, segs)
     if !isempty(breaks)
         falls = _density_falls(dist, w, lo_p, top)
-        total += _moved_breaks(breaks, falls, lo_p, top)
+        total += _moved_breaks(breaks, falls, lo_p, top, hi_p)
     end
     from, to = _end_densities(dist, w, lo_p, hi_p, top)
     return total + (isfinite(hi_p) ? hi - hi_p : zero(hi)) * to -

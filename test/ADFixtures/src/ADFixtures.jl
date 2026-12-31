@@ -1823,6 +1823,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
     )
     _push!(
+        "Modified gate Weibull window numeric mean",
+        θ -> mean(gate(Weibull(θ[1], θ[2]), θ[3], θ[4])),
+        [1.5, 2.0, 1.0, 3.0], ()
+    )
+    _push!(
         "Modified Weibull numeric variance",
         θ -> var(modify(Weibull(θ[1], θ[2]), θ[3])), [1.5, 2.0, 0.3], ()
     )
