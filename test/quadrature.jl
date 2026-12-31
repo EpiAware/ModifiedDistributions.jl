@@ -599,3 +599,77 @@ end
         @test ForwardDiff.gradient(f, x) ≈ steps atol = 1.0e-5
     end
 end
+
+@testitem "moments of a gate follow the time that it closes" begin
+    using Distributions, ForwardDiff
+
+    # Over an `Exponential(1)` the events that happen are those of the same law
+    # on the window. Nothing has a density after it closes.
+    gated(x) = gate(Exponential(1.0), x[1], x[2])
+    stepped(x) = modify(
+        Exponential(1.0),
+        piecewise_effect(; breaks = x, multipliers = [0.0, 1.0, 0.0]),
+    )
+    function exact(x)
+        w = x[2] - x[1]
+        return [
+            x[1] + 1 - w / expm1(w), 1 - w^2 * exp(w) / expm1(w)^2,
+        ]
+    end
+    second(f, x) = ForwardDiff.jacobian(y -> ForwardDiff.jacobian(f, y), x)
+    x = [1.0, 2.5]
+    for law in (gated, stepped)
+        moments(x) = [f(law(x)) for f in (mean, var)]
+        @test moments(x) ≈ exact(x)
+        @test ForwardDiff.jacobian(moments, x) ≈ ForwardDiff.jacobian(exact, x)
+        @test second(moments, x) ≈ second(exact, x) rtol = 1.0e-5
+    end
+
+    # The same law thinned by a function: the integral of `exp(-t)` times the
+    # density, which is `exp(-(t - x[1]))` on the window.
+    detected(x) =
+        occurrence_probability(thin(gated(x), t -> exp(-t)))
+    exact_mass(x) = exp(-x[1]) * -expm1(-2 * (x[2] - x[1])) / 2
+    @test detected(x) ≈ exact_mass(x)
+    @test ForwardDiff.gradient(detected, x) ≈
+        ForwardDiff.gradient(exact_mass, x)
+end
+
+@testitem "integrals follow an end of the support that moves" begin
+    using Distributions, ForwardDiff
+
+    # The shapes are close to 1, so the density goes to zero steeply at the end.
+    base = Weibull(1.05, 2.0)
+    effect(t) = 0.1 * sin(t)
+    cut(θ) = truncated(Weibull(1.5, 2.0); upper = 2θ)
+    shifted(θ) = affine(base; shift = θ)
+    stepped = modify(
+        base, piecewise_effect(; breaks = [0.02], multipliers = [0.5, 2.0])
+    )
+    detected(d) = occurrence_probability(thin(d, t -> exp(-t)))
+    xs = [1.6, 2.0, 2.95, 5.0]
+    targets = (
+        θ -> mean(modify(cut(θ), 0.02)), θ -> var(modify(cut(θ), 0.1)),
+        θ -> var(modify(Uniform(1.0, 2θ), 0.05)),
+        θ -> detected(affine(Beta(2.0, 1.1); scale = 2θ)),
+        θ -> detected(shifted(θ)), θ -> cdf(tilt(shifted(θ), -0.3), 3.0),
+        θ -> cdf(modify(shifted(θ), effect), 3.0),
+        θ -> sum(cdf(modify(shifted(θ), effect), xs)),
+        θ -> sum(cdf(modify(thin(cut(θ), 0.6), effect), [2.0, 2.99, 4.0])),
+        # A hazard that is taken down to zero, near the start and further out.
+        θ -> mean(modify(Weibull(1.5, θ), -0.05; link = identity)),
+        θ -> var(modify(Weibull(1.5, θ), -0.4; link = identity)),
+        # A break close to the end that moves.
+        θ -> cdf(modify(affine(stepped; shift = θ), effect), 3.0),
+        θ -> cdf(modify(gate(shifted(θ), 1.51, 2.5), effect), 2.0),
+    )
+    function slope(f, θ, h = 1.0e-4)
+        return (8 * (f(θ + h) - f(θ - h)) - (f(θ + 2h) - f(θ - 2h))) / 12h
+    end
+    for f in targets
+        first_order(θ) = ForwardDiff.derivative(f, θ)
+        @test first_order(1.5) ≈ slope(f, 1.5) rtol = 1.0e-5
+        @test ForwardDiff.derivative(first_order, 1.5) ≈
+            slope(first_order, 1.5) rtol = 1.0e-4
+    end
+end

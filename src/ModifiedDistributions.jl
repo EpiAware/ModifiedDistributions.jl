@@ -59,7 +59,7 @@ import EpiAwareADTools: logpdf_ad_safe, map_params, pdf_ad_safe
 import ConvolvedDistributions: density_breaks, density_scale, get_dist,
     has_weight, mixture_parts, occurrence_probability
 using ConvolvedDistributions: Convolved, cdf_bracket_quantile,
-    get_dist_recursive
+    get_dist_recursive, root_with_derivatives
 using EpiAwareADTools: primal, primal_distribution, forward_differentiated,
     nondifferentiable,
     quantile_ad_safe, cdf_ad_safe, logcdf_ad_safe, ccdf_ad_safe,
