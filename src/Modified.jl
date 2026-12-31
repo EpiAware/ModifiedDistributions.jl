@@ -1093,15 +1093,17 @@ function logccdf(d::_IdentityModified, x::Real)
 end
 
 function _plain_logccdf(d::_IdentityModified, x::Real, knots = nothing)
-    x == Inf && return _logccdf_at_infinity(d)
+    T = _number_type(d, x)
+    x == Inf && return convert(T, _logccdf_at_infinity(d))
     β = d.effect
     # Negative effect: the hazard can dip below zero, so the survival is the
     # exponential of the clamped cumulative hazard (which is zero at or below
     # the support minimum).
-    β < zero(β) && return -_identity_cumhazard_clamped(d, x, knots)
+    β < zero(β) &&
+        return convert(T, -_identity_cumhazard_clamped(d, x, knots))
     # The extra hazard accrues over the support alone.
     m = minimum(d.dist)
-    _before_start(d.dist, x, m) && return zero(float(typeof(x)))
+    _before_start(d.dist, x, m) && return zero(T)
     return logccdf_ad_safe(d.dist, x) - β * (min(x, maximum(d.dist)) - m)
 end
 
@@ -1110,7 +1112,8 @@ function logpdf(d::_IdentityModified, x::Real)
 end
 
 function _plain_logpdf(d::_IdentityModified, x::Real, knots = nothing)
-    insupport(d, x) && isfinite(x) || return oftype(float(x), -Inf)
+    T = _number_type(d, x)
+    insupport(d, x) && isfinite(x) || return convert(T, -Inf)
     _is_point_mass(d.dist, x) && return _point_logpdf(d, x)
     β = d.effect
     if β < zero(β)
@@ -1118,7 +1121,7 @@ function _plain_logpdf(d::_IdentityModified, x::Real, knots = nothing)
         # Clamped hazard: the density is zero where h(x) + β <= 0, otherwise
         # log h*(x) - H*(x) with the clamped cumulative hazard.
         hstar = _base_hazard(d.dist, x) + β
-        hstar > zero(hstar) || return oftype(float(x), -Inf)
+        hstar > zero(hstar) || return convert(T, -Inf)
         return log(hstar) - _identity_cumhazard_clamped(d, x, knots)
     end
     m = minimum(d.dist)
@@ -1154,7 +1157,7 @@ end
 
 function _plain_quantile(d::_IdentityModified, p::Real)
     _check_quantile_arg(p)
-    p == zero(p) && return float(minimum(d))
+    p == zero(p) && return convert(_number_type(d, p), minimum(d))
     p == one(p) && return _plain_invlogccdf(d, oftype(float(p), -Inf))
     return _cdf_quantile(d, p)
 end
@@ -1165,7 +1168,8 @@ end
 
 function _plain_invlogccdf(d::_IdentityModified, lp::Real)
     _check_invlogccdf_arg(lp)
-    lp == zero(lp) && return float(minimum(d))
+    T = _number_type(d, lp)
+    lp == zero(lp) && return convert(T, minimum(d))
     if isinf(lp)
         d.effect < zero(d.effect) && is_defective(d) && throw(
             _defective_law_error(
@@ -1174,7 +1178,7 @@ function _plain_invlogccdf(d::_IdentityModified, lp::Real)
                     "cannot be reached",
             )
         )
-        return float(maximum(d))
+        return convert(T, maximum(d))
     end
     return _logccdf_quantile(d, lp)
 end

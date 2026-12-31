@@ -55,9 +55,15 @@ function _bracketed_invlogccdf(d, lp::Real)
 end
 _logccdf_miss(x, d, lp) = logccdf(d, x) - lp
 
-# A root has no slope to divide by at an end of the support, and is a constant.
+# At an end of the support a root has no slope to divide by, and is a constant.
+# `miss` is not called there for its number type alone: Enzyme in reverse mode
+# then returned a wrong value beside the right gradient.
 function _live_root(miss, x, slope, d, p)
-    usable = isfinite(x) && isfinite(slope) && slope > 0
-    usable || return x + zero(miss(x, d, p))
-    return root_with_derivatives(miss, x, slope, d, p)
+    isfinite(x) || return convert(_number_type(d, p), x)
+    by = 0 < slope < Inf ? slope : oftype(slope, Inf)
+    return root_with_derivatives(miss, x, by, d, p)
 end
+
+# One number type for every branch of a function, as Enzyme cannot take a choice
+# of two.
+_number_type(d, x) = float(promote_type(typeof(x), safe_partype(d)))
