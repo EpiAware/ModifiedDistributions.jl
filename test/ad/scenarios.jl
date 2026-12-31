@@ -14,6 +14,12 @@ end
     test_working_backend("ReverseDiff (tape)")
 end
 
+@testitem "ReverseDiff compiled gradients (marginal)" tags = [
+    :ad, :reversediff_compiled,
+] setup = [ADHelpers] begin
+    test_working_backend("ReverseDiff (compiled)")
+end
+
 @testitem "Enzyme reverse gradients (marginal)" tags = [:ad, :enzyme, :enzyme_reverse] setup = [ADHelpers] begin
     test_working_backend("Enzyme reverse")
 end
@@ -30,7 +36,7 @@ end
     test_working_backend("Enzyme forward")
 end
 
-# Add latent (or other) scenario groups as the package needs, e.g.:
-# @testitem "ForwardDiff gradients (latent)" tags=[:ad, :forwarddiff] setup=[ADHelpers] begin
-#     test_working_backend("ForwardDiff"; category = :latent)
-# end
+# Add latent (or other) scenario groups as the package needs: for example, a
+# "ForwardDiff gradients (latent)" item tagged `[:ad, :forwarddiff]`, with
+# `setup = [ADHelpers]`, whose body calls
+# `test_working_backend("ForwardDiff"; category = :latent)`.

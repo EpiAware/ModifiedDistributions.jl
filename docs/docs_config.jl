@@ -4,18 +4,12 @@
 # Literate.jl tutorial pipeline and the README/index link rewrites, and lists
 # the linkcheck URLs to ignore. The defaults below build a site with no
 # tutorials, so a fresh package needs no edits here; fill these in as the docs
-# grow. CensoredDistributions.jl's `docs/make.jl` is a worked example of the
-# values these consts take.
+# grow.
 
 # Tutorial source `.jl` files (Literate scripts) under `TUTORIALS_SUBDIR`.
 #
 # Light tutorials emit `@example` blocks that Documenter runs in-process; keep
 # cheap tutorials here.
-# `lowering.jl` is written and kept on disk but not built: it needs
-# LoweredDistributions.jl, which is not yet registered, and the docs
-# environment carries no git `[sources]` pins ahead of this package's own
-# registration. Re-add it here and in `pages.jl` once LoweredDistributions
-# registers.
 const LIGHT_TUTORIALS = [
     "weighted-likelihoods.jl",
     "modifier-pipeline.jl",
@@ -107,8 +101,7 @@ const INDEX_STRIP_SECTIONS = String[]
 # to the `benchmarks` flag the package was scaffolded with; `false` drops the
 # page and `make.jl` also omits its `pages.jl` nav entry.
 #
-# Re-enabled (#65): the `benchmarks` branch now carries a single-table
-# `history/table.md` (`benchmark-history.yaml` emits `--mode time`), so the
-# empty-`###`-heading crash is gone and the page renders the kit's overall
-# summary table + trend plot (the latter via the `Plots` docs dep, #64).
+# The `benchmarks` branch carries a single-table `history/table.md`
+# (`benchmark-history.yaml` emits `--mode time`), so the page renders the kit's
+# overall summary table and trend plot (the latter via the `Plots` docs dep).
 const BENCHMARK_PAGE = true

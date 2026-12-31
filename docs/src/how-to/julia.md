@@ -1,12 +1,7 @@
 # [Getting started with Julia](@id julia)
 
-For installing Julia, setting up an editor, working with Julia environments, a
-productive REPL, and common setup problems, see
-[Using Julia](https://epiaware.org/using-julia) on the EpiAware site.
-That guide is written once for the whole ecosystem, so it is not repeated
-here.
-
-This page covers only what is specific to ModifiedDistributions.jl.
+For installing Julia, setting up an editor, working with Julia environments, a productive REPL, and common setup problems, see [Using Julia](https://epiaware.org/using-julia) on the EpiAware site.
+That guide is written once for the whole ecosystem, so it is not repeated here.
 
 ## Working with ModifiedDistributions.jl
 
@@ -14,7 +9,7 @@ This page covers only what is specific to ModifiedDistributions.jl.
 
 ```julia-repl
 julia> ]
-(@v1.11) pkg> add ModifiedDistributions
+(@v1.12) pkg> add ModifiedDistributions
 julia> using ModifiedDistributions
 
 # Start using the package
@@ -25,16 +20,12 @@ julia> weight(Normal(2.0, 1.0), 10.0)
 
 ### Working with the tutorials
 
-The [tutorials](@ref getting-started) are Literate.jl scripts that can be run
-directly in the REPL or as standalone Julia scripts.
+The [tutorials](@ref getting-started) are Literate.jl scripts that can be run directly in the REPL or as standalone Julia scripts.
 See the [FAQ](@ref faq) for instructions on running them.
 
 ## Next steps
 
-- Work through the [Getting started](@ref getting-started) overview to learn
-  ModifiedDistributions.jl.
+- Work through the [Getting started](@ref getting-started) overview to learn ModifiedDistributions.jl.
 - Explore the [API documentation](@ref public-api).
-- Ready to contribute? The [Contributing guide](@ref developer-contributing) and
-  [Developer FAQ](@ref developer-faq) cover the development workflow —
-  running tests, switching environments, and troubleshooting — with the
-  package's actual `task`-based commands, not the generic advice above.
+- To contribute, read the [Contributing guide](@ref developer-contributing) and [Developer FAQ](@ref developer-faq).
+  They cover the development workflow (running tests, switching environments, and troubleshooting) with the package's `task` commands.

@@ -12,6 +12,7 @@
 using BenchmarkTools
 using ModifiedDistributions
 using Distributions
+using ConvolvedDistributions: mass, logmass
 
 const SUITE = BenchmarkGroup()
 

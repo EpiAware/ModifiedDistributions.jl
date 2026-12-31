@@ -21,14 +21,14 @@ const QA_CONFIG = (
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
     aqua = (;),
 
-    # ExplicitImports `ignore`: symbols extensions legitimately import
-    # non-publicly. The ConvolvedDistributions extension imports this
-    # package's internal batched-evaluation trait and internal Modified
-    # subtypes. The AD-safe hook family and primal helpers it extends are
-    # public exports of EpiAwareADTools, so they need no ignore entry.
+    # ExplicitImports `ignore`: internal names imported from another module.
+    # `cachedrule` gives the nodes and weights of a Kronrod rule without
+    # computing them on every call. The SurvivalDistributions extension imports
+    # this package's internal `Modified` subtypes. The AD-safe hook family and
+    # primal helpers the package extends are public exports of
+    # EpiAwareADTools, so they need no ignore entry.
     ei_ignore = (
-        :_IdentityModified, :_LogModified, :_NumericModified,
-        :_has_batched_method, :_log1mexp,
+        :cachedrule, :_IdentityModified, :_LogModified, :_NumericModified,
     ),
 
     # Docstring `crossref_ignore`: upstream names docstrings link to via
@@ -59,14 +59,9 @@ const QA_CONFIG = (
             prefixes = ("ModifiedDistributions", "ComposedDistributions"),
         ),
         (;
-            name = :ModifiedDistributionsConvolvedDistributionsExt,
-            triggers = ("ConvolvedDistributions",),
-            prefixes = ("ModifiedDistributions", "ConvolvedDistributions"),
-        ),
-        (;
-            name = :ModifiedDistributionsQuadGKExt,
-            triggers = ("QuadGK",),
-            prefixes = ("ModifiedDistributions", "QuadGK"),
+            name = :ModifiedDistributionsSurvivalDistributionsExt,
+            triggers = ("SurvivalDistributions",),
+            prefixes = ("ModifiedDistributions", "SurvivalDistributions"),
         ),
     ),
 )

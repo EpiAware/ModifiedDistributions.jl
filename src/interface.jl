@@ -1,10 +1,7 @@
 # Abstract type hierarchy: the single-base modifier leaves.
 #
-# The modifier family shares one supertype (concrete types subtype the
-# abstract; shared behaviour and the documented interface contract hang off
-# it), ported from CensoredDistributions' integration/composed-stack
-# `src/interface.jl` so the planned migration of its modifier leaves here
-# (CensoredDistributions#343) is a straight swap.
+# The modifier family shares one supertype: concrete types subtype it, and
+# shared behaviour and the documented interface hang off it.
 #
 # The abstract is parametric on variate form `F` (`Univariate` today) so it
 # preserves `Distribution{F, S}` — and so the `UnivariateDistribution{S}`
@@ -12,24 +9,23 @@
 
 @doc """
 
-Supertype of the single-base modifier leaves that wrap one inner distribution
-and modify it: [`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
-[`Modified`](@ref). CensoredDistributions' `TimeChange` and `Shared` leaves
-stay upstream until the migration (CensoredDistributions#343) lands.
-Parametric on variate form for symmetry with the upstream hierarchy.
+Supertype of the wrappers that modify one inner distribution:
+[`Affine`](@ref), [`Weighted`](@ref), [`Transformed`](@ref),
+[`Modified`](@ref), [`Tilted`](@ref), [`TimeThinned`](@ref) and
+[`ConditionedOn`](@ref).
+It is parametric on variate form.
 
 Required methods a concrete subtype implements (the leaf interface):
 
-- an inner base reachable as `.dist` (the default `show` accessor; override
-  `ModifiedDistributions._modified_inner` if stored elsewhere) and via
-  [`get_dist`](@ref);
+- an inner distribution, returned by [`get_dist`](@ref);
 - the univariate interface (`pdf` / `logpdf` / `cdf` / `quantile` /
   `minimum` / `maximum` / `insupport` / `params`), forwarded or specialised;
-- optionally `Base.show`; the default below prints `Name(inner)`.
+- optionally `Base.show`; the default prints `Name(inner)`.
 
-The `free_leaf` / `rewrap_leaf` round-trip verbs are ComposedDistributions.jl's
-generics, so they are not part of this package's contract. Their methods for
-modifier leaves live in this package's own
+ComposedDistributions.jl peels a modifier leaf through `get_dist`.
+Its `rewrap_leaf` verb and table hooks (`node_attributes` / `from_table`) are
+not part of this package's contract.
+Their methods for modifier leaves live in this package's own
 `ModifiedDistributionsComposedDistributionsExt`, which loads automatically when
 ComposedDistributions.jl is present.
 
@@ -73,6 +69,18 @@ function _insupport(d, x::Real)
     return minimum(d) <= x <= maximum(d)
 end
 
+# Distributions works out `scale * Inf + shift` for a law with no end, and its
+# `Inf` partial gives the scale a `NaN` gradient under Mooncake reverse.
+function _insupport(
+        d::Distributions.AffineDistribution{<:Real, Continuous}, x::Real
+    )
+    lo, hi = minimum(d.ρ), maximum(d.ρ)
+    from, to = d.σ < 0 ? (hi, lo) : (lo, hi)
+    isnan(x) && return false
+    return (isinf(from) || d.σ * from + d.μ <= x) &&
+        (isinf(to) || x <= d.σ * to + d.μ)
+end
+
 # Reject non-distribution scalars and collections that implement enough of Base
 # / Statistics (`minimum`, `maximum`, `eltype`) to construct silently and fail
 # downstream.
@@ -85,36 +93,114 @@ function _check_base_dist(d)
             )
         )
     end
+    d isa Type && throw(
+        ArgumentError(
+            "give a distribution and not its type: `$(nameof(d))` needs its " *
+                "parameters, as in `Gamma(2.0, 1.0)`"
+        )
+    )
+    _scales_point_mass(d) && throw(
+        ArgumentError(
+            "scaling a law with a point mass by `*` or `/` gives it the " *
+                "wrong probability there, so it cannot be modified; use " *
+                "`affine(d; scale, shift)` in place of `scale * d + shift`"
+        )
+    )
     return nothing
 end
 
-# The inner base a modifier wraps, used by the default `show`. Every current
-# subtype stores it as `.dist`; a subtype that does not overrides this
-# accessor.
-_modified_inner(d::AbstractModifiedDistribution) = d.dist
+# Distributions divides a point mass by the scale as if it were a density, and
+# with a negative scale the `cdf` leaves it out.
+_scales_point_mass(d) = false
+_scales_point_mass(d::Distributions.Truncated) =
+    _scales_point_mass(d.untruncated)
+_scales_point_mass(d::Distributions.AffineDistribution) =
+    _scales_point_mass(d.ρ) ||
+    (primal(d.σ) != 1 && !isempty(_point_places(d.ρ)))
 
-# Default one-line show for a modifier leaf: `Name(inner)`. Concrete subtypes
-# with their own `show` (`Modified`) override it; the transform leaves
-# (`Affine`, `Transformed`, `Weighted`) use this and so no longer fall back
-# to the bare Distributions default. More specific than the concrete
-# subtypes' own `show` and than `Distributions`' `show(::IO, ::Distribution)`,
-# so no ambiguity.
-function Base.show(io::IO, d::AbstractModifiedDistribution)
-    return print(io, nameof(typeof(d)), "(", _modified_inner(d), ")")
+# A law holds its own copy of an array, and of the support and probabilities of
+# a discrete base. A caller's constant array beside a fitted value breaks strict
+# Enzyme activity analysis.
+_own(x) = x
+_own(x::AbstractArray) =
+    isconcretetype(eltype(x)) ? copy(x) : _of_one_type(x)
+
+# An array that can hold several types, such as a `Vector{Real}`, as one of the
+# type that its values share. Enzyme takes the value of a constant in such an
+# array for its derivative once the array is copied, with no error.
+# One that could hold `missing` is neither copied nor converted: converting it
+# is right for constants, and hides an error of Enzyme where one is fitted.
+function _of_one_type(x::AbstractArray{T}) where {T}
+    (isconcretetype(nonmissingtype(T)) || isempty(x)) && return x
+    return convert(AbstractArray{mapreduce(typeof, promote_type, x)}, x)
+end
+function _own(d::Distributions.DiscreteNonParametric)
+    return Distributions.DiscreteNonParametric(
+        copy(Distributions.support(d)), copy(Distributions.probs(d));
+        check_args = false
+    )
 end
 
-# Batched observation plumbing shared by the modifier leaves.
-#
-# Whether `dist` provides a specialised batched method
-# `f(dist, ::AbstractVector{<:Real})` worth a single vectorised call. No
-# plain distribution does (Distributions' array evaluations are deprecated
-# per-point maps); a downstream package adds hooks for a type that caches
-# shared work across a batch of observations, e.g. a convolved
-# distribution's single-solve batched quadrature. The `logpdf` case defers
-# to `_has_batched_method` (the single batched-evaluation trait; the
-# legacy `_has_batched_logpdf` in Weighted.jl aliases it), which a package
-# already opts into for the Product{Weighted} fast path.
-_has_batched_method(f, dist) = false
+# The verbs keep a weight on the outside (see `outer_weight.jl`), so only a
+# direct call of a constructor gets here.
+_check_unweighted(d) = d isa Weighted ? _throw_weighted_inside() : nothing
+@noinline function _throw_weighted_inside()
+    throw(
+        ArgumentError(
+            "a weighted distribution cannot go inside another distribution; " *
+                "build that one first and weight the result"
+        )
+    )
+end
+
+# The number type of a wrapped law: that of the law inside and of what the
+# wrapper adds. `Distributions.partype` is `Float64` by default, which cannot
+# hold the derivatives of either.
+function Distributions.partype(d::AbstractModifiedDistribution)
+    return promote_type(safe_partype(get_dist(d)), _own_partype(d))
+end
+
+# The number type of the parameters a wrapper adds. `Union{}` promotes to the
+# type of the law inside.
+_own_partype(::AbstractModifiedDistribution) = Union{}
+
+@doc "
+
+Whether `f(dist, xs)` for a vector `xs` shares work between the points.
+
+`has_batched_method(f, dist)` is `false` unless a law says otherwise.
+A modifier then calls `f` once for each point.
+A law that is integrated numerically can use one integral for a whole vector,
+and a modifier around it passes the vector on.
+Add a method for a law of your own that does this.
+
+# Arguments
+- `f`: `logpdf`, `pdf`, `cdf` or another function of a law and a point.
+- `dist`: the law.
+
+# Examples
+```jldoctest
+using ModifiedDistributions, Distributions
+using ModifiedDistributions: has_batched_method
+
+numeric = modify(Gamma(2.0, 1.0), t -> 0.1 * t)
+has_batched_method(logpdf, Gamma(2.0, 1.0)), has_batched_method(logpdf, numeric)
+
+# output
+
+(false, true)
+```
+"
+has_batched_method(f, dist) = false
+
+# A `Convolved` provides specialised whole-batch `logpdf`, `pdf` and `cdf` (one
+# quadrature solve for the batch), so a modifier wrapping one delegates vector
+# observations in a single call rather than a scalar map. The remaining
+# cdf-family functions have no batched `Convolved` methods, so they keep the
+# default scalar-map path.
+has_batched_method(::typeof(Distributions.logpdf), ::Convolved) = true
+has_batched_method(::typeof(Distributions.pdf), ::Convolved) = true
+has_batched_method(::typeof(Distributions.cdf), ::Convolved) = true
 
 # Evaluate `f` over a whole batch through a wrapped distribution: one
 # batched call when the distribution declares a specialised method,
@@ -123,7 +209,36 @@ _has_batched_method(f, dist) = false
 # batched-versus-scalar evaluation tolerance (a numeric-quadrature inner
 # may share one grid across a batch), and the branch is on the
 # wrapped distribution's type, never on a sampled value, so it is AD-safe.
-function _batched_eval(f, dist, xs::AbstractVector{<:Real})
-    _has_batched_method(f, dist) || return map(Base.Fix1(f, dist), xs)
-    return f(dist, xs)
+function _batched_eval(
+        f, dist, xs::AbstractVector{<:Real}, point = _by_point(f, dist)
+    )
+    has_batched_method(f, dist) && return f(dist, xs)
+    return _ask(_each_of(point), dist, xs)
 end
+_each_of(f::F) where {F} = (dist, xs) -> map(Base.Fix1(f, dist), xs)
+
+# `f(dist, x)` for the law a wrapper holds. A law from another package can
+# choose by value, such as whether `x` is in its support, and a compiled
+# ReverseDiff tape would keep the choice. The laws here see to that themselves.
+_ask(f::F, dist, x) where {F} = _replayed(f, dist, x)
+_ask(f::F, dist::AbstractModifiedDistribution, x) where {F} = f(dist, x)
+# A record is for a composed law.
+_ask(f::F, dist, x::Union{NamedTuple, Tuple}) where {F} = f(dist, x)
+function _ask(
+        f::F, dist::AbstractModifiedDistribution, x::Union{NamedTuple, Tuple}
+    ) where {F}
+    return f(dist, x)
+end
+
+# The density of the law a wrapper holds. The stock one has a `NaN` derivative
+# at the start of a shifted law, which the parameters can put on any point.
+# `Affine` sees to its own start, and these are the laws Distributions shifts.
+const _Shifted = Union{
+    Distributions.AffineDistribution,
+    Distributions.Truncated{<:Distributions.AffineDistribution},
+}
+_by_point(f, dist) = f
+_by_point(::typeof(logpdf), ::_Shifted) = logpdf_ad_safe
+_by_point(::typeof(pdf), ::_Shifted) = pdf_ad_safe
+_inner_logpdf(dist, x) = _ask(_by_point(logpdf, dist), dist, x)
+_inner_pdf(dist, x) = _ask(_by_point(pdf, dist), dist, x)
