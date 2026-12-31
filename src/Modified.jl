@@ -842,6 +842,8 @@ _effect_at(effect, u) = effect isa _Callable ? effect(u) : effect
 function _raw_mod_hazard(d::Modified, u)
     link = d.link
     h = _base_hazard(d.dist, u)
+    # The log of a hazard of zero has no derivative.
+    link === LogLink && return h * exp(_effect_at(d.effect, u))
     g = link === LogitLink ? _logit_strict : link.g
     return link.invlink(g(h) + _effect_at(d.effect, u))
 end

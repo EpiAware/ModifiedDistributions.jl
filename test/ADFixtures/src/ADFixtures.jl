@@ -1827,6 +1827,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         θ -> mean(gate(Weibull(θ[1], θ[2]), θ[3], θ[4])),
         [1.5, 2.0, 1.0, 3.0], ()
     )
+    # The density is steep at an end of the support that moves.
+    _push!(
+        "Modified truncated Weibull numeric mean",
+        θ -> mean(modify(truncated(Weibull(θ[1], 2.0); upper = θ[2]), θ[3])),
+        [1.5, 3.0, 0.1], ()
+    )
+    _push!(
+        "Callable effect over a shifted Weibull cdf",
+        (θ, xs) -> sum(
+            cdf(modify(affine(Weibull(1.05, θ[1]); shift = θ[2]), sin), xs)
+        ), [2.0, 1.5], (Constant([2.0, 3.0, 3.0]),)
+    )
+    _push!(
+        "Thinned by a function shifted Weibull occurrence_probability",
+        θ -> occurrence_probability(
+            thin(affine(Weibull(1.05, θ[1]); shift = θ[2]), t -> exp(-t))
+        ), [2.0, 1.5], ()
+    )
     _push!(
         "Modified Weibull numeric variance",
         θ -> var(modify(Weibull(θ[1], θ[2]), θ[3])), [1.5, 2.0, 0.3], ()

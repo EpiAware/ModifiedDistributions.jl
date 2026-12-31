@@ -634,3 +634,42 @@ end
     @test ForwardDiff.gradient(detected, x) ≈
         ForwardDiff.gradient(exact_mass, x)
 end
+
+@testitem "integrals follow an end of the support that moves" begin
+    using Distributions, ForwardDiff
+
+    # The shapes are close to 1, so the density goes to zero steeply at the end.
+    base = Weibull(1.05, 2.0)
+    effect(t) = 0.1 * sin(t)
+    cut(θ) = truncated(Weibull(1.5, 2.0); upper = 2θ)
+    shifted(θ) = affine(base; shift = θ)
+    stepped = modify(
+        base, piecewise_effect(; breaks = [0.02], multipliers = [0.5, 2.0])
+    )
+    detected(d) = occurrence_probability(thin(d, t -> exp(-t)))
+    xs = [1.6, 2.0, 2.95, 5.0]
+    targets = (
+        θ -> mean(modify(cut(θ), 0.02)), θ -> var(modify(cut(θ), 0.1)),
+        θ -> var(modify(Uniform(1.0, 2θ), 0.05)),
+        θ -> detected(affine(Beta(2.0, 1.1); scale = 2θ)),
+        θ -> detected(shifted(θ)), θ -> cdf(tilt(shifted(θ), -0.3), 3.0),
+        θ -> cdf(modify(shifted(θ), effect), 3.0),
+        θ -> sum(cdf(modify(shifted(θ), effect), xs)),
+        θ -> sum(cdf(modify(thin(cut(θ), 0.6), effect), [2.0, 2.99, 4.0])),
+        # A hazard that is taken down to zero, near the start and further out.
+        θ -> mean(modify(Weibull(1.5, θ), -0.05; link = identity)),
+        θ -> var(modify(Weibull(1.5, θ), -0.4; link = identity)),
+        # A break close to the end that moves.
+        θ -> cdf(modify(affine(stepped; shift = θ), effect), 3.0),
+        θ -> cdf(modify(gate(shifted(θ), 1.51, 2.5), effect), 2.0),
+    )
+    function slope(f, θ, h = 1.0e-4)
+        return (8 * (f(θ + h) - f(θ - h)) - (f(θ + 2h) - f(θ - 2h))) / 12h
+    end
+    for f in targets
+        first_order(θ) = ForwardDiff.derivative(f, θ)
+        @test first_order(1.5) ≈ slope(f, 1.5) rtol = 1.0e-5
+        @test ForwardDiff.derivative(first_order, 1.5) ≈
+            slope(first_order, 1.5) rtol = 1.0e-4
+    end
+end

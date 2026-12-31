@@ -22,11 +22,21 @@ density_breaks(d::_PiecewiseModified) = _with_steps(d, d.effect.breaks)
 density_breaks(d::_PiecewiseThinned) = _with_steps(d, d.prob.breaks)
 
 # There is a corner where an effect takes the hazard down to zero. The density
-# is continuous there, so plain values do.
+# is continuous there, so how the corner moves matters only to a second
+# derivative.
 function density_breaks(d::Union{_IdentityModified, _NumericModified})
     breaks = density_breaks(d.dist)
     _can_clamp(d) || return breaks
-    return vcat(_clamp_points(d), breaks...)
+    return vcat(_live_corners(d, _clamp_points(d)), breaks...)
+end
+function _live_corners(d, corners)
+    _is_live(Base.promote_op(_raw_mod_hazard, typeof(d), Float64)) ||
+        return corners
+    lo = primal(minimum(get_dist(d)))
+    return map(corners) do t
+        step = cbrt(eps(typeof(t))) * (t - lo)
+        t + first(_knot_move(u -> _raw_mod_hazard(d, u), t, step))
+    end
 end
 _can_clamp(d::_IdentityModified) = d.effect < zero(d.effect)
 _can_clamp(d::_NumericModified) = d.link !== LogLink
