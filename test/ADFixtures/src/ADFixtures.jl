@@ -1818,6 +1818,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             [p, 2.0], (Constant(zero_obs),)
         )
     end
+    # Built in one place, which Enzyme in forward mode can get wrong.
+    _push!(
+        "Piecewise shifted Weibull with a fitted break pdf",
+        (θ, x) -> pdf(
+            modify(
+                affine(Weibull(3.0, θ[1]); shift = θ[2]),
+                piecewise_effect(; breaks = [θ[3]], multipliers = [0.5, 2.0])
+            ), x
+        ),
+        [2.0, 0.3, 2.5], (Constant(3.0),)
+    )
     _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()

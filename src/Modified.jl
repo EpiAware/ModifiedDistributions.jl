@@ -625,8 +625,13 @@ round(sum(pdf(dr, Float64(b)) for b in grid); digits = 4)
 - [`hazard_link`](@ref): wrap a custom link pair.
 """
 function modify(dist, effect; link = log)
-    return Modified(dist, effect, _as_hazard_link(link))
+    return _modified(dist, effect, _as_hazard_link(link))
 end
+_modified(dist, effect, link) = Modified(dist, effect, link)
+# Not inlined, because Enzyme in forward mode then gives a wrong gradient with
+# no error for some laws, such as steps over a shifted `Weibull`.
+@noinline _modified(dist, effect::PiecewiseEffect, link) =
+    Modified(dist, effect, link)
 
 @doc raw"""
 
