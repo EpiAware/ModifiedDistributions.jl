@@ -97,7 +97,7 @@ const _FIXED_EFFECTS = fill(0.1, 5)
 
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios,
-    reference_function_overrides
+    reference_function_overrides, replay_points
 
 # ForwardDiff reference gradient for a scenario function. Data travels as a
 # `Constant` context rather than a closure capture, so the differentiated
@@ -2047,6 +2047,22 @@ function _push_moving_ends!(push)
         push("Moving ends, shape $k, $name", f, θ, (Constant(k),))
     end
     return nothing
+end
+
+@doc raw"""
+Where to replay the compiled tapes of scenarios that are slow to record.
+
+The break falls inside the support, before its start and past its upper end, so
+the tape has to follow each of those choices.
+"""
+function replay_points()
+    points = [
+        [1.2, 0.9, 3.0, 2.0], [3.5, 0.1, 6.0, 4.5], [2.0, 1.5, 4.0, 1.0],
+        [1.0, 0.5, 2.0, 3.0],
+    ]
+    chosen = Dict{String, Vector{Vector{Float64}}}()
+    _push_moving_ends!((name, _...) -> chosen[name] = points)
+    return chosen
 end
 
 "Scenario names broken on every backend."
