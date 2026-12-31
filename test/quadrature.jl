@@ -714,3 +714,30 @@ end
         @test ForwardDiff.gradient(target, θ) ≈ differences rtol = 1.0e-6
     end
 end
+
+@testitem "a modified law that is certain to occur has a gradient" begin
+    using Distributions, ForwardDiff
+
+    # By its type this base could leave some events out, but it does not.
+    function law(θ)
+        base = truncated(affine(Exponential(θ[1]); shift = θ[2]); upper = 4.0)
+        steps = piecewise_effect(; breaks = [1.0], multipliers = [0.5, 2.0])
+        return modify(modify(base, steps), 0.1)
+    end
+    θ = [2.0, 0.5]
+    mass(θ) = occurrence_probability(law(θ))
+    @test mass(θ) == 1
+    @test ForwardDiff.gradient(mass, θ) == [0, 0]
+    step(i) = 1.0e-5 .* (1:2 .== i)
+    slopes = [
+        (mean(law(θ + step(i))) - mean(law(θ - step(i)))) / 2.0e-5 for i in 1:2
+    ]
+    @test ForwardDiff.gradient(θ -> mean(law(θ)), θ) ≈ slopes rtol = 1.0e-6
+
+    # The share left out is the power `exp(effect)` of the share thinned out.
+    thinned(p, effect) =
+        occurrence_probability(modify(thin(Exponential(1.0), p), effect))
+    @test ForwardDiff.derivative(p -> thinned(p, 0.0), 1.0) ≈ 1
+    @test ForwardDiff.derivative(p -> thinned(p, 0.1), 1.0) == 0
+    @test ForwardDiff.derivative(p -> thinned(p, -0.1), 1.0) == Inf
+end

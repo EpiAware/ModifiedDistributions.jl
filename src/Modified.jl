@@ -2078,8 +2078,8 @@ end
 
 function _plain_occurrence_probability(d::_LogModified)
     p = occurrence_probability(d.dist)
-    # The log of nothing has no derivative.
-    primal(p) < 1 || return p
+    # The log of nothing has no derivative, though a power of it can have one.
+    primal(p) < 1 || return 1 - (1 - p)^exp(d.effect)
     return -expm1(exp(d.effect) * log1p(-p))
 end
 
