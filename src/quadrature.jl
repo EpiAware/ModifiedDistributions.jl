@@ -155,7 +155,8 @@ function _hazard_mesh(hazard, base, ends::Vector{T}, xk, wk, wg) where {T}
         return (isfinite(gap) && gap > allowed ? gap : zero(gap)), exact
     end
     rule(a, b) = _kronrod_error(hazard, a, b, xk, wk, wg)
-    return _mesh(rule, missed, noise, unique!(sort!(ends)))
+    from = isfinite(minimum(base)) ? T(minimum(base)) : lo
+    return _mesh(rule, missed, noise, unique!(sort!(ends)); from)
 end
 
 function _integral_plan(d::Modified, m_p::T, xf_p::T) where {T}
@@ -669,9 +670,10 @@ const _NOISE = 1.0e-8
 # splitting has divided it `_MESH_SHARED` times, a small part is accepted.
 #
 # `known` is the size of a part worked out elsewhere, which sets how much an
-# error in this one matters.
-function _mesh(rule, missed, noise, ends::Vector{T}, known = false) where {T}
-    lo = first(ends)
+# error in this one matters. Segments shrink towards `from`.
+function _mesh(
+        rule, missed, noise, ends::Vector{T}, known = false; from = first(ends)
+    ) where {T}
     segs = Tuple{T, T}[]
     pending = [
         (a, b, rule(a, b), T(Inf), T(Inf), 0)
@@ -680,7 +682,7 @@ function _mesh(rule, missed, noise, ends::Vector{T}, known = false) where {T}
     total = sum(seg -> abs(seg[3][1]), pending) + known
     while !isempty(pending)
         a, b, (whole, change), last_change, last_gap, shared = pop!(pending)
-        mid = _split_point(a, b, lo)
+        mid = _split_point(a, b, from)
         halves() = (rule(a, mid), rule(mid, b))
         allowed = max(_MESH_TOL * total, noise(a, b) * abs(whole))
         smooth = change <= allowed
