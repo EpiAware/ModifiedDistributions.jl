@@ -38,7 +38,7 @@ function _moved_breaks(breaks, falls, lo, hi, top, ends, moves)
         at = primal(b)
         primal(lo) <= at <= top || continue
         width = b - at - _edge_at_break(at, lo, hi, ends, moves)
-        moved += width * fall * _share_of_fall(at, lo, hi)
+        moved += width * fall / _fall_shares(at, lo, hi)
     end
     return moved
 end
@@ -54,7 +54,7 @@ end
 # At an end the fall counts half, so that a law and the layer around it can
 # share a break. A mesh with no upper end stops by itself, as where a gate
 # closes, and there it counts in full.
-_share_of_fall(at, lo, hi) = primal(lo) < at < primal(hi) ? 1.0 : 0.5
+_fall_shares(at, lo, hi) = primal(lo) < at < primal(hi) ? 1 : 2
 
 # The density can be steep or infinite at an end of the support, where one
 # height says nothing about what a move of the end does. So such an end takes
@@ -337,12 +337,8 @@ function _cumhazards_from(d::Modified, xs, m)
         if below[i] > 0 && isfinite(x)
             x_p = primal(x)
             out[i] += (x - x_p - _edge_move(x_p, ends, moves)) * hxs_p[i]
-            isempty(breaks) ||
-                (
-                out[i] += _moved_breaks(
-                    breaks, falls, m, x, x_p, ends, moves
-                )
-            )
+            isempty(breaks) && continue
+            out[i] += _moved_breaks(breaks, falls, m, x, x_p, ends, moves)
         end
     end
     return out
@@ -909,7 +905,7 @@ function _live_breaks(f::F, dist, lo, hi, top, ends, moves) where {F}
         fall = f(middle - step) - f(middle + step)
         shared = count(c -> primal(c) == at, breaks)
         isfinite(primal(fall)) || return zero(width * fall)
-        return width * fall * _share_of_fall(at, lo, hi) / shared
+        return width * fall / (shared * _fall_shares(at, lo, hi))
     end
 end
 # A density can be a plain number at some points only, such as where it is zero.

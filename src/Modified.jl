@@ -628,8 +628,8 @@ function modify(dist, effect; link = log)
     return _modified(dist, effect, _as_hazard_link(link))
 end
 _modified(dist, effect, link) = Modified(dist, effect, link)
-# Not inlined, because Enzyme in forward mode then gives a wrong gradient with no
-# error for some laws, such as steps over a shifted `Weibull`.
+# Not inlined, because Enzyme in forward mode then gives a wrong gradient with
+# no error for some laws, such as steps over a shifted `Weibull`.
 @noinline _modified(dist, effect::PiecewiseEffect, link) =
     Modified(dist, effect, link)
 
@@ -1000,8 +1000,8 @@ end
 
 # The points in `[lo, hi]` where `f`, a function of the hazard of `base`,
 # changes sign. The scan runs over the nodes of a mesh that finds every peak of
-# the hazard, so a narrow one is not stepped over. A crossing that numbers cannot
-# tell from `lo` is left out, as it could not move with `lo`.
+# the hazard, so a narrow one is not stepped over. A crossing that numbers
+# cannot tell from `lo` is left out, as it could not move with `lo`.
 function _mesh_crossings(f, base, lo::T, hi::T) where {T}
     lo < hi || return T[]
     xk, wk, wg = cachedrule(T, 7)
