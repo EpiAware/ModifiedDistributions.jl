@@ -673,3 +673,71 @@ end
             slope(first_order, 1.5) rtol = 1.0e-4
     end
 end
+
+@testitem "a hazard that is infinite at a shifted start" begin
+    using Distributions, ForwardDiff
+    using ModifiedDistributions: IdentityLink, LogLink
+
+    # A function that gives one number has a closed form to compare with.
+    xs = [2.5 + 1.0e-9, 2.6, 4.0, 9.0]
+    for base in (Weibull(0.1, 2.0), Weibull(0.5, 2.0), Gamma(0.4, 2.0)),
+            link in (LogLink, IdentityLink)
+        law(θ, effect) = modify(affine(base; shift = θ[1]), effect; link)
+        numeric(θ) = cdf(law(θ, t -> θ[2]), xs)
+        exact(θ) = map(x -> cdf(law(θ, θ[2]), x), xs)
+        θ = [2.5, 0.2]
+        @test numeric(θ) ≈ exact(θ) rtol = 1.0e-8
+        @test map(x -> cdf(law(θ, t -> θ[2]), x), xs) ≈ exact(θ) rtol = 1.0e-8
+        @test ForwardDiff.jacobian(numeric, θ) ≈
+            ForwardDiff.jacobian(exact, θ) rtol = 1.0e-6
+        @test cdf(law(θ, t -> θ[2]), 2.5) == 0
+    end
+end
+
+@testitem "a hazard cut off at zero next to a shifted start" begin
+    using Distributions, ForwardDiff
+
+    # The added effect takes the hazard to zero later on, at the first shape, or
+    # closer to the start than numbers can tell apart.
+    for shape in (0.5, 1.05), x in (0.51, 1.0, 3.0)
+        target(θ) = cdf(
+            modify(
+                affine(Weibull(shape, θ[1]); shift = θ[2]), -0.05;
+                link = identity
+            ), x
+        )
+        step(i) = 1.0e-6 .* (1:2 .== i)
+        θ = [2.0, 0.5]
+        differences = [
+            (target(θ + step(i)) - target(θ - step(i))) / 2.0e-6 for i in 1:2
+        ]
+        @test ForwardDiff.gradient(target, θ) ≈ differences rtol = 1.0e-6
+    end
+end
+
+@testitem "a modified law that is certain to occur has a gradient" begin
+    using Distributions, ForwardDiff
+
+    # By its type this base could leave some events out, but it does not.
+    function law(θ)
+        base = truncated(affine(Exponential(θ[1]); shift = θ[2]); upper = 4.0)
+        steps = piecewise_effect(; breaks = [1.0], multipliers = [0.5, 2.0])
+        return modify(modify(base, steps), 0.1)
+    end
+    θ = [2.0, 0.5]
+    mass(θ) = occurrence_probability(law(θ))
+    @test mass(θ) == 1
+    @test ForwardDiff.gradient(mass, θ) == [0, 0]
+    step(i) = 1.0e-5 .* (1:2 .== i)
+    slopes = [
+        (mean(law(θ + step(i))) - mean(law(θ - step(i)))) / 2.0e-5 for i in 1:2
+    ]
+    @test ForwardDiff.gradient(θ -> mean(law(θ)), θ) ≈ slopes rtol = 1.0e-6
+
+    # The share left out is the power `exp(effect)` of the share thinned out.
+    thinned(p, effect) =
+        occurrence_probability(modify(thin(Exponential(1.0), p), effect))
+    @test ForwardDiff.derivative(p -> thinned(p, 0.0), 1.0) ≈ 1
+    @test ForwardDiff.derivative(p -> thinned(p, 0.1), 1.0) == 0
+    @test ForwardDiff.derivative(p -> thinned(p, -0.1), 1.0) == Inf
+end

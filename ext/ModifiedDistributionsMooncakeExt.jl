@@ -10,7 +10,8 @@ using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_fcodual
 using ModifiedDistributions: _integral_plan, _bracket_root, _log_peak,
     _clamp_points, _hazard_crossings, _low_end, _open_ends, _batch_plan,
     _batch_knots, _hazard_falls, _density_falls, _moving_edges,
-    _end_densities, _to_ordinary, _hazard_walk, _hazard_walk_back!, _HeldFloat
+    _starts_late, _end_densities, _to_ordinary, _hazard_walk,
+    _hazard_walk_back!, _HeldFloat
 
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_integral_plan), Vararg}
@@ -50,6 +51,9 @@ Mooncake.@zero_derivative(
 )
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_moving_edges), Vararg}
+)
+Mooncake.@zero_derivative(
+    Mooncake.DefaultCtx, Tuple{typeof(_starts_late), Vararg}
 )
 Mooncake.@zero_derivative(
     Mooncake.DefaultCtx, Tuple{typeof(_to_ordinary), Vararg}
