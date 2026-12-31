@@ -67,7 +67,7 @@ compare(
 )
 ```
 
-![](fqqvpki.png){width=600px height=350px}
+![](nunhrrw.png){width=600px height=350px}
 
 ## Change one stage
 
@@ -79,7 +79,7 @@ later_onset = convolved(modify(onset, log(0.5)), report)
 compare(["original" => total, "onset hazard halved" => later_onset])
 ```
 
-![](dijyxhw.png){width=600px height=350px}
+![](urqdsde.png){width=600px height=350px}
 
 ## Rescale the total
 
@@ -89,7 +89,7 @@ compare(["original" => total, "onset hazard halved" => later_onset])
 compare(["original" => total, "twice as long" => affine(total; scale = 2.0)])
 ```
 
-![](zivjtes.png){width=600px height=350px}
+![](buifkde.png){width=600px height=350px}
 
 ## A stage that does not always happen
 
@@ -104,7 +104,7 @@ compare(
 )
 ```
 
-![](xxekflc.png){width=600px height=350px}
+![](xaqgiox.png){width=600px height=350px}
 
 ## Convolving counts over time
 
