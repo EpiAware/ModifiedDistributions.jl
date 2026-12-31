@@ -8,7 +8,7 @@
     using Enzyme: Enzyme
     using ForwardDiff: ForwardDiff
     using ModifiedDistributions: modify, thin, tilt
-    using ModifiedDistributions.Distributions: LogNormal, cdf
+    using ModifiedDistributions.Distributions: LogNormal, cdf, quantile
     using Mooncake: Mooncake
 
     laws = (
@@ -23,9 +23,10 @@
     )
     θ = [1.0, 0.2, 2.0]
     for law in laws
-        target(θ) = cdf(law(θ), θ[3])
-        expected = ForwardDiff.hessian(target, θ)
-        for outer in (enzyme, AutoMooncake())
+        by_time(θ) = cdf(law(θ), θ[3])
+        by_level(θ) = quantile(law(θ), θ[3] / 5)
+        for target in (by_time, by_level), outer in (enzyme, AutoMooncake())
+            expected = ForwardDiff.hessian(target, θ)
             backend = SecondOrder(outer, AutoForwardDiff())
             @test hessian(target, backend, θ) ≈ expected rtol = 1.0e-8
         end

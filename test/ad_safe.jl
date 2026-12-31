@@ -1,8 +1,8 @@
-@testitem "bracketed inversion: the Newton step restores the derivative" begin
+@testitem "bracketed inversion: a root has its derivative" begin
     using Distributions, ForwardDiff
     using ModifiedDistributions: _bracketed_quantile, _bracketed_invlogccdf
 
-    # In the interior the step leaves the value at the quantile and carries
+    # In the interior a root keeps its value and carries
     # its derivative: a LogNormal quantile is `exp(μ + σ z)`, so its
     # derivative with respect to `μ` is the quantile itself.
     q(μ) = _bracketed_quantile(LogNormal(μ, 0.5), 0.4)
@@ -20,19 +20,19 @@ end
     using ModifiedDistributions: _bracketed_quantile, _bracketed_invlogccdf
 
     # At `p = 1` the bracketed root is the upper support bound, where a
-    # symmetric triangle has zero density, so the step is skipped and the
+    # symmetric triangle has zero density, so there is no slope and the
     # root is returned unchanged with a finite derivative rather than a NaN.
     top(μ) = _bracketed_quantile(SymTriangularDist(μ, 1.0), 1.0)
     @test top(0.5) == 1.5
     @test isfinite(ForwardDiff.derivative(top, 0.5))
 
-    # At an infinite upper edge the residual is not finite, so the step is
-    # skipped there too.
+    # At an infinite upper edge there is no slope either, so the root is
+    # returned there too.
     hi(θ) = _bracketed_quantile(Exponential(θ), 1.0)
     @test hi(1.5) == Inf
     @test ForwardDiff.derivative(hi, 1.5) == 0.0
 
-    # The log-survival form skips the step when the slope is not usable.
+    # The same for the log-survival form.
     edge(θ) = _bracketed_invlogccdf(Exponential(θ), -Inf)
     @test edge(1.5) == Inf
     @test ForwardDiff.derivative(edge, 1.5) == 0.0
@@ -194,6 +194,14 @@ end
     for law in laws, f in (cdf, logpdf), x in (2.0, 9.0)
         target(θ) = f(law(θ), θ[3])
         θ = [1.0, 0.2, x]
+        @test ForwardDiff.hessian(target, θ) ≈ differences(target, θ) rtol =
+            1.0e-4
+    end
+
+    # A quantile found by a search.
+    for law in laws, (f, level) in ((quantile, 0.3), (invlogccdf, -0.4))
+        target(θ) = f(law(θ), θ[3])
+        θ = [1.0, 0.2, level]
         @test ForwardDiff.hessian(target, θ) ≈ differences(target, θ) rtol =
             1.0e-4
     end

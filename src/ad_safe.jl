@@ -30,44 +30,40 @@ end
 
 # Differentiable inversion of a bracketed root.
 
-# The bracketed root on primal values. It is a constant to every backend:
-# ForwardDiff and ReverseDiff see primals, and the Enzyme and Mooncake
-# extensions mark it inactive, so no backend differentiates the bracketing
-# loop. The Newton step below supplies the derivative.
-_bracket_root(d, p::Real, tail::Symbol) = cdf_bracket_quantile(d, p; tail)
+# The root on plain numbers, and how fast the `cdf`, or minus the log survival,
+# rises there. Both are constants to every backend: the Enzyme and Mooncake
+# extensions mark this inactive, so no backend differentiates the search.
+function _bracket_root(d, p::Real, tail::Symbol)
+    x = cdf_bracket_quantile(d, p; tail)
+    dp = primal_distribution(d)
+    slope = tail === :lower ? pdf(dp, x) :
+        exp(logpdf(dp, x) - logccdf(dp, x))
+    return x, Float64(primal(slope))
+end
 
-# `cdf_bracket_quantile` returns a constant, so a quantile taken from it alone
-# has a zero derivative. One Newton step from the bracketed root restores the
-# derivative by the implicit-function theorem: at the root `cdf(d, q) - p` is
-# zero in value but carries the parameters' derivative, and the step divides
-# it by the density. Where the density is zero or not finite (a support edge)
-# the bracketed root is returned unchanged.
 function _bracketed_quantile(d, p::Real)
-    q = _bracket_root(d, p, :lower)
+    q, slope = _bracket_root(d, p, :lower)
     _is_point_mass(d, q) && return _live_point(d, q)
-    residual(x) = cdf(d, x) - p
-    return _newton_step(residual, q, residual(q), pdf(d, q))
+    return _live_root(_cdf_miss, q, slope, d, p)
 end
+_cdf_miss(q, d, p) = p - cdf(d, q)
 
-# The same step for an inverse log-survival: the slope of `logccdf` is the
-# negative hazard, `-exp(logpdf - logccdf)`.
 function _bracketed_invlogccdf(d, lp::Real)
-    x = _bracket_root(d, lp, :logccdf)
+    x, slope = _bracket_root(d, lp, :logccdf)
     _is_point_mass(d, x) && return _live_point(d, x)
-    residual(x) = logccdf(d, x) - lp
-    slope = -exp(logpdf(d, x) - logccdf(d, x))
-    return _newton_step(residual, x, residual(x), slope)
+    return _live_root(_logccdf_miss, x, slope, d, lp)
+end
+_logccdf_miss(x, d, lp) = logccdf(d, x) - lp
+
+# At an end of the support a root has no slope to divide by, and is a constant.
+# `miss` is not called there for its number type alone: Enzyme in reverse mode
+# then returned a wrong value beside the right gradient.
+function _live_root(miss, x, slope, d, p)
+    isfinite(x) || return convert(_number_type(d, p), x)
+    by = 0 < slope < Inf ? slope : oftype(slope, Inf)
+    return root_with_derivatives(miss, x, by, d, p)
 end
 
-function _newton_step(residual, x, r, slope)
-    r_p, slope_p = primal(r), primal(slope)
-    step_p = r_p / slope_p
-    usable = isfinite(r_p) && isfinite(slope_p) && !iszero(slope_p) &&
-        isfinite(step_p)
-    # Between two separate peaks the slope is nearly zero, and a long step from
-    # rounding error can land far from the root.
-    if usable && abs(step_p) > 0.01 * abs(x)
-        usable = abs(primal(residual(x - step_p))) <= abs(r_p)
-    end
-    return x - (usable ? r / slope : zero(r / one(slope)))
-end
+# One number type for every branch of a function, as Enzyme cannot take a choice
+# of two.
+_number_type(d, x) = float(promote_type(typeof(x), safe_partype(d)))
