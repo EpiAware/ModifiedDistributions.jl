@@ -2019,8 +2019,8 @@ Sampling a defective law with `rand(rng, d)` returns `missing` with that
 probability, and a batch `rand(rng, d, n)` is then a
 `Vector{Union{Missing, Float64}}`.
 
-With a negative effect on the log link, this has no finite derivative where every
-event of the base occurs, so a gradient there can be `Inf` or `NaN`.
+With a negative effect on the log link, this has no finite derivative where
+every event of the base occurs, so a gradient there can be `Inf` or `NaN`.
 
 # Arguments
 - `d`: a [`Modified`](@ref) distribution.
