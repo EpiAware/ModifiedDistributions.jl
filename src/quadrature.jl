@@ -53,11 +53,11 @@ function _break_move(b, lo, hi)
 end
 
 # The density can be steep or infinite at an end of the support, where one
-# height says nothing about what a move of the end does. So such an end takes the
-# edges next to it along, and any other end has a term instead. This gives the
-# last edge that moves with the start, and the first that moves with the end. An
-# edge at a break or at one of `corners` stays, and so do those past it. A
-# hazard always `starts` where its mesh does. Works on primal values and is
+# height says nothing about what a move of the end does. So such an end takes
+# the edges next to it along, and any other end has a term instead. This gives
+# the last edge that moves with the start, and the first that moves with the
+# end. An edge at a break or at one of `corners` stays, and so do those past it.
+# A hazard always `starts` where its mesh does. Works on primal values and is
 # marked inactive as the mesh is.
 function _moving_edges(
         dist, lo, hi, top, corners = (),
