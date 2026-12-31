@@ -2009,9 +2009,8 @@ end
 # start: infinite, flat, steep or falling smoothly to zero. It is data, so a
 # shape costs no compilation of its own.
 function _push_moving_ends!(push)
-    base(θ, k) = truncated(
-        affine(Weibull(k, θ[1]); shift = θ[2]); upper = θ[3]
-    )
+    unbounded(θ, k) = affine(Weibull(k, θ[1]); shift = θ[2])
+    base(θ, k) = truncated(unbounded(θ, k); upper = θ[3])
     steps(θ) = piecewise_effect(; breaks = [θ[4]], multipliers = [0.5, 2.0])
     wave(t) = 0.2 * sin(t)
     fading(t) = exp(-t / 5)
@@ -2026,7 +2025,9 @@ function _push_moving_ends!(push)
         "callable effect cdf" =>
             (θ, k) -> cdf(modify(base(θ, k), wave), θ[4]),
         "stepped mean" => (θ, k) -> mean(modify(base(θ, k), steps(θ))),
-        "closing gate mean" => (θ, k) -> mean(gate(base(θ, k), 1.0, θ[4])),
+        # The integral stops by itself only where nothing else ends it.
+        "closing gate mean" =>
+            (θ, k) -> mean(gate(unbounded(θ, k), 1.0, θ[4])),
         "callable effect over a gate cdf" =>
             (θ, k) -> cdf(modify(gate(base(θ, k), 1.0, θ[4]), wave), 2.0),
         "tilted quantile" => (θ, k) -> quantile(tilt(base(θ, k), 0.2), 0.4),
