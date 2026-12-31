@@ -1839,6 +1839,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             cdf(modify(affine(Weibull(1.05, θ[1]); shift = θ[2]), sin), xs)
         ), [2.0, 1.5], (Constant([2.0, 3.0, 3.0]),)
     )
+    # The hazard is infinite at the start.
+    _push!(
+        "Callable effect over a shifted Gamma cdf",
+        (θ, xs) -> sum(
+            cdf(modify(affine(Gamma(0.4, θ[1]); shift = θ[2]), sin), xs)
+        ), [2.0, 1.5], (Constant([2.0, 3.0, 3.0]),)
+    )
     _push!(
         "Thinned by a function shifted Weibull occurrence_probability",
         θ -> occurrence_probability(

@@ -673,3 +673,23 @@ end
             slope(first_order, 1.5) rtol = 1.0e-4
     end
 end
+
+@testitem "a hazard that is infinite at a shifted start" begin
+    using Distributions, ForwardDiff
+    using ModifiedDistributions: IdentityLink, LogLink
+
+    # A function that gives one number has a closed form to compare with.
+    xs = [2.5 + 1.0e-9, 2.6, 4.0, 9.0]
+    for base in (Weibull(0.1, 2.0), Weibull(0.5, 2.0), Gamma(0.4, 2.0)),
+            link in (LogLink, IdentityLink)
+        law(θ, effect) = modify(affine(base; shift = θ[1]), effect; link)
+        numeric(θ) = cdf(law(θ, t -> θ[2]), xs)
+        exact(θ) = map(x -> cdf(law(θ, θ[2]), x), xs)
+        θ = [2.5, 0.2]
+        @test numeric(θ) ≈ exact(θ) rtol = 1.0e-8
+        @test map(x -> cdf(law(θ, t -> θ[2]), x), xs) ≈ exact(θ) rtol = 1.0e-8
+        @test ForwardDiff.jacobian(numeric, θ) ≈
+            ForwardDiff.jacobian(exact, θ) rtol = 1.0e-6
+        @test cdf(law(θ, t -> θ[2]), 2.5) == 0
+    end
+end

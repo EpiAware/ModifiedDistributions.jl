@@ -56,9 +56,13 @@ end
 # height says nothing about what a move of the end does. So such an end takes the
 # edges next to it along, and any other end has a term instead. This gives the
 # last edge that moves with the start, and the first that moves with the end. An
-# edge at a break or at one of `corners` stays, and so do those past it. Works on
-# primal values and is marked inactive as the mesh is.
-function _moving_edges(dist, lo, hi, top, corners = ())
+# edge at a break or at one of `corners` stays, and so do those past it. A
+# hazard always `starts` where its mesh does. Works on primal values and is
+# marked inactive as the mesh is.
+function _moving_edges(
+        dist, lo, hi, top, corners = (),
+        starts = primal(lo) == primal(minimum(dist))
+    )
     from, to = primal(lo), primal(hi)
     below, above = from + (top - from) / 100, top - (top - from) / 100
     for places in (density_breaks(dist), corners), place in places
@@ -66,7 +70,7 @@ function _moving_edges(dist, lo, hi, top, corners = ())
         from < at && (below = min(below, prevfloat(at)))
         at < top && (above = max(above, nextfloat(at)))
     end
-    return from == primal(minimum(dist)) ? below : oftype(below, -Inf),
+    return starts ? below : oftype(below, -Inf),
         to == top && to == primal(maximum(dist)) ? above : oftype(above, Inf)
 end
 function _moves(lo, hi)
@@ -179,22 +183,43 @@ end
 # segments, with a term for how far `x` moves. A `Dual` has terms that are right
 # for a second derivative too (see `_live_mesh`).
 function _cumhazard(d::Modified, x::Real)
-    isfinite(primal(minimum(get_dist(d)))) ||
-        return _cumhazard_from_tail(d, x)
-    return _cumhazard_from(d, x, float(minimum(get_dist(d))))
+    base = get_dist(d)
+    _starts_late(base) || return _cumhazard_from(d, x, float(minimum(base)))
+    start = _late_start(base)
+    before = _hazard_before(d, min(float(x), start))
+    return x > start ? before + _cumhazard_from(d, x, start) : before
 end
 
-# With no lower end the integral starts where almost nothing has happened. The
-# hazard is so small below there that the effect at one point does for it all.
-# Only the log link gets here: an added hazard would have no start.
-function _cumhazard_from_tail(d::Modified, x::Real)
-    start = _low_end(get_dist(d))
-    t = min(float(x), start)
-    tail = -exp(_effect_at(d.effect, t)) * logccdf_ad_safe(get_dist(d), t)
-    return x > start ? tail + _cumhazard_from(d, x, start) : tail
+# Whether some of the hazard is closer to the start than a mesh can get. With no
+# lower end the start is infinitely far away. Where the density is infinite at
+# the start, some of the mass is closer to it than a floating point number can
+# be, unless the start is zero, where numbers are dense enough.
+function _starts_late(dist)
+    dist_p = primal_distribution(dist)
+    lo = minimum(dist_p)
+    return !isfinite(lo) || !iszero(lo) && pdf(dist_p, lo) == Inf
+end
+
+# So the mesh starts a little later, and moves with the start of the support.
+function _late_start(dist)
+    lo = float(minimum(dist))
+    isfinite(primal(lo)) || return _low_end(dist)
+    return lo + sqrt(eps(typeof(primal(lo)))) * abs(primal(lo))
 end
 _low_end(dist) = float(_event_quantile(primal_distribution(dist), _LOW_TAIL))
 const _LOW_TAIL = 1.0e-12
+
+# The modified hazard up to `t`, at or before that start. The base's own is
+# known from its survival, and so little time or hazard is left there that the
+# effect at one point does for it all. With no lower end only the log link gets
+# here: an added hazard would have no start.
+function _hazard_before(d::Modified, t)
+    base = get_dist(d)
+    H = -logccdf_ad_safe(base, t)
+    primal(H) > 0 || return zero(H)
+    d.link === LogLink && return H * exp(_effect_at(d.effect, t))
+    return H + (_mod_hazard(d, t) - _base_hazard(base, t)) * (t - minimum(base))
+end
 
 function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
     # No hazard accrues past the end of the support.
@@ -211,7 +236,7 @@ function _cumhazard_from(d::Modified, x::Real, m_raw::Real)
         )
     end
     segs, xk, wk, hx_p, knots = _integral_plan(d, m_p, xf_p)
-    ends = _moving_edges(get_dist(d), m_raw, xf_raw, xf_p, knots)
+    ends = _moving_edges(get_dist(d), m_raw, xf_raw, xf_p, knots, true)
     moves = _moves(m_raw, xf_raw)
     if _is_live(Base.promote_op(_mod_hazard, typeof(d), typeof(xf_raw)))
         return _live_mesh(
@@ -255,16 +280,24 @@ end
 # The cumulative hazard at each of `xs`. One mesh runs to the furthest point
 # and has an edge at every point, so each value is a running total along it.
 function _cumhazards(d::Modified, xs)
-    m = float(minimum(get_dist(d)))
-    # With no lower end each point has its own start.
-    isfinite(primal(m)) || return _each_point(_cumhazard, d, xs)
+    base = get_dist(d)
+    _starts_late(base) || return _cumhazards_from(d, xs, float(minimum(base)))
+    start = _late_start(base)
+    H = _cumhazards_from(d, xs, start)
+    for i in eachindex(H)
+        H[i] += _hazard_before(d, min(float(xs[i]), start))
+    end
+    return H
+end
+
+function _cumhazards_from(d::Modified, xs, m)
     top = float(maximum(get_dist(d)))
     segs, xk, wk, below, hxs_p, knots = _batch_plan(
         d, primal(m), map(primal, xs), primal(top)
     )
-    isempty(segs) && return _each_point(_cumhazard, d, xs)
+    isempty(segs) && return map(x -> _cumhazard_from(d, x, m), xs)
     stop = last(segs[end])
-    ends = _moving_edges(get_dist(d), m, stop, stop, knots)
+    ends = _moving_edges(get_dist(d), m, stop, stop, knots, true)
     moves = _moves(m, top)
     if _is_live(Base.promote_op(_mod_hazard, typeof(d), eltype(xs)))
         return _live_cumhazards(
