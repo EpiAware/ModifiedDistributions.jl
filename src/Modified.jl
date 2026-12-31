@@ -995,13 +995,14 @@ end
 
 # The points in `[lo, hi]` where `f`, a function of the hazard of `base`,
 # changes sign. The scan runs over the nodes of a mesh that finds every peak of
-# the hazard, so a narrow one is not stepped over.
+# the hazard, so a narrow one is not stepped over. A crossing that numbers cannot
+# tell from `lo` is left out, as it could not move with `lo`.
 function _mesh_crossings(f, base, lo::T, hi::T) where {T}
     lo < hi || return T[]
     xk, wk, wg = cachedrule(T, 7)
     grid = [lo; hi]
     for (a, b) in _hazard_mesh(f, base, [lo, hi], xk, wk, wg), x in xk
-        append!(grid, ((a + b) / 2 .+ (x, -x) .* (b - a) ./ 2))
+        append!(grid, _node.((a + b) / 2 .+ (x, -x) .* (b - a) ./ 2, a, b))
     end
     unique!(sort!(grid))
     # Two crossings between neighbouring nodes show only as a turn towards zero.
@@ -1013,7 +1014,8 @@ function _mesh_crossings(f, base, lo::T, hi::T) where {T}
         abs(here) < min(abs(before), abs(after)) || continue
         push!(turns, _nearest_zero(f, grid[i - 1], grid[i + 1]))
     end
-    return _scan_crossings(f, sort!(append!(grid, turns)))
+    crossings = _scan_crossings(f, sort!(append!(grid, turns)))
+    return filter!(>(nextfloat(lo, 8)), crossings)
 end
 
 # The point where `f` comes closest to zero between `a` and `b`, or the first
@@ -1041,8 +1043,7 @@ end
 function _live_knots(d::_IdentityModified, knots, lo, hi, total)
     _is_fixed(total) && return knots
     step = _beside(primal(lo), primal(hi))
-    raw(u) = _base_hazard(d.dist, u) + d.effect
-    return map(k -> k + first(_knot_move(raw, k, step)), knots)
+    return map(k -> first(_live_knot(d, k, step)), knots)
 end
 
 # The clamped additive cumulative hazard H*(x) = ∫ₘˣ max(h(u) + β, 0) du,
@@ -2067,7 +2068,14 @@ is_defective(d) = occurrence_probability(d) < 1 - _DEFECTIVE_TOL
 # events that never happen is that of the base to the power θ.
 function occurrence_probability(d::_LogModified)
     _may_not_occur(typeof(d)) || return 1.0
-    return -expm1(exp(d.effect) * log1p(-occurrence_probability(d.dist)))
+    return _replayed(_plain_occurrence_probability, d)
+end
+
+function _plain_occurrence_probability(d::_LogModified)
+    p = occurrence_probability(d.dist)
+    # The log of nothing has no derivative.
+    primal(p) < 1 || return p
+    return -expm1(exp(d.effect) * log1p(-p))
 end
 
 # Additive hazards (identity link): a positive effect keeps the hazard above

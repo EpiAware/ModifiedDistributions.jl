@@ -34,8 +34,9 @@ function _live_corners(d, corners)
         return corners
     lo = primal(minimum(get_dist(d)))
     return map(corners) do t
-        step = cbrt(eps(typeof(t))) * (t - lo)
-        t + first(_knot_move(u -> _raw_mod_hazard(d, u), t, step))
+        # Between the rounding of `t` and the curve of the hazard.
+        step = cbrt(eps(t) * (t - lo)^2)
+        first(_live_knot(d, t, step))
     end
 end
 _can_clamp(d::_IdentityModified) = d.effect < zero(d.effect)

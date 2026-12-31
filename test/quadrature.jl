@@ -693,3 +693,24 @@ end
         @test cdf(law(θ, t -> θ[2]), 2.5) == 0
     end
 end
+
+@testitem "a hazard cut off at zero next to a shifted start" begin
+    using Distributions, ForwardDiff
+
+    # The added effect takes the hazard to zero later on, at the first shape, or
+    # closer to the start than numbers can tell apart.
+    for shape in (0.5, 1.05), x in (0.51, 1.0, 3.0)
+        target(θ) = cdf(
+            modify(
+                affine(Weibull(shape, θ[1]); shift = θ[2]), -0.05;
+                link = identity
+            ), x
+        )
+        step(i) = 1.0e-6 .* (1:2 .== i)
+        θ = [2.0, 0.5]
+        differences = [
+            (target(θ + step(i)) - target(θ - step(i))) / 2.0e-6 for i in 1:2
+        ]
+        @test ForwardDiff.gradient(target, θ) ≈ differences rtol = 1.0e-6
+    end
+end

@@ -1818,6 +1818,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             [p, 2.0], (Constant(zero_obs),)
         )
     end
+    _push_moving_ends!(_push!)
     _push!(
         "Tilted LogNormal numeric mean",
         θ -> mean(tilt(LogNormal(θ[1], θ[2]), θ[3])), [1.0, 0.5, -0.15], ()
@@ -2001,6 +2002,39 @@ function backends()
         (name = "Enzyme reverse", backend = AutoEnzyme(mode = Enzyme.Reverse)),
         (name = "Enzyme forward", backend = AutoEnzyme(mode = Enzyme.Forward)),
     ]
+end
+
+# Every integral with all that bounds it fitted at once: the scale, the start
+# and the upper end of the base, and a break. The shape sets the density at the
+# start: infinite, flat, steep or falling smoothly to zero. It is data, so a
+# shape costs no compilation of its own.
+function _push_moving_ends!(push)
+    base(θ, k) = truncated(
+        affine(Weibull(k, θ[1]); shift = θ[2]); upper = θ[3]
+    )
+    steps(θ) = piecewise_effect(; breaks = [θ[4]], multipliers = [0.5, 2.0])
+    wave(t) = 0.2 * sin(t)
+    fading(t) = exp(-t / 5)
+    θ = [2.0, 0.5, 4.0, 2.5]
+    targets = (
+        "log effect mean" => (θ, k) -> mean(modify(base(θ, k), 0.1)),
+        "added effect mean" =>
+            (θ, k) -> mean(modify(base(θ, k), -0.3; link = identity)),
+        "tilted variance" => (θ, k) -> var(tilt(base(θ, k), 0.2)),
+        "thinned mass" =>
+            (θ, k) -> occurrence_probability(thin(base(θ, k), fading)),
+        "callable effect cdf" =>
+            (θ, k) -> cdf(modify(base(θ, k), wave), θ[4]),
+        "stepped mean" => (θ, k) -> mean(modify(base(θ, k), steps(θ))),
+        "closing gate mean" => (θ, k) -> mean(gate(base(θ, k), 1.0, θ[4])),
+        "callable effect over a gate cdf" =>
+            (θ, k) -> cdf(modify(gate(base(θ, k), 1.0, θ[4]), wave), 2.0),
+        "tilted quantile" => (θ, k) -> quantile(tilt(base(θ, k), 0.2), 0.4),
+    )
+    for (name, f) in targets, k in (0.5, 1.0, 1.05, 3.0)
+        push("Moving ends, shape $k, $name", f, θ, (Constant(k),))
+    end
+    return nothing
 end
 
 "Scenario names broken on every backend."
